@@ -27,6 +27,7 @@ import { CaretDownOutlined } from "@ant-design/icons";
 import { AttachmentFile } from "./types";
 import OrderAttachmentsModal from "./OrderAttachmentsModal";
 import OrderDetailItemsSection from "./OrderDetailItemsSection";
+import OrderExecutionTrackingSection from "./OrderExecutionTrackingSection";
 import { useTranslation } from "@/locales/LanguageContext";
 import { ApprovalBadge } from "@/components/common/ApprovalBadge";
 import { purchaseOrdersApi } from "../api";
@@ -127,6 +128,14 @@ export default function OrderFormDrawer({
 
   const isStatusCodeZero = isStatusZero;
   const isDraft = isStatusZero;
+
+  const statusCode = Number(editingOrder?.StatusCode ?? editingOrder?.Status);
+  const statusName = String(editingOrder?.StatusName ?? editingOrder?.Status ?? "").trim().toLowerCase();
+  const isApproved =
+    statusCode === 3 ||
+    statusName === "đã duyệt" ||
+    statusName === "da duyet" ||
+    statusName === "approved";
 
   const [submittingApproval, setSubmittingApproval] = useState(false);
   const [cancellingApproval, setCancellingApproval] = useState(false);
@@ -738,6 +747,16 @@ export default function OrderFormDrawer({
         onRefreshItems={onRefreshItems}
         isStatusZero={isStatusZero}
       />
+
+      {/* PHẦN III: THEO DÕI THỰC HIỆN ĐƠN HÀNG (SL ĐÃ NHẬP KHO, SL ĐÃ HỦY) - Chỉ hiển thị khi đã duyệt */}
+      {isEditing && isApproved && (
+        <OrderExecutionTrackingSection
+          order={editingOrder}
+          items={items}
+          onRefresh={onRefreshItems}
+          loading={loadingItems}
+        />
+      )}
 
       {/* POPUP MODAL TỆP ĐÍNH KÈM */}
       <OrderAttachmentsModal

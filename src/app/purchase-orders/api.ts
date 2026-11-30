@@ -76,4 +76,14 @@ export const purchaseOrdersApi = {
       ...params,
       ContractId: !isNaN(Number(params.ContractId)) ? Number(params.ContractId) : params.ContractId,
     }),
+  getPoExecutionTracking: <T = any>(params: {
+    ContractId: number | string;
+    DisplayMode: "overview" | "detail";
+    [key: string]: any;
+  }) =>
+    getFeatureData<T>("api/get-poexecution-tracking", {
+      WSId: "",
+      ...params,
+      ContractId: !isNaN(Number(params.ContractId)) ? Number(params.ContractId) : params.ContractId,
+    }),
 };

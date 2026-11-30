@@ -84,7 +84,7 @@ export default function OrderProcessingPage() {
     total: 0,
   });
 
-  // Modal xác nhận hủy (wireframe thao tác trước khi map API)
+  // Modal xác nhận hủy gọi API POST api/cancel-purchaserorder-item
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [commonCancelReason, setCommonCancelReason] = useState("");
   const [confirmingCancel, setConfirmingCancel] = useState(false);
