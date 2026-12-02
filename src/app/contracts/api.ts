@@ -50,4 +50,102 @@ export const contractsApi = {
     getFeatureData<T>("api/get-processing-status-list", params),
   updateSubmissionReview: <T = any>(params: UpdateSubmissionReviewParams | any, mode = "update_detail_all_work_type") =>
     postFeatureData<T>("api/update-submission-review", params, mode),
+  getContractualTypes: <T = any>(params?: BaseApiParams & { Type?: string }) =>
+    getFeatureData<T>("api/get-contractual-type", {
+      WSId: "",
+      Type: "payment_adjustment",
+      ...params,
+    }),
+  getTypicalUnits: <T = any>(params?: BaseApiParams & { Type?: string }) =>
+    getFeatureData<T>("api/get-typical-unit", {
+      WSId: "",
+      Type: "payment_adjustment",
+      ...params,
+    }),
+  getApprovedBudgetList: <T = any>(params?: BaseApiParams) =>
+    getFeatureData<T>("api/get-approvedbudget-list", {
+      WSId: "",
+      PageNum: 1,
+      PageSize: 1000,
+      ...params,
+    }),
+  getDeductionList: <T = any>(params: BaseApiParams & { ContractId: number | string; DisplayMode?: string }) =>
+    getFeatureData<T>(
+      "api/get-deduction-list",
+      {
+        WSId: "",
+        DisplayMode: "deduction_by_contract",
+        ...params,
+        ContractId: !isNaN(Number(params.ContractId)) ? Number(params.ContractId) : params.ContractId,
+      },
+      { skipCache: true }
+    ),
+  upsertDeduction: <T = any>(
+    params: {
+      ContractId: number | string;
+      AssignmentType?: string;
+      Deductions: Array<{
+        Code?: string;
+        SubmissionId?: number | string;
+        OrgCode: string;
+        OrgName: string;
+        DeductionDate: string;
+        Description: string;
+        WorkCat: string;
+        Unit: string;
+        UnitPrice: number;
+        Qnty: number;
+        TaxRate?: number;
+        Remarks?: string;
+        ProceedIt: "Yes" | "No";
+      }>;
+      [key: string]: any;
+    },
+    mode = "update_deduction"
+  ) =>
+    postFeatureData<T>(
+      "api/upsert-deduction",
+      {
+        AssignmentType: "typical",
+        ...params,
+        ContractId: !isNaN(Number(params.ContractId)) ? Number(params.ContractId) : params.ContractId,
+      },
+      mode
+    ),
+  deleteDeduction: <T = any>(submissionId: number | string) =>
+    postFeatureData<T>(
+      "api/upsert-deduction",
+      {
+        WSId: "",
+        Deductions: [
+          {
+            SubmissionId: !isNaN(Number(submissionId)) ? Number(submissionId) : submissionId,
+          },
+        ],
+      },
+      "delete_deduction"
+    ),
+  getSubmissionStatus: <T = any>(params: {
+    SubmissionId: number | string;
+    DisplayMode?: string;
+    ApprovalStatus?: string;
+    WorkType?: string;
+    Type?: string;
+    [key: string]: any;
+  }) =>
+    getFeatureData<T>(
+      "api/get-submission-status",
+      {
+        WSId: "",
+        DisplayMode: "get_submission_status_all",
+        ApprovalStatus: "All",
+        WorkType: "deduction",
+        Type: "assigned",
+        ...params,
+        SubmissionId: !isNaN(Number(params.SubmissionId))
+          ? Number(params.SubmissionId)
+          : params.SubmissionId,
+      },
+      { skipCache: true }
+    ),
 };

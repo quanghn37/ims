@@ -26,12 +26,15 @@ import {
   IconGitBranch,
   IconTrash,
   IconArrowBackUp,
+  IconCoins,
 } from "@tabler/icons-react";
 import { CaretDownOutlined } from "@ant-design/icons";
 import { AttachmentFile, PriceListItem } from "../types";
 import ContractPriceListsSection from "./ContractPriceListsSection";
 import ContractAttachmentsModal from "./ContractAttachmentsModal";
 import ContractWorkflowDrawer from "./ContractWorkflowDrawer";
+import ContractCostModal from "./ContractCostModal";
+import type { ContractCostItem } from "./ContractCostFormModal";
 import { useContractMaterialsAndPriceLists } from "../_hooks/useContractMaterialsAndPriceLists";
 import { useTranslation } from "@/locales/LanguageContext";
 import { contractsApi } from "../api";
@@ -83,8 +86,10 @@ export default function ContractFormDrawer({
   onRefreshContracts,
   onUpdateEditingContract,
 }: ContractFormDrawerProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
+  const [isCostModalOpen, setIsCostModalOpen] = useState(false);
+  const [costItems, setCostItems] = useState<ContractCostItem[]>([]);
   const [submittingApproval, setSubmittingApproval] = useState(false);
   const [cancellingApproval, setCancellingApproval] = useState(false);
   const [isWorkflowDrawerOpen, setIsWorkflowDrawerOpen] = useState(false);
@@ -96,6 +101,7 @@ export default function ContractFormDrawer({
   useEffect(() => {
     setCurrentStatusCode(editingContract?.StatusCode ?? null);
     setCurrentStatusName(editingContract?.StatusName ?? null);
+    setCostItems([]);
   }, [editingContract]);
 
   const isEditing = Boolean(editingContract);
@@ -626,6 +632,42 @@ export default function ContractFormDrawer({
 
             {hasContractId && (
               <Button
+                icon={<IconCoins size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
+                onClick={() => setIsCostModalOpen(true)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  height: 32,
+                  borderRadius: 6,
+                  border: "1px solid #dce5e6",
+                  borderColor: "#dce5e6",
+                  background: "#FFFFFF",
+                  color: "#334155",
+                }}
+              >
+                {language === "en" ? "Add Cost" : "Thêm Chi phí"}
+                {costItems.length > 0 && (
+                  <span
+                    style={{
+                      background: "#dce5e6",
+                      color: "#008f89",
+                      borderRadius: 10,
+                      padding: "1px 7px",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      marginLeft: 5,
+                    }}
+                  >
+                    {costItems.length}
+                  </span>
+                )}
+              </Button>
+            )}
+
+            {hasContractId && (
+              <Button
                 icon={<IconPaperclip size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
                 onClick={() => setIsAttachmentModalOpen(true)}
                 style={{
@@ -1041,6 +1083,16 @@ export default function ContractFormDrawer({
         onDeleteMaterialItem={handleDeleteMaterialItem}
         onUpdateMaterialItem={handleUpdateMaterialItem}
         onRefreshMaterials={handleRefreshMaterials}
+      />
+
+      {/* POPUP MODAL CHI PHÍ ĐIỀU CHỈNH HỢP ĐỒNG */}
+      <ContractCostModal
+        open={isCostModalOpen}
+        onCancel={() => setIsCostModalOpen(false)}
+        contract={editingContract}
+        mainContractId={effectiveSubconOf}
+        costItems={costItems}
+        onChangeCostItems={setCostItems}
       />
 
       {/* POPUP MODAL TỆP ĐÍNH KÈM */}
