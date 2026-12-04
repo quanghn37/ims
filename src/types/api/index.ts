@@ -107,6 +107,8 @@ export interface UpdateContractInfoParams {
   ClientId?: string | number;
   WarehouseId?: string | number;
   PaytermId?: string | number;
+  PayTermId?: string | number;
+  PayTermsId?: string | number;
   PaymentTerm?: string;
   PayTerms?: string;
   IsVcontract?: number | boolean;

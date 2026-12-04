@@ -16,7 +16,7 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import dayjs from "dayjs";
-import { StockOutIssue, MOCK_WAREHOUSES } from "../types";
+import { StockOutIssue } from "../types";
 import StockOutEditTab from "./_components/StockOutEditTab";
 import ResizableTitle from "@/components/table/ResizableTitle";
 import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
@@ -169,11 +169,6 @@ export default function StockOutPage() {
         map.set(String(i.warehouseId), i.warehouseName);
       }
     });
-    if (map.size === 0) {
-      MOCK_WAREHOUSES.forEach((w) => {
-        map.set(w.id, w.name);
-      });
-    }
     return [
       { value: "ALL", label: t.issue.allWarehouse },
       ...Array.from(map.entries()).map(([id, name]) => ({

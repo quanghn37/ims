@@ -68,6 +68,8 @@ export const viTranslations = {
     periodControl: "Mở/Đóng kỳ Kho",
     invoices: "Hóa đơn / IPC",
     replaceTaskAssignment: "Thay thế người duyệt",
+    declarations: "Khai báo",
+    declareClients: "Khai báo Đối tượng",
   },
   pageTitles: {
     mainContracts: "Hợp đồng CĐT",
@@ -86,6 +88,7 @@ export const viTranslations = {
     periodControl: "Mở/Đóng kỳ Kho",
     invoices: "Quản lý Hóa đơn & IPC",
     replaceTaskAssignment: "Cập nhật / Thay thế Người duyệt",
+    declareClients: "Khai báo Đối tượng",
   },
   table: {
     stt: "STT",

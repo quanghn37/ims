@@ -28,6 +28,8 @@ import { SubmissionItem } from "@/types";
 import QuotationItemsSection from "./QuotationItemsSection";
 import QuotationAttachmentsModal from "./QuotationAttachmentsModal";
 import { useTranslation } from "@/locales/LanguageContext";
+import PaymentTermSelect from "@/components/common/PaymentTermSelect";
+import { extractRecordPaymentTermValue } from "@/hooks/usePaymentTerms";
 
 const { Text } = Typography;
 
@@ -127,14 +129,14 @@ export default function ContractFormDrawer({
           ContractDate: parseDateSafe(
             editingContract.Contractdate || editingContract.ContractDate
           ),
-          PaymentTerm: editingContract.PaymentTerm || "DK03",
+          PaymentTerm: extractRecordPaymentTermValue(editingContract),
           Currency: editingContract.Currency || "VND",
         });
       } else {
         form.resetFields();
         form.setFieldsValue({
           Currency: "VND",
-          PaymentTerm: "DK03",
+          PaymentTerm: undefined,
           FromDate: dayjs(),
           ContractDate: dayjs(),
           ToDate: null,
@@ -304,7 +306,7 @@ export default function ContractFormDrawer({
           onFinish={onFinish}
           initialValues={{
             Currency: "VND",
-            PaymentTerm: "DK03",
+            PaymentTerm: undefined,
             ContractDate: dayjs(),
             FromDate: dayjs(),
             ToDate: null,
@@ -581,19 +583,9 @@ export default function ContractFormDrawer({
                   {t.quotation.paymentTerm}
                 </span>
                 <Form.Item name="PaymentTerm" style={{ margin: 0 }}>
-                  <Select
-                    variant="borderless"
+                  <PaymentTermSelect
                     disabled={isReadOnly}
-                    suffixIcon={<CaretDownOutlined style={{ fontSize: 10, color: "#94a3b8" }} />}
                     placeholder={t.quotation.selectPaymentTerm}
-                    style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
-                    options={[
-                      { value: "DK03", label: "DK03 - Thanh toán 100% sau 60 ngày" },
-                      { value: "DK01", label: "DK01 - Thanh toán ngay khi nhận hàng" },
-                      { value: "DK02", label: "DK02 - Thanh toán 100% sau 30 ngày" },
-                      { value: "TM", label: "TM - Tiền mặt" },
-                      { value: "CK", label: "CK - Chuyển khoản" },
-                    ]}
                   />
                 </Form.Item>
               </Col>

@@ -16,6 +16,10 @@ import QuotationsTable from "./_components/QuotationsTable";
 import { useQuotations } from "./_hooks/useQuotations";
 import { useQuotationItemsAndWorkflow } from "./_hooks/useQuotationItemsAndWorkflow";
 import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPageContainer";
+import {
+  extractRecordPaymentTermValue,
+  resolvePaymentTermPayload,
+} from "@/hooks/usePaymentTerms";
 
 const ContractFormDrawer = dynamic(() => import("./_components/ContractFormDrawer"), {
   loading: () => (
@@ -269,7 +273,7 @@ function QuotationsPageContent() {
         MainContractCode: record.MainContractCode || "",
         ContractCode: record.ContractCode || "",
         Currency: record.Currency || "VND",
-        PaymentTerm: record.PaymentTerm || "DK03",
+        PaymentTerm: extractRecordPaymentTermValue(record),
         FromDate: parseDateSafe(record.StartDate || record.FromDate || record.EffectiveDate),
         ToDate: parseDateSafe(record.EndDate || record.ToDate || record.ExpiredDate || record.ExpireDate),
         ContractDate: parseDateSafe(record.Contractdate || record.ContractDate),
@@ -299,7 +303,7 @@ function QuotationsPageContent() {
     setSelectedMainContractDisplay("");
     contractForm.setFieldsValue({
       Currency: "VND",
-      PaymentTerm: "DK03",
+      PaymentTerm: undefined,
       ContractDate: dayjs(),
       FromDate: dayjs(),
       ToDate: null,
@@ -366,7 +370,7 @@ function QuotationsPageContent() {
       setSelectedMainContractDisplay("");
       contractForm.setFieldsValue({
         Currency: "VND",
-        PaymentTerm: "DK03",
+        PaymentTerm: undefined,
         ContractDate: dayjs(),
         FromDate: dayjs(),
         ToDate: null,
@@ -403,6 +407,8 @@ function QuotationsPageContent() {
         ? cDate.format("YYYY-MM-DD")
         : dayjs().format("YYYY-MM-DD");
 
+      const resolvedPayTerm = resolvePaymentTermPayload(values.PaymentTerm);
+
       if (editingContract) {
         const updatePayload: any = {
           ContractId: Number(editingContract.ContractId),
@@ -410,7 +416,7 @@ function QuotationsPageContent() {
           ClientId: values.ClientId || editingContract.ClientID || editingContract.ClientId || "",
           MainContractId: values.MainContractId || editingContract.MainContractId || "",
           Description: values.Description,
-          PaymentTerm: values.PaymentTerm || editingContract.PaymentTerm || "DK03",
+          PayTermsId: resolvedPayTerm.paytermId,
           Currency: values.Currency || editingContract.Currency || "VND",
           FromDate: fromDateFormatted,
           StartDate: fromDateFormatted,
@@ -423,18 +429,26 @@ function QuotationsPageContent() {
         };
         await quotationsApi.updateContractInfo(updatePayload, "update_quotation");
         message.success("Cập nhật bảng giá thành công!");
-        setEditingContract((prev) => (prev ? { ...prev, ...updatePayload } : prev));
+        setEditingContract((prev) =>
+          prev
+            ? {
+                ...prev,
+                ...updatePayload,
+                PayTerms: resolvedPayTerm.description || resolvedPayTerm.displayLabel || undefined,
+              }
+            : prev
+        );
         try {
           localStorage.setItem("consims_quotation_updated", String(Date.now()));
         } catch (e) {}
         fetchQuotations(pagination.current, pagination.pageSize);
       } else {
         const createPayload: any = {
-          ClientId: values.ClientId || "1763",
+          ClientId: values.ClientId || "",
           MainContractId: values.MainContractId || "",
           ContractType: "quotation",
           Description: values.Description,
-          PaymentTerm: values.PaymentTerm || "DK03",
+          PayTermsId: resolvedPayTerm.paytermId,
           Currency: values.Currency || "VND",
           FromDate: fromDateFormatted,
           StartDate: fromDateFormatted,
@@ -499,7 +513,8 @@ function QuotationsPageContent() {
             Description: values.Description,
             ContractCode: `PL-${dayjs().format("YYMMDD")}/001`,
             Currency: values.Currency || "VND",
-            PaymentTerm: values.PaymentTerm || "DK03",
+            PayTermsId: resolvedPayTerm.paytermId,
+            PayTerms: resolvedPayTerm.description || resolvedPayTerm.displayLabel || undefined,
             StartDate: fromDateFormatted,
             FromDate: fromDateFormatted,
             EndDate: toDateFormatted,

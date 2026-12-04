@@ -10,6 +10,7 @@ export const quotationColumnFields: Record<string, string[]> = {
   Description: ["Description"],
   Venname: ["Venname", "ClientName"],
   MainContractCode: ["MainContractCode", "MainContractName", "MainContractId"],
+  PayTerms: ["PayTerms", "PaymentTerm", "PayTermsId", "PaytermId"],
   EffectiveDate: ["StartDate", "FromDate"],
   Contractdate: ["Contractdate", "ContractDate", "CreatedDate"],
   CreatedBy: ["CreatedBy"],
@@ -17,7 +18,7 @@ export const quotationColumnFields: Record<string, string[]> = {
 
 const getQuotationSearchValues = (quotation: ContractItem) => [
   quotation.Description, quotation.ContractCode, quotation.Venname, quotation.ClientName,
-  quotation.MainContractCode, quotation.MainContractName, quotation.CreatedBy,
+  quotation.MainContractCode, quotation.MainContractName, quotation.PayTerms, quotation.CreatedBy,
 ];
 
 export function useQuotations(enabled = true) {

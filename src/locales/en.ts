@@ -70,6 +70,8 @@ export const enTranslations: TranslationsType = {
     periodControl: "Open/Close Stock Period",
     invoices: "Invoices / IPC",
     replaceTaskAssignment: "Replace Approver",
+    declarations: "Master Data",
+    declareClients: "Business Partners",
   },
   pageTitles: {
     mainContracts: "Client Contracts",
@@ -88,6 +90,7 @@ export const enTranslations: TranslationsType = {
     periodControl: "Open/Close Stock Period",
     invoices: "Invoices & IPC Management",
     replaceTaskAssignment: "Replace Task Assignment Approver",
+    declareClients: "Business Partners Declaration",
   },
   table: {
     stt: "No.",

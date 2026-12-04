@@ -110,6 +110,22 @@ export default function QuotationsTable({
       },
     },
     {
+      title: t.contract.paymentTerm,
+      dataIndex: "PayTerms",
+      key: "PayTerms",
+      width: 220,
+      render: (value: string, record: any) => {
+        const text = value || record.PaymentTerm || "";
+        return text ? (
+          <span style={{ color: "#123443", fontSize: 13 }} title={text}>
+            {text}
+          </span>
+        ) : (
+          <span style={{ color: "#94A3B8", fontSize: 13 }}>---</span>
+        );
+      },
+    },
+    {
       title: t.table.effectiveDate,
       dataIndex: "EffectiveDate",
       key: "EffectiveDate",

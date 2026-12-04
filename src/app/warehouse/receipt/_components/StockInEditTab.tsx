@@ -30,9 +30,9 @@ import dayjs from "dayjs";
 import {
   StockInReceipt,
   StockItemDetail,
-  MOCK_WAREHOUSES,
 } from "../../types";
 import { warehouseApi } from "../../api";
+import { useAuth } from "@/lib/auth-context";
 import ResizableTitle from "@/components/table/ResizableTitle";
 import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import ErpDetailCard from "@/components/common/ErpDetailCard";
@@ -75,7 +75,22 @@ export default function StockInEditTab({
   onUpdateEditingReceipt,
 }: StockInEditTabProps) {
   const { t, language } = useTranslation();
+  const { user } = useAuth();
+  const currentUserLogin = user?.LogIn || "";
   const [form] = Form.useForm();
+  const [warehouseList, setWarehouseList] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    warehouseApi
+      .getWarehouseList({ PageNum: 1, PageSize: 100 })
+      .then((res) => {
+        setWarehouseList(extractApiList<any>(res));
+      })
+      .catch((err) => {
+        console.warn("Không thể tải danh sách kho:", err);
+      });
+  }, [open]);
   const isEditing = Boolean(editingReceipt);
   const [submitting, setSubmitting] = useState(false);
   const [submittingApproval, setSubmittingApproval] = useState(false);
@@ -295,10 +310,15 @@ export default function StockInEditTab({
   );
 
   const warehouseOptions = useMemo(() => {
-    const list = MOCK_WAREHOUSES.map((w) => ({
-      value: w.id,
-      label: `${w.code} - ${w.name}`,
-    }));
+    const list = warehouseList.map((w: any) => {
+      const id = w.WarehouseId ?? w.Id ?? w.id;
+      const code = w.WarehouseCode || w.Code || "";
+      const name = w.WarehouseName || w.Name || w.name || `Kho #${id}`;
+      return {
+        value: id,
+        label: code ? `${code} - ${name}` : name,
+      };
+    });
     if (
       editingReceipt?.WarehouseId &&
       !list.some((o) => String(o.value) === String(editingReceipt.WarehouseId))
@@ -309,7 +329,7 @@ export default function StockInEditTab({
       });
     }
     return list;
-  }, [editingReceipt]);
+  }, [warehouseList, editingReceipt]);
 
   useEffect(() => {
     if (open) {
@@ -341,9 +361,9 @@ export default function StockInEditTab({
           receiptCode: autoCode,
           receiptDate: dayjs(),
           receiptType: "PO",
-          warehouseId: "WH01",
+          warehouseId: undefined,
           status: "Chưa nhập kho",
-          receiver: "r@gmail.com",
+          receiver: currentUserLogin,
         });
       }
     }
@@ -422,7 +442,9 @@ export default function StockInEditTab({
       message.error("Vui lòng thêm ít nhất một mặt hàng nhập kho!");
       return;
     }
-    const selectedWh = MOCK_WAREHOUSES.find((w) => w.id === values.warehouseId);
+    const selectedWh = warehouseList.find(
+      (w: any) => String(w.WarehouseId ?? w.Id ?? w.id) === String(values.warehouseId)
+    );
     const receiptData: StockInReceipt = {
       id: editingReceipt?.id || `receipt_${Date.now()}`,
       receiptCode: values.receiptCode || editingReceipt?.receiptCode || editingReceipt?.DocCode,
@@ -431,20 +453,20 @@ export default function StockInEditTab({
         : (editingReceipt?.receiptDate || editingReceipt?.DocDate || dayjs().format("YYYY-MM-DD")),
       receiptType: values.receiptType || editingReceipt?.receiptType || "PO",
       poCode: values.poCode || editingReceipt?.poCode || editingReceipt?.ReferenceNo,
-      vendorName: values.vendorName || editingReceipt?.VenName || editingReceipt?.vendorName || "Công Ty TNHH Thép Hòa Phát Hưng Yên",
+      vendorName: values.vendorName || editingReceipt?.VenName || editingReceipt?.vendorName || "",
       contractCode: values.contractCode || editingReceipt?.ContractCode || editingReceipt?.contractCode,
-      warehouseId: values.warehouseId || editingReceipt?.warehouseId || editingReceipt?.WarehouseId || "WH01",
+      warehouseId: values.warehouseId || editingReceipt?.warehouseId || editingReceipt?.WarehouseId || "",
       warehouseName:
-        selectedWh?.name || editingReceipt?.WarehouseName || "Kho Tổng Central - TP.HCM",
+        selectedWh?.WarehouseName || selectedWh?.Name || selectedWh?.name || editingReceipt?.WarehouseName || "",
       invoiceNo: editingReceipt?.invoiceNo,
       deliverer: editingReceipt?.deliverer || "",
-      receiver: editingReceipt?.receiver || "r@gmail.com",
+      receiver: editingReceipt?.receiver || currentUserLogin,
       description: values.description || editingReceipt?.description || editingReceipt?.Description || "",
       status: values.status || editingReceipt?.StatusName || editingReceipt?.StatusCode || editingReceipt?.status || "Chưa nhập kho",
       totalQty,
       totalAmount,
       items,
-      createdBy: editingReceipt?.createdBy || "r@gmail.com",
+      createdBy: editingReceipt?.createdBy || currentUserLogin,
       createdDate: editingReceipt?.createdDate || dayjs().format("YYYY-MM-DD HH:mm"),
     };
     try {

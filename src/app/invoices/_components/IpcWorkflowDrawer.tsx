@@ -74,48 +74,7 @@ export default function IpcWorkflowDrawer({
           >
             {language === "en" ? "RACI Approval Steps" : "Các bước phê duyệt RACI"}
           </div>
-          <WorkflowRaciTable
-            dataSource={
-              ipc.RaciSteps || [
-                {
-                  StepNumber: 1,
-                  Role: "R",
-                  AssigneeName: "Nguyễn Văn Bổn",
-                  Decision: language === "en" ? "Accepted" : "Chấp thuận",
-                  StatusCode: 1,
-                  Notes: "Đạt yêu cầu hồ sơ thanh toán",
-                  UpdatedDate: "2026-10-30 14:20",
-                },
-                {
-                  StepNumber: 2,
-                  Role: "C",
-                  AssigneeName: "Nguyen Van C",
-                  Decision: language === "en" ? "Not Started" : "Chưa làm",
-                  StatusCode: 0,
-                  Notes: "",
-                  UpdatedDate: "",
-                },
-                {
-                  StepNumber: 3,
-                  Role: "A",
-                  AssigneeName: "Nguyen Van A",
-                  Decision: language === "en" ? "Not Started" : "Chưa làm",
-                  StatusCode: 0,
-                  Notes: "",
-                  UpdatedDate: "",
-                },
-                {
-                  StepNumber: 4,
-                  Role: "I",
-                  AssigneeName: "Ban Giám Đốc",
-                  Decision: language === "en" ? "Not Started" : "Chưa làm",
-                  StatusCode: 0,
-                  Notes: "",
-                  UpdatedDate: "",
-                },
-              ]
-            }
-          />
+          <WorkflowRaciTable dataSource={ipc.RaciSteps || []} />
         </div>
       </div>
     </Drawer>

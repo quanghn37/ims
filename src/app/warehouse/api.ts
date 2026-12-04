@@ -421,6 +421,28 @@ export const warehouseApi = {
       },
       { ttlMs: 10 * 60 * 1000, ...options }
     ),
+
+  getItems: <T = any>(
+    params?: {
+      WSId?: string;
+      Keyword?: string;
+      PageNum?: number;
+      PageSize?: number;
+      [key: string]: any;
+    },
+    options?: { skipCache?: boolean; ttlMs?: number }
+  ) =>
+    getFeatureData<T>(
+      "api/get-item",
+      {
+        WSId: "",
+        Keyword: "",
+        PageNum: 1,
+        PageSize: 50,
+        ...params,
+      },
+      options
+    ),
 };
 
 

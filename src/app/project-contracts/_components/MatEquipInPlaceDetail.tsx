@@ -12,6 +12,10 @@ import { AttachmentFile } from "@/components/common/ErpAttachmentsModal";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { useTranslation } from "@/locales/LanguageContext";
 import { useAuth } from "@/lib/auth-context";
+import {
+  extractRecordPaymentTermValue,
+  resolvePaymentTermPayload,
+} from "@/hooks/usePaymentTerms";
 
 const ClientLovModal = dynamic(() => import("@/components/lov/ClientLovModal"), { ssr: false });
 const MainContractLovModal = dynamic(() => import("@/components/lov/MainContractLovModal"), { ssr: false });
@@ -179,11 +183,7 @@ export default function MatEquipInPlaceDetail({
       IsVcontract: Boolean((record as any).IsVcontract ?? (record as any).IsVContract),
       S_Type: sTypeVal,
       ContractCategory: sTypeVal,
-      PayTerms:
-        record.PayTerms ||
-        (record as any).PaymentTerm ||
-        (record as any).PaytermId ||
-        undefined,
+      PayTerms: extractRecordPaymentTermValue(record),
     });
 
     setAttachments([]);
@@ -220,7 +220,7 @@ export default function MatEquipInPlaceDetail({
           IsVcontract: false,
           S_Type: sTypeVal,
           ContractCategory: sTypeVal,
-          PayTerms: parent.PayTerms || (parent as any).PaymentTerm || undefined,
+          PayTerms: extractRecordPaymentTermValue(parent),
         });
       };
 
@@ -307,12 +307,12 @@ export default function MatEquipInPlaceDetail({
         parentContractId = Number(values.ParentContractId);
       }
 
-      const paytermVal =
+      const resolvedPayTerm = resolvePaymentTermPayload(values.PayTerms);
+      const paytermVal = resolvedPayTerm.paytermId ?? (
         values.PayTerms !== undefined && values.PayTerms !== null && values.PayTerms !== ""
-          ? Number.isFinite(Number(values.PayTerms))
-            ? Number(values.PayTerms)
-            : values.PayTerms
-          : undefined;
+          ? values.PayTerms
+          : undefined
+      );
 
       const sTypeValue = values.S_Type || values.ContractCategory || "";
       if (!sTypeValue) {
@@ -350,7 +350,7 @@ export default function MatEquipInPlaceDetail({
           IsVcontract: values.IsVcontract ? 1 : 0,
           ContractCategory: sTypeValue,
           Currency: values.Currency || "VND",
-          PaytermId: paytermVal,
+          PayTermsId: paytermVal,
         };
 
         await contractsApi.updateContractInfo(updatePayload, "update_contract_info");
@@ -366,7 +366,8 @@ export default function MatEquipInPlaceDetail({
                 ContractedAmount: updatePayload.Amount,
                 StartDate: updatePayload.FromDate,
                 EndDate: updatePayload.ToDate,
-                PayTerms: values.PayTerms,
+                PayTermsId: resolvedPayTerm.paytermId,
+                PayTerms: resolvedPayTerm.displayLabel || values.PayTerms,
               }
             : prev
         );
@@ -390,7 +391,7 @@ export default function MatEquipInPlaceDetail({
           IsVcontract: values.IsVcontract ? 1 : 0,
           ContractCategory: sTypeValue,
           Currency: values.Currency || "VND",
-          PaytermId: paytermVal,
+          PayTermsId: paytermVal,
         };
 
         const createRes: any = await contractsApi.updateContractInfo(createPayload, "Create_Contract");

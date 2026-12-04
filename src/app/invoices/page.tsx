@@ -76,7 +76,6 @@ export default function InvoicesPage() {
           ...item,
           Status: 2,
           StatusName: "Chờ duyệt",
-          CurrentAssignee: "Nguyen Van C",
         };
       }
       return item;
@@ -88,7 +87,6 @@ export default function InvoicesPage() {
         ...selectedIpc,
         Status: 2,
         StatusName: "Chờ duyệt",
-        CurrentAssignee: "Nguyen Van C",
       });
     }
     message.success(`Đã trình duyệt thành công hồ sơ ${ipcId}`);

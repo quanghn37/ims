@@ -19,7 +19,6 @@ import {
 import dayjs from "dayjs";
 import {
   MaterialRequisition,
-  MOCK_WAREHOUSES,
 } from "../types";
 import { warehouseApi } from "../api";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
@@ -96,7 +95,7 @@ export default function MaterialRequisitionPage() {
             projectName,
             workPackage: r.WorkPackage || r.workPackage || "",
             contractorName: receiverName,
-            requesterName: r.RequesterName || r.CreatedBy || "r@gmail.com",
+            requesterName: r.RequesterName || r.CreatedBy || "",
             requesterPhone: r.RequesterPhone || "",
             warehouseId,
             warehouseName,
@@ -112,7 +111,7 @@ export default function MaterialRequisitionPage() {
             itemCount: totalItems,
             totalEstimatedAmount: Number(r.TotalAmount ?? 0),
             items: r.items || [],
-            createdBy: r.CreatedBy || "r@gmail.com",
+            createdBy: r.CreatedBy || "",
             createdDate: r.CreatedDate || docDate,
 
             // Raw API fields
@@ -179,10 +178,6 @@ export default function MaterialRequisitionPage() {
         const id = String(w.WarehouseId ?? w.Id ?? w.id);
         const name = w.WarehouseName || w.Name || w.name || `Kho #${id}`;
         list.push({ value: id, label: name });
-      });
-    } else {
-      MOCK_WAREHOUSES.forEach((w) => {
-        list.push({ value: w.id, label: w.name });
       });
     }
     return list;

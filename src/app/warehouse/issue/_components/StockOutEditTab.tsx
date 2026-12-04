@@ -32,6 +32,7 @@ import { usePersistedTableColumns } from "@/components/table/usePersistedTableCo
 import ErpDetailCard from "@/components/common/ErpDetailCard";
 import StockOutItemModal from "./StockOutItemModal";
 import { useTranslation } from "@/locales/LanguageContext";
+import { useAuth } from "@/lib/auth-context";
 import InventoryWorkflowDrawer from "../../receipt/_components/InventoryWorkflowDrawer";
 import ApprovalBadge, { renderApprovalBadge } from "@/components/common/ApprovalBadge";
 import UnconfirmTransactionButton from "../../_components/UnconfirmTransactionButton";
@@ -55,6 +56,8 @@ export default function StockOutEditTab({
   onUpdateEditingIssue,
 }: StockOutEditTabProps) {
   const { t, language } = useTranslation();
+  const { user } = useAuth();
+  const currentUserName = user?.FullName || user?.LogIn || "";
   const [form] = Form.useForm();
   const isEditing = Boolean(editingIssue);
   const [submitting, setSubmitting] = useState(false);
@@ -250,7 +253,7 @@ export default function StockOutEditTab({
         warehouseId: initialWhId,
         requisitionNo: editingIssue.requisitionNo || (editingIssue as any).ReferenceNo || "",
         receiver: editingIssue.receiver || (editingIssue as any).Receiver || "",
-        issuer: editingIssue.issuer || (editingIssue as any).CreatedBy || "Nguyễn Văn Thao (Thủ kho)",
+        issuer: editingIssue.issuer || (editingIssue as any).CreatedBy || currentUserName,
         description: editingIssue.description || (editingIssue as any).Description || "",
         status: editingIssue.status || "DRAFT",
       });
@@ -273,7 +276,7 @@ export default function StockOutEditTab({
         warehouseId: warehouses.length > 0 ? (warehouses[0].WarehouseId ?? warehouses[0].id) : undefined,
         requisitionNo: "",
         receiver: "",
-        issuer: "Nguyễn Văn Thao (Thủ kho)",
+        issuer: currentUserName,
         description: "",
         status: "DRAFT",
       });
@@ -579,7 +582,7 @@ export default function StockOutEditTab({
         warehouseName,
         requisitionNo: values.requisitionNo || "",
         receiver: values.receiver || "",
-        issuer: values.issuer || "Nguyễn Văn Thao (Thủ kho)",
+        issuer: values.issuer || currentUserName,
         description: values.description || "",
         status: values.status || (editingIssue?.status || "DRAFT"),
         Status: editingIssue?.Status ?? 0,
@@ -591,7 +594,7 @@ export default function StockOutEditTab({
         totalQty,
         totalAmount,
         items,
-        createdBy: editingIssue?.createdBy || "quanghn",
+        createdBy: editingIssue?.createdBy || user?.LogIn || "",
         createdDate: editingIssue?.createdDate || dayjs().format("YYYY-MM-DD HH:mm"),
       };
 

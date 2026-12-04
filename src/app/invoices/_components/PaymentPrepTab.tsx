@@ -319,10 +319,10 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       OwnerContractCode: currentContract?.MainCode || currentContract?.OwnerContractCode || "",
       DocDate: dayjs(),
       PaymentDate: dayjs(),
-      PaymentTerms: currentContract?.PayTerms || "TT đợt 1 sau 15 ngày",
+      PaymentTerms: currentContract?.PayTerms || "",
       IsEContract: false,
       Description: `Thanh toán vật tư theo ${selectedItems.length} phiếu nhập đã chọn`,
-      CurrentAssignee: currentContract?.CurrentAssignee || "Nguyễn Văn Bổn",
+      CurrentAssignee: currentContract?.CurrentAssignee || "",
     });
     setIsCreateModalOpen(true);
   };
@@ -335,10 +335,10 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
         OwnerContractCode: currentContract?.MainCode || currentContract?.OwnerContractCode || "",
         DocDate: form.getFieldValue("DocDate") || dayjs(),
         PaymentDate: form.getFieldValue("PaymentDate") || dayjs(),
-        PaymentTerms: currentContract?.PayTerms || "TT đợt 1 sau 15 ngày",
+        PaymentTerms: currentContract?.PayTerms || "",
         IsEContract: form.getFieldValue("IsEContract") !== undefined ? form.getFieldValue("IsEContract") : false,
         Description: form.getFieldValue("Description") || `Thanh toán vật tư theo ${financialSummary.count} phiếu nhập đã chọn`,
-        CurrentAssignee: currentContract?.CurrentAssignee || "Nguyễn Văn Bổn",
+        CurrentAssignee: currentContract?.CurrentAssignee || "",
       });
     }
   }, [isCreateModalOpen, currentContract, financialSummary.count, form]);
@@ -350,9 +350,13 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
 
     const docDateStr = values.DocDate ? values.DocDate.format("YYYY-MM-DD") : dayjs().format("YYYY-MM-DD");
     const paymentDateStr = values.PaymentDate ? values.PaymentDate.format("YYYY-MM-DD") : dayjs().add(15, "day").format("YYYY-MM-DD");
-    const contractId = Number(currentContract?.ContractId || selectedContract || 304);
+    const contractId = Number(currentContract?.ContractId || selectedContract || 0);
+    if (!contractId) {
+      message.warning("Vui lòng chọn hợp đồng trước khi tạo đề nghị thanh toán!");
+      return;
+    }
     const poName = values.Description || `Thanh toán ${selectedItems.length} phiếu nhập đã chọn`;
-    const remarks = values.Description || "Test tạo IPC trực tiếp";
+    const remarks = values.Description || "";
 
     // Chuẩn bị danh sách SelectedItems theo đúng API
     const apiSelectedItems = selectedItems.map((it) => {
@@ -370,7 +374,7 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
 
     setSubmittingIpc(true);
     let createdIpcCode = String(values.IpcId || nextIpcId).trim();
-    let createdPaymentId: number | string = 28563;
+    let createdPaymentId: number | string | undefined = undefined;
     try {
       const res: any = await invoicesApi.createIpc({
         ContractId: contractId,
@@ -384,10 +388,15 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
           createdIpcCode = res?.IpcCode || res?.IPCId || res?.Data?.IpcCode || res?.Data?.IPCId;
         }
         const rawPaymentId = res?.PaymentId ?? res?.Data?.PaymentId ?? res?.Data?.[0]?.PaymentId ?? res?.PaymentID ?? res?.Data?.PaymentID;
-        createdPaymentId = rawPaymentId && !isNaN(Number(rawPaymentId)) ? Number(rawPaymentId) : 28563;
+        if (rawPaymentId !== undefined && rawPaymentId !== null && String(rawPaymentId).trim() !== "") {
+          createdPaymentId = !isNaN(Number(rawPaymentId)) ? Number(rawPaymentId) : rawPaymentId;
+        }
       }
     } catch (err: any) {
-      console.warn("API create-ipc call finished, proceeding with local IPC registration:", err);
+      console.error("Lỗi gọi API create-ipc:", err);
+      message.error(err?.message || "Tạo đề nghị thanh toán thất bại.");
+      setSubmittingIpc(false);
+      return;
     } finally {
       setSubmittingIpc(false);
     }
@@ -396,76 +405,42 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       IpcId: createdIpcCode,
       PaymentId: createdPaymentId,
       ContractId: currentContract?.ContractId || selectedContract,
-      ContractCode: values.ContractCode || currentContract?.ContractCode || "SUB-75 08 11-22831",
-      OwnerContractCode: values.OwnerContractCode || currentContract?.MainCode || currentContract?.OwnerContractCode || "CC1000225.09/001",
-      VendorName: values.VendorName || currentContract?.Venname || currentContract?.VenName || "Công Ty Cổ Phần Tân Thời Đại Home",
+      ContractCode: values.ContractCode || currentContract?.ContractCode || "",
+      OwnerContractCode: values.OwnerContractCode || currentContract?.MainCode || currentContract?.OwnerContractCode || "",
+      VendorName: values.VendorName || currentContract?.Venname || currentContract?.VenName || "",
       DocDate: docDateStr,
       PaymentDate: paymentDateStr,
-      PaymentTerms: values.PaymentTerms || currentContract?.PayTerms || "TT đợt 1 sau 15 ngày",
+      PaymentTerms: values.PaymentTerms || currentContract?.PayTerms || "",
       IsEContract: values.IsEContract === true,
-      Description: values.Description || `Hồ sơ IPC lập từ ${selectedItems.length} mặt hàng phiếu nhập`,
+      Description: values.Description || "",
       ProposedAmount: financialSummary.payable || financialSummary.performed,
       ApprovedAmount: null,
       Status: 0,
       StatusName: "Đang lập",
-      CurrentAssignee: values.CurrentAssignee || currentContract?.CurrentAssignee || "Nguyễn Văn Bổn",
-      Items: selectedItems.map((it) => ({
-        id: it.id,
-        ReceiptCode: it.ReceiptCode,
-        ReceiptDate: it.ReceiptDate,
-        OrgCode: it.OrgCode,
-        OrgName: it.OrgName,
-        MaterialCode: it.MaterialCode,
-        MaterialName: it.MaterialName,
-        Unit: it.Unit,
-        InvoiceQty: Number(it.BillQnty !== undefined ? it.BillQnty : (it.InvoiceQty ?? 0)),
-        UnitPrice: Number(it.ApprovedUnitPrice ?? it.UnitPrice ?? 0),
-        Amount: Number(it.ApprovedAmount ?? it.Amount ?? 0),
-        TaxRate: "10%",
-        TotalAmount: Math.round((it.Amount || 0) * 1.1),
-        InvoiceNo: "HD-00912",
-        InvoiceDate: docDateStr,
-        InvoiceSymbol: "1C26TTH",
-        PoCode: "PO-22831-26.10/001",
-      })),
-      RaciSteps: [
-        {
-          StepNumber: 1,
-          Role: "R",
-          AssigneeName: values.CurrentAssignee || "Nguyễn Văn Bổn",
-          Decision: "Chấp thuận",
-          StatusCode: 1,
-          Notes: "Tạo từ danh sách chờ lập hóa đơn",
-          UpdatedDate: `${docDateStr} 08:30`,
-        },
-        {
-          StepNumber: 2,
-          Role: "C",
-          AssigneeName: "Nguyen Van C",
-          Decision: "Chưa làm",
-          StatusCode: 0,
-          Notes: "",
-          UpdatedDate: "",
-        },
-        {
-          StepNumber: 3,
-          Role: "A",
-          AssigneeName: "Ban Giám Đốc",
-          Decision: "Chưa làm",
-          StatusCode: 0,
-          Notes: "",
-          UpdatedDate: "",
-        },
-        {
-          StepNumber: 4,
-          Role: "I",
-          AssigneeName: "Kế toán thanh toán",
-          Decision: "Chưa làm",
-          StatusCode: 0,
-          Notes: "",
-          UpdatedDate: "",
-        },
-      ],
+      CurrentAssignee: values.CurrentAssignee || currentContract?.CurrentAssignee || "",
+      Items: selectedItems.map((it) => {
+        const raw = it as any;
+        return {
+          id: it.id,
+          ReceiptCode: it.ReceiptCode,
+          ReceiptDate: it.ReceiptDate,
+          OrgCode: it.OrgCode,
+          OrgName: it.OrgName,
+          MaterialCode: it.MaterialCode,
+          MaterialName: it.MaterialName,
+          Unit: it.Unit,
+          InvoiceQty: Number(it.BillQnty !== undefined ? it.BillQnty : (it.InvoiceQty ?? 0)),
+          UnitPrice: Number(it.ApprovedUnitPrice ?? it.UnitPrice ?? 0),
+          Amount: Number(it.ApprovedAmount ?? it.Amount ?? 0),
+          TaxRate: raw.TaxRate !== undefined ? String(raw.TaxRate) : "",
+          TotalAmount: Number(raw.TotalAmount ?? it.ApprovedAmount ?? it.Amount ?? 0),
+          InvoiceNo: raw.InvoiceNo || "",
+          InvoiceDate: docDateStr,
+          InvoiceSymbol: raw.InvoiceSymbol || "",
+          PoCode: raw.PoCode || raw.POCode || "",
+        };
+      }),
+      RaciSteps: [],
     };
 
     setIsCreateModalOpen(false);

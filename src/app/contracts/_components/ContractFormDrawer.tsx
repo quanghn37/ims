@@ -40,6 +40,7 @@ import { useTranslation } from "@/locales/LanguageContext";
 import { contractsApi } from "../api";
 import { extractApiList } from "@/lib/api-client";
 import { ApprovalBadge } from "@/components/common/ApprovalBadge";
+import PaymentTermSelect from "@/components/common/PaymentTermSelect";
 
 const { Text } = Typography;
 
@@ -478,24 +479,6 @@ export default function ContractFormDrawer({
       }
     }
   }, [materialItems, isTaskAssigned, open, form, editingContract]);
-
-  const watchedPayTerms = Form.useWatch("PayTerms", form);
-  const payTermsOptions = React.useMemo(() => {
-    const base = [
-      { value: "DK03", label: "DK03 - Thanh toán 100% sau 60 ngày" },
-      { value: "DK01", label: "DK01 - Thanh toán ngay khi nhận hàng" },
-      { value: "DK02", label: "DK02 - Thanh toán 100% sau 30 ngày" },
-      { value: "TM", label: "TM - Tiền mặt" },
-      { value: "CK", label: "CK - Chuyển khoản" },
-      { value: "CN30", label: "CN30 - Công nợ 30 ngày" },
-      { value: "CN60", label: "CN60 - Công nợ 60 ngày" },
-      { value: "CN90", label: "CN90 - Công nợ 90 ngày" },
-    ];
-    if (watchedPayTerms && !base.some((b) => b.value === watchedPayTerms)) {
-      base.unshift({ value: watchedPayTerms, label: watchedPayTerms });
-    }
-    return base;
-  }, [watchedPayTerms]);
 
   if (!open) return null;
 
@@ -952,14 +935,8 @@ export default function ContractFormDrawer({
                 {t.contract.paymentTerm}
               </span>
               <Form.Item name="PayTerms" style={{ margin: 0 }}>
-                <Select
-                  variant="borderless"
-                  showSearch
-                  allowClear
-                  suffixIcon={<CaretDownOutlined style={{ fontSize: 10, color: "#94a3b8" }} />}
+                <PaymentTermSelect
                   placeholder={t.contract.selectPaymentTerm}
-                  style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
-                  options={payTermsOptions}
                 />
               </Form.Item>
             </Col>

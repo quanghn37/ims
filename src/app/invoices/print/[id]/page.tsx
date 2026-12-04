@@ -315,21 +315,23 @@ export default function IpcPrintNoticePage() {
               <div className="ipc-cell bb">
                 <span className="ipc-label" style={{ width: 95 }}>Hợp đồng:</span>
                 <span style={{ fontWeight: 600 }}>
-                  {ipc?.ContractCode ? `${ipc.ContractCode} - ${ipc.VendorName}` : "SUB-75 08 11-22831 - Công Ty Cổ Phần Tân Thời Đại Home"}
+                  {ipc?.ContractCode
+                    ? `${ipc.ContractCode}${ipc.VendorName ? ` - ${ipc.VendorName}` : ""}`
+                    : "---"}
                 </span>
               </div>
               <div className="ipc-cell bb">
                 <span className="ipc-label" style={{ width: 95 }}>Ngày nhận:</span>
-                <span>{ipc?.PaymentDate ? (ipc.PaymentDate.includes("-") ? ipc.PaymentDate.split("-").reverse().join("/") : ipc.PaymentDate) : "05/11/2026"}</span>
+                <span>{ipc?.PaymentDate ? (ipc.PaymentDate.includes("-") ? ipc.PaymentDate.split("-").reverse().join("/") : ipc.PaymentDate) : "---"}</span>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", flex: 1 }}>
                 <div className="ipc-cell br">
                   <span className="ipc-label" style={{ width: 95 }}>Số hạch toán:</span>
-                  <span>{(ipc as any)?.PostingNo || "HT-2026/10-09"}</span>
+                  <span>{(ipc as any)?.PostingNo || "---"}</span>
                 </div>
                 <div className="ipc-cell">
                   <span className="ipc-label" style={{ width: 90 }}>Kỳ thanh toán:</span>
-                  <span>{(ipc as any)?.PaymentPeriod || "Đợt 06"}</span>
+                  <span>{(ipc as any)?.PaymentPeriod || "---"}</span>
                 </div>
               </div>
             </div>
@@ -349,21 +351,21 @@ export default function IpcPrintNoticePage() {
           <div className="ipc-section" style={{ fontSize: "11.5px" }}>
             <div className="ipc-cell bb">
               <span className="ipc-label" style={{ width: 85 }}>NCC/NTP:</span>
-              <span style={{ fontWeight: 500 }}>{ipc?.VendorName || "Công Ty Cổ Phần Tân Thời Đại Home"}</span>
+              <span style={{ fontWeight: 500 }}>{ipc?.VendorName || "---"}</span>
             </div>
             <div className="bb" style={{ display: "grid", gridTemplateColumns: "55% 45%" }}>
               <div className="ipc-cell br">
                 <span className="ipc-label" style={{ width: 85 }}>Số HĐ:</span>
-                <span>{ipc?.ContractCode || "SUB-75 08 11-22831"}</span>
+                <span>{ipc?.ContractCode || "---"}</span>
               </div>
               <div className="ipc-cell">
                 <span className="ipc-label" style={{ width: 70 }}>Ký ngày:</span>
-                <span>{ipc?.DocDate ? (ipc.DocDate.includes("-") ? ipc.DocDate.split("-").reverse().join("/") : ipc.DocDate) : "30/10/2026"}</span>
+                <span>{ipc?.DocDate ? (ipc.DocDate.includes("-") ? ipc.DocDate.split("-").reverse().join("/") : ipc.DocDate) : "---"}</span>
               </div>
             </div>
             <div className="ipc-cell">
               <span className="ipc-label" style={{ width: 85 }}>Hạng mục:</span>
-              <span>{ipc?.Description || "Thanh toán vật tư gạch AAC đợt 1 theo phiếu nhập RE-008"}</span>
+              <span>{ipc?.Description || "---"}</span>
             </div>
           </div>
 
@@ -489,7 +491,7 @@ export default function IpcPrintNoticePage() {
                         <td className="idx">
                           {step.UpdatedDate
                             ? step.UpdatedDate.split(" ")[0].split("-").reverse().join("/")
-                            : (step.Decision === "Chấp thuận" ? "30/10/2026" : "---")}
+                            : "---"}
                         </td>
                         <td
                           className="idx"
@@ -505,36 +507,11 @@ export default function IpcPrintNoticePage() {
                     );
                   })
                 ) : (
-                  <>
-                    <tr>
-                      <td className="idx" style={{ fontWeight: 700 }}>R</td>
-                      <td style={{ fontWeight: 500 }}>Nguyễn Văn Bổn</td>
-                      <td className="idx">30/10/2026</td>
-                      <td className="idx" style={{ color: "#10b981", fontWeight: 600 }}>Chấp thuận</td>
-                      <td style={{ color: "#334155" }}>Đạt yêu cầu hồ sơ thanh toán</td>
-                    </tr>
-                    <tr>
-                      <td className="idx" style={{ fontWeight: 700 }}>C</td>
-                      <td>Nguyen Van C</td>
-                      <td className="idx" style={{ color: "#94a3b8" }}>---</td>
-                      <td className="idx" style={{ color: "#2563eb", fontWeight: 500 }}>Chờ duyệt</td>
-                      <td style={{ color: "#94a3b8" }}>---</td>
-                    </tr>
-                    <tr>
-                      <td className="idx" style={{ fontWeight: 700 }}>A</td>
-                      <td>Ban Giám Đốc</td>
-                      <td className="idx" style={{ color: "#94a3b8" }}>---</td>
-                      <td className="idx" style={{ color: "#94a3b8" }}>Chưa duyệt</td>
-                      <td style={{ color: "#94a3b8" }}>---</td>
-                    </tr>
-                    <tr>
-                      <td className="idx" style={{ fontWeight: 700 }}>I</td>
-                      <td>Kế toán thanh toán</td>
-                      <td className="idx" style={{ color: "#94a3b8" }}>---</td>
-                      <td className="idx" style={{ color: "#94a3b8" }}>Chưa duyệt</td>
-                      <td style={{ color: "#94a3b8" }}>---</td>
-                    </tr>
-                  </>
+                  <tr>
+                    <td colSpan={5} className="idx" style={{ color: "#94a3b8", padding: "12px 8px" }}>
+                      Chưa có dữ liệu phê duyệt
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>

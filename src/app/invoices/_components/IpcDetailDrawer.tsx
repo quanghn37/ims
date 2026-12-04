@@ -12,6 +12,7 @@ import {
 } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { useTranslation } from "@/locales/LanguageContext";
+import { useAuth } from "@/lib/auth-context";
 import { extractApiList } from "@/lib/api-client";
 import { invoicesApi } from "../api";
 import { IpcRecord, IpcDetailItem, IpcTaxItem } from "../types";
@@ -192,6 +193,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
   contracts,
 }) => {
   const { t, language } = useTranslation();
+  const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(true);
   const [isWorkflowOpen, setIsWorkflowOpen] = useState(false);
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
@@ -1232,7 +1234,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
             id: `att_${Date.now()}`,
             fileName: file.name,
             fileUrl: "#",
-            uploadedBy: "r@gmail.com",
+            uploadedBy: user?.LogIn || "",
             uploadingDate: dayjs().format("DD/MM/YYYY HH:mm"),
             hasSign: folder === "signed_docs" || String(file.name).toLowerCase().includes("signed"),
             folder: folder || "project_docs",

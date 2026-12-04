@@ -16,6 +16,7 @@ import {
   IconUserCheck,
   IconWorld,
   IconLayoutDashboard,
+  IconDatabase,
 } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -175,6 +176,17 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
       icon: <IconUserCheck size={18} strokeWidth={1.8} />,
       label: <Link href="/replace-task-assignment" prefetch={false}>{t("menu.replaceTaskAssignment")}</Link>,
     },
+    {
+      key: "declarations",
+      icon: <IconDatabase size={18} strokeWidth={1.8} />,
+      label: t("menu.declarations"),
+      children: [
+        {
+          key: "/declarations/clients",
+          label: <Link href="/declarations/clients" prefetch={false}>{t("menu.declareClients")}</Link>,
+        },
+      ],
+    },
   ];
 
   const userFullName = mounted && user?.FullName ? user.FullName : mounted && user?.LogIn ? user.LogIn : "";
@@ -319,6 +331,7 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
               {activePath.startsWith("/warehouse/period-control") && t("pageTitles.periodControl")}
               {activePath.startsWith("/invoices") && t("pageTitles.invoices")}
               {activePath.startsWith("/replace-task-assignment") && t("pageTitles.replaceTaskAssignment")}
+              {activePath.startsWith("/declarations/clients") && t("pageTitles.declareClients")}
             </Text>
             {isNavigating && <Spin size="small" />}
           </Space>

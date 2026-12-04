@@ -16,6 +16,7 @@ import ColumnFilterDropdown from "@/components/table/ColumnFilterDropdown";
 import { usePersistedColumnWidths } from "@/lib/table-utils";
 import { useTranslation } from "@/locales/LanguageContext";
 import { ApprovalBadge } from "@/components/common/ApprovalBadge";
+import { usePaymentTerms } from "@/hooks/usePaymentTerms";
 
 const { Text } = Typography;
 type PaginationState = { current: number; pageSize: number; total: number };
@@ -40,6 +41,7 @@ interface ContractsTableProps {
 
 export default function ContractsTable({ filteredContracts, loading, searchKeyword, setSearchKeyword, columnFilters, setColumnFilters, pagination, isFiltering, columnSuggestions, storageKey, onRefresh, onCreate, onEdit, onCreateAddendum }: ContractsTableProps) {
   const { t } = useTranslation();
+  const { formatTerm } = usePaymentTerms(true);
   const initialMainColumns = useMemo(
     () => [
       {
@@ -147,7 +149,11 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
         dataIndex: "PayTerms",
         key: "PayTerms",
         width: 180,
-        render: (val: string, r: any) => <Text>{val || r.PaymentTerm || r.PaytermId || "---"}</Text>,
+        render: (val: string, r: any) => {
+          const rawVal = val || r.PaymentTerm || r.PayTermsId || r.PayTermId || r.PaytermId;
+          const display = formatTerm(rawVal);
+          return <Text title={display}>{display || "---"}</Text>;
+        },
       },
       {
         title: t.contract.currency,
@@ -255,7 +261,7 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
         },
       },
     ],
-    [onEdit, onCreateAddendum, t]
+    [onEdit, onCreateAddendum, t, formatTerm]
   );
   const { columns: mainColumns, handleResizeColumn } = usePersistedColumnWidths(initialMainColumns, storageKey);
 

@@ -16,7 +16,7 @@ export const contractColumnFields: Record<string, string[]> = {
   QuotationCode: ["QuotationCode", "Quotationcode", "SourceCode"],
   Venname: ["Venname", "ClientName", "CompanyName", "VendorName"],
   Description: ["Description", "Remarks", "ContractName"],
-  PayTerms: ["PayTerms", "PaymentTerm", "PaytermId"],
+  PayTerms: ["PayTerms", "PaymentTerm", "PayTermsId", "PayTermId", "PaytermId"],
   ContractDate: ["ContractDate", "Contractdate", "SignDate", "Signdate"],
   StatusName: ["StatusName"],
   CurrentAssignee: ["CurrentAssignee", "Assignee", "CurrentRole"],

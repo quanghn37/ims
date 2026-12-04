@@ -15,6 +15,10 @@ import ContractsTable from "./_components/ContractsTable";
 import { useContracts } from "./_hooks/useContracts";
 import { useTranslation } from "@/locales/LanguageContext";
 import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPageContainer";
+import {
+  extractRecordPaymentTermValue,
+  resolvePaymentTermPayload,
+} from "@/hooks/usePaymentTerms";
 
 const ContractFormDrawer = dynamic(() => import("./_components/ContractFormDrawer"), {
   loading: () => (
@@ -234,12 +238,7 @@ function ContractsPageContent() {
       IsVcontract: Boolean((record as any).IsVcontract ?? (record as any).IsVContract),
       S_Type: sTypeVal,
       ContractCategory: sTypeVal,
-      PayTerms:
-        record.PayTerms ||
-        (record as any).PaymentTerm ||
-        (record as any).PaytermId ||
-        (record as any).PaytermsId ||
-        undefined,
+      PayTerms: extractRecordPaymentTermValue(record),
     });
 
     setAttachments([]);
@@ -355,7 +354,7 @@ function ContractsPageContent() {
               IsVcontract: false,
               S_Type: sTypeVal,
               ContractCategory: sTypeVal,
-              PayTerms: parent.PayTerms || (parent as any).PaymentTerm || undefined,
+              PayTerms: extractRecordPaymentTermValue(parent),
             });
             if (typeof document !== "undefined") {
               document.title = `Tạo Phụ lục cho HĐ: ${parent.ContractCode || inPlaceDetail.parentId}`;
@@ -392,12 +391,12 @@ function ContractsPageContent() {
         parentContractId = Number(values.ParentContractId);
       }
 
-      const paytermVal =
+      const resolvedPayTerm = resolvePaymentTermPayload(values.PayTerms);
+      const paytermVal = resolvedPayTerm.paytermId ?? (
         values.PayTerms !== undefined && values.PayTerms !== null && values.PayTerms !== ""
-          ? Number.isFinite(Number(values.PayTerms))
-            ? Number(values.PayTerms)
-            : values.PayTerms
-          : undefined;
+          ? values.PayTerms
+          : undefined
+      );
 
       const sTypeValue = values.S_Type || values.ContractCategory || "";
       if (!sTypeValue) {
@@ -435,7 +434,7 @@ function ContractsPageContent() {
           IsVcontract: values.IsVcontract ? 1 : 0,
           ContractCategory: sTypeValue,
           Currency: values.Currency || "VND",
-          PaytermId: paytermVal,
+          PayTermsId: paytermVal,
         };
 
         await contractsApi.updateContractInfo(updatePayload, "update_contract_info");
@@ -451,7 +450,8 @@ function ContractsPageContent() {
                 ContractedAmount: updatePayload.Amount,
                 StartDate: updatePayload.FromDate,
                 EndDate: updatePayload.ToDate,
-                PayTerms: values.PayTerms,
+                PayTermsId: resolvedPayTerm.paytermId,
+                PayTerms: resolvedPayTerm.displayLabel || values.PayTerms,
               }
             : prev
         );
@@ -477,7 +477,7 @@ function ContractsPageContent() {
           IsVcontract: values.IsVcontract ? 1 : 0,
           ContractCategory: sTypeValue,
           Currency: values.Currency || "VND",
-          PaytermId: paytermVal,
+          PayTermsId: paytermVal,
         };
 
         const createRes: any = await contractsApi.updateContractInfo(createPayload, "Create_Contract");

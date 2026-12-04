@@ -23,9 +23,10 @@ import { useTranslation } from "@/locales/LanguageContext";
 import {
   MaterialRequisition,
   MaterialRequisitionItem,
-  MOCK_WAREHOUSES,
-  MOCK_MATERIALS_CATALOG,
 } from "../../types";
+import { warehouseApi } from "../../api";
+import { extractApiList } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 
 export interface RequisitionCreateModalProps {
   open: boolean;
@@ -39,50 +40,49 @@ export default function RequisitionCreateModal({
   onSave,
 }: RequisitionCreateModalProps) {
   const { t, language } = useTranslation();
+  const { user } = useAuth();
   const [form] = Form.useForm();
   const [items, setItems] = useState<MaterialRequisitionItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [catalogItems, setCatalogItems] = useState<any[]>([]);
 
   React.useEffect(() => {
     if (open) {
-      const code = `MR-${dayjs().format("YYYY-MM")}/${String(Math.floor(Math.random() * 900) + 100)}`;
+      form.resetFields();
       form.setFieldsValue({
-        requisitionCode: code,
+        requisitionCode: "",
         requisitionDate: dayjs(),
         expectedDate: dayjs().add(2, "day"),
         priority: "NORMAL",
-        warehouseId: "WH01",
-        projectName: "Dự án Vinhomes Grand Park",
-        workPackage: "Tòa S10.03",
-        contractorName: "Đội thi công số 1",
-        requesterName: "Kỹ sư giám sát",
+        warehouseId: undefined,
+        projectName: "",
+        workPackage: "",
+        contractorName: "",
+        requesterName: user?.FullName || user?.LogIn || "",
         description: "",
       });
-      setItems([
-        {
-          id: `req_it_${Date.now()}_1`,
-          itemCode: MOCK_MATERIALS_CATALOG[0].itemCode,
-          itemName: MOCK_MATERIALS_CATALOG[0].itemName,
-          unit: MOCK_MATERIALS_CATALOG[0].unit,
-          availableQty: MOCK_MATERIALS_CATALOG[0].stockQty,
-          requestedQty: 100,
-          workLocation: "Tầng 3",
-          note: "",
-        },
-      ]);
+      setItems([]);
+      warehouseApi
+        .getWarehouseList({ PageNum: 1, PageSize: 100 })
+        .then((res) => setWarehouses(extractApiList<any>(res)))
+        .catch(() => setWarehouses([]));
+      warehouseApi
+        .getItems({ Keyword: "", PageNum: 1, PageSize: 50 })
+        .then((res) => setCatalogItems(extractApiList<any>(res)))
+        .catch(() => setCatalogItems([]));
     }
-  }, [open, form]);
+  }, [open, form, user]);
 
   const handleAddItem = () => {
-    const mat = MOCK_MATERIALS_CATALOG[items.length % MOCK_MATERIALS_CATALOG.length];
     const newItem: MaterialRequisitionItem = {
       id: `req_it_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-      itemCode: mat.itemCode,
-      itemName: mat.itemName,
-      unit: mat.unit,
-      availableQty: mat.stockQty,
-      requestedQty: 50,
-      workLocation: language === "en" ? "Site" : "Công trường",
+      itemCode: "",
+      itemName: "",
+      unit: "",
+      availableQty: 0,
+      requestedQty: 1,
+      workLocation: "",
       note: "",
     };
     setItems((prev) => [...prev, newItem]);
@@ -107,7 +107,9 @@ export default function RequisitionCreateModal({
       }
       setSubmitting(true);
 
-      const targetWh = MOCK_WAREHOUSES.find((w) => w.id === values.warehouseId);
+      const targetWh = warehouses.find(
+        (w: any) => String(w.WarehouseId ?? w.Id ?? w.id) === String(values.warehouseId)
+      );
       const totalRequestedQty = items.reduce((sum, i) => sum + Number(i.requestedQty || 0), 0);
 
       const newRequisition: MaterialRequisition = {
@@ -121,7 +123,7 @@ export default function RequisitionCreateModal({
         contractorName: values.contractorName || "",
         requesterName: values.requesterName || "",
         warehouseId: values.warehouseId,
-        warehouseName: targetWh?.name || (language === "en" ? "Default Warehouse" : "Kho mặc định"),
+        warehouseName: targetWh?.WarehouseName || targetWh?.Name || targetWh?.name || "",
         status: "PENDING",
         description: values.description || "",
         totalRequestedQty,
@@ -166,29 +168,38 @@ export default function RequisitionCreateModal({
       render: (val: string, record) => (
         <Select
           style={{ width: "100%" }}
-          value={val}
+          showSearch
+          value={val || undefined}
+          placeholder={language === "en" ? "Select material..." : "Chọn vật tư..."}
           onChange={(newVal) => {
-            const selected = MOCK_MATERIALS_CATALOG.find((m) => m.itemName === newVal);
+            const selected = catalogItems.find(
+              (m: any) =>
+                String(m.Description || m.ItemName || m.MaterialName || m.Name || "") === String(newVal)
+            );
             if (selected) {
               setItems((prev) =>
                 prev.map((i) =>
                   i.id === record.id
                     ? {
                         ...i,
-                        itemCode: selected.itemCode,
-                        itemName: selected.itemName,
-                        unit: selected.unit,
-                        availableQty: selected.stockQty,
+                        itemCode: String(selected.SystemCode || selected.ItemCode || selected.Code || ""),
+                        itemName: String(selected.Description || selected.ItemName || selected.MaterialName || selected.Name || ""),
+                        unit: String(selected.Unit || ""),
+                        availableQty: Number(selected.AvailableQty ?? selected.OnHandQty ?? 0),
                       }
                     : i
                 )
               );
             }
           }}
-          options={MOCK_MATERIALS_CATALOG.map((m) => ({
-            value: m.itemName,
-            label: `${m.itemCode} - ${m.itemName}`,
-          }))}
+          options={catalogItems.map((m: any) => {
+            const code = String(m.SystemCode || m.ItemCode || m.Code || "");
+            const name = String(m.Description || m.ItemName || m.MaterialName || m.Name || "");
+            return {
+              value: name,
+              label: code ? `${code} - ${name}` : name,
+            };
+          })}
         />
       ),
     },
@@ -308,9 +319,10 @@ export default function RequisitionCreateModal({
             <Col span={6}>
               <Form.Item name="warehouseId" label={language === "en" ? "Issuing Warehouse" : "Kho cấp vật tư"} rules={[{ required: true }]}>
                 <Select
-                  options={MOCK_WAREHOUSES.map((w) => ({
-                    value: w.id,
-                    label: w.name,
+                  placeholder={language === "en" ? "Select warehouse..." : "Chọn kho..."}
+                  options={warehouses.map((w: any) => ({
+                    value: String(w.WarehouseId ?? w.Id ?? w.id),
+                    label: w.WarehouseName || w.Name || w.name || "",
                   }))}
                 />
               </Form.Item>

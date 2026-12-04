@@ -31,9 +31,9 @@ import dayjs from "dayjs";
 import {
   MaterialRequisition,
   MaterialRequisitionItem,
-  MOCK_WAREHOUSES,
 } from "../../types";
 import { warehouseApi } from "../../api";
+import { useAuth } from "@/lib/auth-context";
 import { extractApiList } from "@/lib/api-client";
 import { useRequisitionLov } from "../_hooks/useRequisitionLov";
 import RequisitionLovModals from "./RequisitionLovModals";
@@ -66,6 +66,8 @@ export default function RequisitionEditTab({
   onUpdateEditingRequisition,
 }: RequisitionEditTabProps) {
   const { t, language } = useTranslation();
+  const { user } = useAuth();
+  const currentUserLogin = user?.FullName || user?.LogIn || "";
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
 
@@ -406,7 +408,7 @@ export default function RequisitionEditTab({
           projectName: projName,
           workPackage: "",
           contractorName: receiverName || "---",
-          requesterName: String(created.CreatedBy || "r@gmail.com"),
+          requesterName: String(created.CreatedBy || currentUserLogin),
           warehouseId: String(created.WarehouseId ?? warehouseId),
           warehouseName: whName,
           status: "DRAFT",
@@ -420,7 +422,7 @@ export default function RequisitionEditTab({
           totalApprovedQty: 0,
           itemCount: 0,
           items: [],
-          createdBy: String(created.CreatedBy || "r@gmail.com"),
+          createdBy: String(created.CreatedBy || user?.LogIn || ""),
           createdDate: created.CreatedDate || now.format("YYYY-MM-DD HH:mm"),
 
           // Raw API fields
@@ -450,10 +452,9 @@ export default function RequisitionEditTab({
       }
 
       // 2. Trường hợp CẬP NHẬT phiếu yêu cầu đã có
-      const selectedWh =
-        (lov.warehouseList as any[]).find(
-          (w) => String(w.WarehouseId ?? w.id ?? w.Id) === String(values.warehouseId)
-        ) || MOCK_WAREHOUSES.find((w) => w.id === values.warehouseId);
+      const selectedWh = (lov.warehouseList as any[]).find(
+        (w) => String(w.WarehouseId ?? w.id ?? w.Id) === String(values.warehouseId)
+      );
 
       const code =
         values.requisitionCode ||
@@ -493,7 +494,7 @@ export default function RequisitionEditTab({
           lov.selectedClientDisplay ||
           values.targetName ||
           editingRequisition.contractorName,
-        requesterName: editingRequisition?.requesterName || "KS. Nguyễn Văn Thắng",
+        requesterName: editingRequisition?.requesterName || currentUserLogin,
         warehouseId: values.warehouseId || editingRequisition?.warehouseId || "",
         warehouseName:
           lov.selectedWarehouseDisplay ||

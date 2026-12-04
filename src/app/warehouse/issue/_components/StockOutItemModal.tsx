@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { Modal, Form, Row, Col, Select, Input, InputNumber } from "antd";
-import { StockItemDetail, MOCK_MATERIALS_CATALOG } from "../../types";
+import { StockItemDetail } from "../../types";
+import { warehouseApi } from "../../api";
+import { extractApiList } from "@/lib/api-client";
 import { useTranslation } from "@/locales/LanguageContext";
 
 interface StockOutItemModalProps {
@@ -21,6 +23,27 @@ export default function StockOutItemModal({
   const { t, language } = useTranslation();
   const [form] = Form.useForm();
   const isReadOnly = Boolean(editingItem && editingItem.Editable === 0);
+  const [catalogItems, setCatalogItems] = useState<any[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+
+  const fetchCatalogItems = useCallback(async (keyword = "") => {
+    setLoadingCatalog(true);
+    try {
+      const res = await warehouseApi.getItems({ Keyword: keyword, PageNum: 1, PageSize: 50 });
+      setCatalogItems(extractApiList<any>(res));
+    } catch (err) {
+      console.error("Failed to fetch material catalog:", err);
+      setCatalogItems([]);
+    } finally {
+      setLoadingCatalog(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open && !isReadOnly) {
+      fetchCatalogItems("");
+    }
+  }, [open, isReadOnly, fetchCatalogItems]);
 
   useEffect(() => {
     if (open) {
@@ -164,22 +187,33 @@ export default function StockOutItemModal({
               <Select
                 placeholder={language === "en" ? "Type code or name to search..." : "Gõ mã hoặc tên vật tư để tìm kiếm..."}
                 showSearch
-                filterOption={(input, option) =>
-                  (option?.label ?? "").toLowerCase().includes(input.toLowerCase())
-                }
-                options={MOCK_MATERIALS_CATALOG.map((m) => ({
-                  value: m.itemCode,
-                  label: `${m.itemCode} - ${m.itemName} (${language === "en" ? "Stock: " : "Tồn: "}${m.stockQty.toLocaleString(language === "en" ? "en-US" : "vi-VN")} ${m.unit})`,
-                }))}
+                loading={loadingCatalog}
+                filterOption={false}
+                onSearch={(val) => fetchCatalogItems(val)}
+                options={catalogItems.map((m: any) => {
+                  const code = String(m.SystemCode || m.ItemCode || m.Code || m.MaterialId || m.Id || "");
+                  const name = String(m.Description || m.ItemName || m.MaterialName || m.Name || "");
+                  const unit = String(m.Unit || "");
+                  return {
+                    value: code,
+                    label: `${code}${name ? ` - ${name}` : ""}${unit ? ` (${unit})` : ""}`,
+                  };
+                })}
                 onChange={(val) => {
-                  const found = MOCK_MATERIALS_CATALOG.find((m) => m.itemCode === val);
+                  const found = catalogItems.find(
+                    (m: any) =>
+                      String(m.SystemCode || m.ItemCode || m.Code || m.MaterialId || m.Id || "") ===
+                      String(val)
+                  );
                   if (found) {
+                    const stockQty = Number(found.OnHandQty ?? found.StockQty ?? 0);
+                    const availableQty = Number(found.AvailableQty ?? stockQty);
                     form.setFieldsValue({
-                      itemName: found.itemName,
-                      unit: found.unit,
-                      stockQty: found.stockQty,
-                      availableQty: found.stockQty,
-                      unitPrice: found.unitPrice,
+                      itemName: found.Description || found.ItemName || found.MaterialName || found.Name || "",
+                      unit: found.Unit || "",
+                      stockQty,
+                      availableQty,
+                      unitPrice: Number(found.UnitPrice ?? found.Price ?? 0),
                     });
                   }
                 }}
