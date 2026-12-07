@@ -8,6 +8,17 @@ import {
   UpdateContractInfoParams,
 } from "@/types/api";
 
+export interface QuotationImportRowPatch {
+  LocalId: number;
+  ItemCode?: string;
+  Qnty?: number;
+  UnitPrice?: number;
+  TaxRate?: number | null;
+  Remarks?: string;
+  Workcategory?: string | null;
+  IsDeleted?: boolean;
+}
+
 export const quotationsApi = {
   getItems: <T = any>(params: BaseApiParams) => getFeatureData<T>("api/get-item", params),
   getClients: <T = any>(params: GetClientListParams) => getFeatureData<T>("api/get-client-list", params),
@@ -21,7 +32,18 @@ export const quotationsApi = {
   updateSubmissionReview: <T = any>(params: Record<string, any>, mode?: string) => postFeatureData<T>("api/update-submission-review", params, mode),
   importSubmission: <T = any>(formData: FormData) => postFeatureForm<T>("api/upsert-quotationsubmission/import-excel-preview", formData),
   uploadImportData: <T = any>(formData: FormData) => postFeatureForm<T>("api/import-data", formData),
-  importQuotationPreview: <T = any>(params: { CacheId: string }) => postFeatureData<T>("api/quotation/import-preview", params),
-  importQuotationExecute: <T = any>(params: { CacheId: string; LogIn?: string; ContractId?: number; SessionId?: string; Language?: string }) => postFeatureData<T>("api/quotation/import-execute", params),
+  importQuotationPreview: <T = any>(params: {
+    CacheId: string;
+    ContractId?: number;
+    Rows?: QuotationImportRowPatch[];
+  }) => postFeatureData<T>("api/quotation/import-preview", params),
+  importQuotationExecute: <T = any>(params: {
+    CacheId: string;
+    ContractId: number;
+    Rows?: QuotationImportRowPatch[];
+    LogIn?: string;
+    SessionId?: string;
+    Language?: string;
+  }) => postFeatureData<T>("api/quotation/import-execute", params),
 };
 

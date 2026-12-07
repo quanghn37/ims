@@ -122,12 +122,14 @@ function QuotationsPageContent() {
     importFileList,
     setImportFileList,
     previewing,
+    revalidating,
     importing,
     previewResult,
     setPreviewResult,
     handleOpenImportModal,
     handleCloseImportModal,
     handlePreviewExcel,
+    handleRevalidateImport,
     handleExecuteImport,
     isWorkflowDrawerOpen,
     setIsWorkflowDrawerOpen,
@@ -676,8 +678,10 @@ function QuotationsPageContent() {
             importFileList={importFileList}
             setImportFileList={setImportFileList}
             previewing={previewing}
+            revalidating={revalidating}
             importing={importing}
             onPreview={handlePreviewExcel}
+            onRevalidate={handleRevalidateImport}
             onExecuteImport={handleExecuteImport}
             previewResult={previewResult}
             onResetPreview={() => setPreviewResult(null)}

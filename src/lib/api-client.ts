@@ -595,12 +595,16 @@ export async function erpPost<T = unknown>(
       if (first?.Success === "false" || first?.success === false) {
         const errMsg = first?.Message || first?.message || "Thao tác không thành công";
         handleSessionError(errMsg);
-        throw new Error(errMsg);
+        const err = new Error(errMsg) as Error & { data?: any };
+        err.data = first;
+        throw err;
       }
     } else if (data?.Success === "false" || data?.success === false) {
       const errMsg = data?.Message || data?.message || data?.error || "Thao tác không thành công";
       handleSessionError(errMsg);
-      throw new Error(errMsg);
+      const err = new Error(errMsg) as Error & { data?: any };
+      err.data = data;
+      throw err;
     }
     if (data === "" || data === null || data === undefined) {
       return ({ Success: "true", message: "OK" } as unknown) as T;

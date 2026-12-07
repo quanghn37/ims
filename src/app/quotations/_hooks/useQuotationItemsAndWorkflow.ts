@@ -4,7 +4,7 @@ import type { FormInstance } from "antd";
 import dayjs from "dayjs";
 import { extractApiList } from "@/lib/api-client";
 import { useTranslation } from "@/locales/LanguageContext";
-import { quotationsApi } from "../api";
+import { quotationsApi, QuotationImportRowPatch } from "../api";
 import { ContractItem, SubmissionItem } from "@/types";
 import { parseDateSafe } from "../_components/types";
 
@@ -38,6 +38,7 @@ export function useQuotationItemsAndWorkflow(
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importFileList, setImportFileList] = useState<any[]>([]);
   const [previewing, setPreviewing] = useState(false);
+  const [revalidating, setRevalidating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [previewResult, setPreviewResult] = useState<any>(null);
 
@@ -371,12 +372,42 @@ export function useQuotationItemsAndWorkflow(
     setPreviewResult(null);
   };
 
+  const buildPreviewState = (res: any, fallbackCacheId?: string) => {
+    const rows = Array.isArray(res?.Data) ? res.Data : extractApiList(res?.Data || res);
+    const validCount =
+      res?.ValidCount !== undefined && res?.ValidCount !== null
+        ? Number(res.ValidCount)
+        : rows.filter((r: any) => r?.IsValid === true || r?.IsValid === 1).length;
+    const invalidCount =
+      res?.InvalidCount !== undefined && res?.InvalidCount !== null
+        ? Number(res.InvalidCount)
+        : rows.filter((r: any) => !(r?.IsValid === true || r?.IsValid === 1)).length;
+    const total =
+      res?.Total !== undefined && res?.Total !== null ? Number(res.Total) : rows.length;
+    const canImport =
+      res?.CanImport !== undefined && res?.CanImport !== null
+        ? Boolean(res.CanImport)
+        : total > 0 && invalidCount === 0;
+
+    return {
+      cacheId: res?.CacheId || res?.Cacheid || fallbackCacheId,
+      canImport,
+      total,
+      validCount,
+      invalidCount,
+      message: res?.Message || "",
+      data: rows,
+    };
+  };
+
   const handlePreviewExcel = async (fileParam?: any) => {
     const rawFile = fileParam || (importFileList.length > 0 ? importFileList[0] : null);
     if (!rawFile) {
       message.warning("Vui lòng chọn file Excel!");
       return;
     }
+    const target = selectedContract || editingContract;
+    const contractId = target?.ContractId ? Number(target.ContractId) : undefined;
     const cleanFile = rawFile.originFileObj || rawFile;
     setImportFileList([cleanFile]);
     setPreviewing(true);
@@ -395,19 +426,23 @@ export function useQuotationItemsAndWorkflow(
         throw new Error(uploadRes?.Message || "Không thể lấy CacheId phiên làm việc.");
       }
 
-      // 2. Validate & Lấy Preview từ Stored Procedure PRJ_ImportQuotation
-      const previewRes: any = await quotationsApi.importQuotationPreview({ CacheId: cacheId });
-
-      setPreviewResult({
-        cacheId: cacheId,
-        canImport: Boolean(previewRes?.CanImport),
-        total: Number(previewRes?.Total || 0),
-        validCount: Number(previewRes?.ValidCount || 0),
-        invalidCount: Number(previewRes?.InvalidCount || 0),
-        data: extractApiList(previewRes?.Data || previewRes),
+      // 2. Validate & Lấy Preview từ Stored Procedure PRJ_ImportQuotation (luôn truyền ContractId)
+      const previewRes: any = await quotationsApi.importQuotationPreview({
+        CacheId: cacheId,
+        ...(contractId ? { ContractId: contractId } : {}),
       });
 
-      message.success("Đã kiểm tra file Excel xong! Vui lòng xem bảng Preview bên dưới.");
+      const nextState = buildPreviewState(previewRes, cacheId);
+      setPreviewResult(nextState);
+
+      if (nextState.canImport) {
+        message.success(previewRes?.Message || "Tất cả dữ liệu hợp lệ, sẵn sàng import.");
+      } else {
+        message.warning(
+          previewRes?.Message ||
+            `Có ${nextState.invalidCount} dòng chưa hợp lệ. Bạn có thể sửa hoặc xóa trực tiếp trên lưới.`
+        );
+      }
     } catch (e: any) {
       console.error("Preview Excel Error:", e);
       message.error(e.message || "Tải lên và kiểm tra file Excel thất bại.");
@@ -417,32 +452,106 @@ export function useQuotationItemsAndWorkflow(
     }
   };
 
-  const handleExecuteImport = async () => {
+  const handleRevalidateImport = async (
+    rows: QuotationImportRowPatch[],
+    options?: { isDelete?: boolean }
+  ): Promise<boolean> => {
+    const target = selectedContract || editingContract;
+    if (!previewResult?.cacheId) {
+      message.warning("Thiếu dữ liệu phiên làm việc để kiểm tra lại!");
+      return false;
+    }
+    const contractId = target?.ContractId ? Number(target.ContractId) : undefined;
+
+    setRevalidating(true);
+    try {
+      const previewRes: any = await quotationsApi.importQuotationPreview({
+        CacheId: previewResult.cacheId,
+        ...(contractId ? { ContractId: contractId } : {}),
+        Rows: rows,
+      });
+
+      const nextState = buildPreviewState(previewRes, previewResult.cacheId);
+      setPreviewResult(nextState);
+
+      if (options?.isDelete) {
+        message.success(previewRes?.Message || "Đã xóa dòng khỏi danh sách import.");
+      } else if (nextState.canImport) {
+        message.success(previewRes?.Message || "Tất cả dữ liệu hợp lệ, sẵn sàng import.");
+      } else {
+        message.warning(
+          previewRes?.Message || `Vẫn còn ${nextState.invalidCount} dòng lỗi cần chỉnh sửa.`
+        );
+      }
+      return true;
+    } catch (e: any) {
+      console.error("Revalidate Import Error:", e);
+      const errData = e?.data || e?.response?.data;
+      if (errData && Array.isArray(errData.Data)) {
+        setPreviewResult(buildPreviewState(errData, previewResult.cacheId));
+      }
+      message.error(e?.message || errData?.Message || "Kiểm tra lại dữ liệu thất bại.");
+      return false;
+    } finally {
+      setRevalidating(false);
+    }
+  };
+
+  const handleExecuteImport = async (rows: QuotationImportRowPatch[] = []): Promise<boolean> => {
     const target = selectedContract || editingContract;
     if (!target || !previewResult?.cacheId) {
       message.warning("Thiếu dữ liệu phiên làm việc để Import!");
-      return;
+      return false;
     }
-    if (!previewResult.canImport) {
+    if (!previewResult.canImport && rows.length === 0) {
       message.error("Vẫn còn dòng lỗi trong file Excel. Vui lòng sửa lại trước khi nạp!");
-      return;
+      return false;
     }
 
     setImporting(true);
     try {
-      // 3. Thực thi Import chính thức vào bảng Báo giá
+      // 3. Thực thi Import chính thức vào bảng Báo giá (gửi kèm Rows nếu có dòng vừa sửa)
       const executeRes: any = await quotationsApi.importQuotationExecute({
         CacheId: previewResult.cacheId,
         ContractId: Number(target.ContractId),
-        Language: "vi",
+        Rows: rows,
+        Language: language || "vi",
       });
+
+      const isExplicitFailure =
+        executeRes?.Success === false ||
+        executeRes?.Success === "false" ||
+        executeRes?.success === false;
+
+      if (isExplicitFailure) {
+        if (Array.isArray(executeRes?.Data)) {
+          setPreviewResult(buildPreviewState(executeRes, previewResult.cacheId));
+        }
+        message.warning(
+          executeRes?.Message ||
+            "Import thất bại do có dòng dữ liệu lỗi. Vui lòng kiểm tra và sửa trực tiếp trên lưới."
+        );
+        return false;
+      }
 
       message.success(executeRes?.Message || "Import dữ liệu vào bảng giá thành công!");
       handleCloseImportModal();
       fetchSubmissionsForContract(target.ContractId);
+      return true;
     } catch (e: any) {
       console.error("Execute Import Error:", e);
-      message.error(e.message || "Import Excel thất bại.");
+      const errData = e?.data || e?.response?.data;
+      if (errData && Array.isArray(errData.Data)) {
+        setPreviewResult(buildPreviewState(errData, previewResult.cacheId));
+        message.warning(
+          errData?.Message ||
+            e?.message ||
+            "Import thất bại do có dòng dữ liệu lỗi. Vui lòng kiểm tra và sửa trực tiếp trên lưới."
+        );
+      } else {
+        message.error(e?.message || "Import Excel thất bại.");
+      }
+      return false;
     } finally {
       setImporting(false);
     }
@@ -551,12 +660,14 @@ export function useQuotationItemsAndWorkflow(
     importFileList,
     setImportFileList,
     previewing,
+    revalidating,
     importing,
     previewResult,
     setPreviewResult,
     handleOpenImportModal,
     handleCloseImportModal,
     handlePreviewExcel,
+    handleRevalidateImport,
     handleExecuteImport,
     isWorkflowDrawerOpen,
     setIsWorkflowDrawerOpen,

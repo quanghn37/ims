@@ -241,6 +241,9 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "approved" ||
     clean === "accepted" ||
     clean === "appr" ||
+    clean === "hợp lệ" ||
+    clean === "hop le" ||
+    clean === "valid" ||
     clean === "1" ||
     clean === "3"
   ) {
@@ -264,6 +267,9 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "dang lam" ||
     clean === "đang xử lý" ||
     clean === "dang xu ly" ||
+    clean === "đã sửa" ||
+    clean === "da sua" ||
+    clean === "edited" ||
     clean.includes("in-progress") ||
     clean.includes("in progress") ||
     clean.includes("processing")
@@ -287,6 +293,10 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "hủy" ||
     clean === "huy" ||
     clean === "reject" ||
+    clean === "lỗi" ||
+    clean === "loi" ||
+    clean === "error" ||
+    clean === "invalid" ||
     clean === "5" ||
     clean === "-1"
   ) {
