@@ -19,6 +19,7 @@ import { usePriceCompare } from "./_hooks/usePriceCompare";
 import { useOrderWorkflow } from "./_hooks/useOrderWorkflow";
 import { useOrderSubmissionItem } from "./_hooks/useOrderSubmissionItem";
 import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPageContainer";
+import { AttachmentFolderKey } from "@/components/common/ErpAttachmentsModal";
 
 // Dynamic imports for heavy drawers/modals to optimize initial JS bundle
 const OrderFormDrawer = dynamic(() => import("./_components/OrderFormDrawer"), {
@@ -169,6 +170,19 @@ function PurchaseOrdersPageContent() {
           it.LocalId;
         const matId = it.MaterialId ? Number(it.MaterialId) : undefined;
         const itemId = it.ItemId ? Number(it.ItemId) : matId;
+        const qnty = Number(it.Qnty ?? it.Quantity ?? 0);
+        const receivedQnty = Number(it.Received_Qnty ?? it.ReceivedQnty ?? it.Total_Received_Qnty ?? 0);
+        const cancelledQnty = Number(it.Cancelled_Qnty ?? it.CancelledQnty ?? 0);
+        const remainingQnty =
+          it.Remaining_Qnty !== undefined && it.Remaining_Qnty !== null && it.Remaining_Qnty !== ""
+            ? Number(it.Remaining_Qnty)
+            : Math.max(0, qnty - receivedQnty - cancelledQnty);
+        const progressVal =
+          it.Progress !== undefined && it.Progress !== null && it.Progress !== ""
+            ? Number(it.Progress)
+            : qnty > 0
+            ? Math.min(100, Number((((receivedQnty + cancelledQnty) / qnty) * 100).toFixed(2)))
+            : 0;
         return {
           ...it,
           id: String(subId || `item_${Date.now()}_${Math.random()}`),
@@ -177,12 +191,16 @@ function PurchaseOrdersPageContent() {
           MaterialId: matId || itemId,
           ItemId: itemId,
           StatusCode: it.StatusCode !== undefined && it.StatusCode !== null ? String(it.StatusCode).trim() : it.StatusCode,
-          Qnty: Number(it.Qnty ?? it.Quantity ?? 0),
+          Qnty: qnty,
           UnitPrice: Number(it.UnitPrice ?? it.Price ?? 0),
-          Amount: Number(it.Amount ?? (Number(it.Qnty ?? 0) * Number(it.UnitPrice ?? 0))),
+          Amount: Number(it.Amount ?? (qnty * Number(it.UnitPrice ?? 0))),
           TaxRate: Number(it.TaxRate ?? 0),
           TaxAmount: Number(it.TaxAmount ?? 0),
           TotalAmount: Number(it.TotalAmount ?? (Number(it.Amount ?? 0) + Number(it.TaxAmount ?? 0))),
+          Received_Qnty: receivedQnty,
+          Cancelled_Qnty: cancelledQnty,
+          Remaining_Qnty: remainingQnty,
+          Progress: progressVal,
         };
       });
       setOrderDrawerItems(mapped);
@@ -792,8 +810,9 @@ function PurchaseOrdersPageContent() {
     }
   };
 
-  const handleCustomUploadAttachment = (options: any) => {
+  const handleCustomUploadAttachment = (options: any, folder?: AttachmentFolderKey) => {
     const { file, onSuccess } = options;
+    const targetFolder = folder && folder !== "all" ? folder : "project_docs";
     setTimeout(() => {
       const newFile: AttachmentFile = {
         id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
@@ -802,7 +821,8 @@ function PurchaseOrdersPageContent() {
         uploadedBy: currentUserId,
         uploadingDate: dayjs().format("DD/MM/YYYY HH:mm"),
         isClientDoc: false,
-        hasSign: file.name.endsWith(".pdf"),
+        folder: targetFolder,
+        hasSign: targetFolder === "signed_docs",
       };
       setAttachments((prev) => [newFile, ...prev]);
       onSuccess("ok");
@@ -850,11 +870,36 @@ function PurchaseOrdersPageContent() {
     setEditingOrder(null);
     setSelectedOrder(null);
     setOrderDrawerItems([]);
+    if (typeof document !== "undefined") {
+      document.title = "Quản lý Đơn hàng";
+    }
     if (typeof window !== "undefined") {
       window.history.pushState(null, "", "/purchase-orders");
     }
     fetchOrders(pagination.current, pagination.pageSize);
   };
+
+  // Đồng bộ nút Back / Forward trình duyệt với màn hình in-place
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id") || params.get("orderId");
+      const action = params.get("action");
+      if (id || action) {
+        setInPlaceDetail({ open: true, orderId: id, action });
+      } else {
+        setInPlaceDetail({ open: false, orderId: null, action: null });
+        setEditingOrder(null);
+        setSelectedOrder(null);
+        setOrderDrawerItems([]);
+        if (typeof document !== "undefined") {
+          document.title = "Quản lý Đơn hàng";
+        }
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   const existingOrderItemIds = useMemo(() => {
     return new Set(
@@ -1061,6 +1106,7 @@ function PurchaseOrdersPageContent() {
             window.history.pushState(null, "", `/purchase-orders?id=${record.ContractId}`);
           }
         }}
+        onDelete={handleDeleteContract}
       />
     </ErpPageContainer>
   );

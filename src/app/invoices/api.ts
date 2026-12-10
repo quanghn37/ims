@@ -6,6 +6,12 @@ import { IpcRecord, PaymentPrepItem } from "./types";
 
 const STORAGE_KEY_IPC = "consims_ipc_list";
 
+function isUnauthorizedApiError(error: unknown): boolean {
+  if (!error || typeof error !== "object" || !("response" in error)) return false;
+  const response = error.response;
+  return Boolean(response && typeof response === "object" && "status" in response && response.status === 401);
+}
+
 export const invoicesApi = {
   getContracts: async () => {
     try {
@@ -386,7 +392,10 @@ export const invoicesApi = {
 
     try {
       // 1. Gọi qua getFeatureData (qua API_BASE_URL)
-      const res = await getFeatureData("api/get-ipc-detail", params, { skipCache: true });
+      const res = await getFeatureData("api/get-ipc-detail", params, {
+        skipCache: true,
+        preserveSessionOnUnauthorized: true,
+      });
       if (res && (Array.isArray(res.Data) || Array.isArray(res.data) || Array.isArray(res))) {
         return res;
       }
@@ -408,6 +417,7 @@ export const invoicesApi = {
       }
       if (res) return res;
     } catch (err) {
+      if (isUnauthorizedApiError(err)) throw err;
       console.warn("Lỗi gọi API get-ipc-detail:", err);
     }
 
@@ -441,7 +451,10 @@ export const invoicesApi = {
 
     try {
       // 1. Gọi qua getFeatureData (qua API_BASE_URL)
-      const res = await getFeatureData("api/get-file-list", params, { skipCache: true });
+      const res = await getFeatureData("api/get-file-list", params, {
+        skipCache: true,
+        preserveSessionOnUnauthorized: true,
+      });
       if (res && (Array.isArray(res.Data) || Array.isArray(res.data) || Array.isArray(res))) {
         return res;
       }
@@ -463,6 +476,7 @@ export const invoicesApi = {
       }
       if (res) return res;
     } catch (err) {
+      if (isUnauthorizedApiError(err)) throw err;
       console.warn("Lỗi gọi API get-file-list:", err);
     }
 
@@ -495,7 +509,10 @@ export const invoicesApi = {
 
     try {
       // 1. Gọi qua getFeatureData (qua API_BASE_URL)
-      const res = await getFeatureData("api/get-vat-invoice", params, { skipCache: true });
+      const res = await getFeatureData("api/get-vat-invoice", params, {
+        skipCache: true,
+        preserveSessionOnUnauthorized: true,
+      });
       if (res && (Array.isArray(res.Data) || Array.isArray(res.data) || Array.isArray(res))) {
         return res;
       }
@@ -517,6 +534,7 @@ export const invoicesApi = {
       }
       if (res) return res;
     } catch (err) {
+      if (isUnauthorizedApiError(err)) throw err;
       console.warn("Lỗi gọi API get-vat-invoice:", err);
     }
 

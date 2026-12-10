@@ -336,14 +336,9 @@ export default function ContractCostModal({
       if (mappedWts.length > 0) {
         setSelectedWorkTypeId((prev) => {
           if (prev !== null && mappedWts.some((w) => w.TypeId === prev)) {
-            // Nếu lần đầu mở và prev chưa có bản ghi nhưng có nhóm khác có bản ghi -> ưu tiên chọn nhóm có dữ liệu
-            const prevHasData = mappedDeductions.some((d) => d.workTypeId === prev);
-            if (prevHasData || mappedDeductions.length === 0) return prev;
+            return prev;
           }
-          const firstWithData = mappedWts.find((w) =>
-            mappedDeductions.some((d) => d.workTypeId === w.TypeId)
-          );
-          return firstWithData ? firstWithData.TypeId : mappedWts[0].TypeId;
+          return null;
         });
       }
     } finally {
@@ -596,6 +591,7 @@ export default function ContractCostModal({
         Unit: string;
         UnitPrice: number;
         Qnty: number;
+        TaxRate: number;
         Remarks: string;
         ProceedIt: "Yes" | "No";
       } = {
@@ -608,6 +604,12 @@ export default function ContractCostModal({
         Unit: saved.unit,
         UnitPrice: Number(saved.unitPrice || 0),
         Qnty: Number(saved.qty || 0),
+        TaxRate:
+          saved.taxRate !== null && saved.taxRate !== undefined && saved.taxRate !== ""
+            ? Number(saved.taxRate) > 1
+              ? Number(saved.taxRate) / 100
+              : Number(saved.taxRate)
+            : 0,
         Remarks: saved.notes || "",
         ProceedIt: saved.submitApproval ? "Yes" : "No",
       };
@@ -817,10 +819,10 @@ export default function ContractCostModal({
         ),
       },
       {
-        title: "OrgCode",
+        title: isEn ? "Budget Code" : "Mã ngân sách",
         dataIndex: "orgCode",
         key: "orgCode",
-        width: 100,
+        width: 110,
         align: "left",
         render: (val: string) => (
           <span
@@ -835,10 +837,10 @@ export default function ContractCostModal({
         ),
       },
       {
-        title: "OrgName",
+        title: isEn ? "Budget Item" : "Hạng mục ngân sách",
         dataIndex: "orgName",
         key: "orgName",
-        width: 135,
+        width: 150,
         align: "left",
         render: (val: string) => (
           <span style={{ color: val ? "#123443" : "#94a3b8" }}>{val || "---"}</span>
@@ -898,11 +900,22 @@ export default function ContractCostModal({
         key: "taxRate",
         width: 78,
         align: "center",
-        render: (val: number | string | null) => (
-          <span style={{ color: val !== null && val !== undefined && val !== "" ? "#475569" : "#94a3b8" }}>
-            {val !== null && val !== undefined && val !== "" ? String(val) : "---"}
-          </span>
-        ),
+        render: (val: number | string | null) => {
+          if (val === null || val === undefined || val === "") {
+            return <span style={{ color: "#94a3b8" }}>---</span>;
+          }
+          const num = Number(val);
+          const pct = Number.isFinite(num)
+            ? num > 0 && num <= 1
+              ? Number((num * 100).toFixed(2))
+              : num
+            : null;
+          return (
+            <span style={{ color: "#475569" }}>
+              {pct !== null ? `${pct}%` : String(val)}
+            </span>
+          );
+        },
       },
       {
         title: isEn ? "Tax Amount" : "Tiền thuế",
@@ -1344,7 +1357,7 @@ export default function ContractCostModal({
                     color: "#008f89",
                   }}
                 >
-                  {isEn ? "Work Types" : "Danh sách Work Type"}
+                  {isEn ? "Cost Groups" : "Nhóm chi phí"}
                 </span>
                 <Tooltip title={isEn ? "Reload lists" : "Tải lại danh mục"}>
                   <Button
@@ -1448,10 +1461,47 @@ export default function ContractCostModal({
                 </div>
               ) : filteredWorkTypes.length === 0 ? (
                 <div style={{ textAlign: "center", padding: "24px 8px", color: "#94a3b8", fontSize: 12 }}>
-                  {isEn ? "No matching work types" : "Không tìm thấy Work type phù hợp"}
+                  {isEn ? "No matching cost groups" : "Không tìm thấy nhóm chi phí phù hợp"}
                 </div>
               ) : (
                 <>
+                  {/* Mục Tất cả ở đầu danh sách */}
+                  <div
+                    onClick={() => setSelectedWorkTypeId(null)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      padding: "7px 10px",
+                      marginBottom: 8,
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      background: selectedWorkTypeId === null ? "#eef8f6" : "transparent",
+                      border:
+                        selectedWorkTypeId === null
+                          ? "1px solid #b2ded9"
+                          : "1px solid transparent",
+                      color: selectedWorkTypeId === null ? "#007772" : "#334155",
+                      fontWeight: selectedWorkTypeId === null ? 600 : 500,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <span>{isEn ? "All Cost Adjustments" : "Tất cả"}</span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        padding: "0 6px",
+                        borderRadius: 10,
+                        background: selectedWorkTypeId === null ? "#ccebe6" : "#f1f5f9",
+                        color: selectedWorkTypeId === null ? "#007772" : "#475569",
+                      }}
+                    >
+                      {costItems.length}
+                    </span>
+                  </div>
+
                   {(wtTypeFilter === "all" || wtTypeFilter === "add") &&
                     renderWorkTypeGroup(
                       isEn ? "Addition" : "Cộng thêm",
@@ -1498,7 +1548,7 @@ export default function ContractCostModal({
               <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                 <Text strong style={{ fontSize: 14, color: "#123443" }}>
                   {selectedWorkType?.Description ||
-                    (isEn ? "Select a Work Type" : "Chọn nhóm công việc")}
+                    (isEn ? "All Cost Adjustments" : "Tất cả chi phí điều chỉnh")}
                 </Text>
                 {selectedWorkType && (
                   <span
@@ -1541,7 +1591,7 @@ export default function ContractCostModal({
                   onChange={(e) => setRecordSearch(e.target.value)}
                   prefix={<IconSearch size={14} style={{ color: "#94a3b8" }} />}
                   placeholder={
-                    isEn ? "Search OrgCode, description..." : "Tìm OrgCode, mô tả, ghi chú..."
+                    isEn ? "Search budget code, description..." : "Tìm mã ngân sách, mô tả, ghi chú..."
                   }
                   style={{ width: 220, height: 32, borderRadius: 6 }}
                 />
@@ -1590,33 +1640,65 @@ export default function ContractCostModal({
                     0
                   );
                   const isDed = selectedWorkType?.Type === "deduction";
+                  const numLocale = isEn ? "en-US" : "vi-VN";
+                  const summaryValueKeys = new Set([
+                    "qty",
+                    "amount",
+                    "taxAmount",
+                    "totalAmountWithVat",
+                  ]);
+                  const firstSummaryIdx = tableColumns.findIndex((col: any) =>
+                    summaryValueKeys.has(String(col.key ?? col.dataIndex ?? ""))
+                  );
+                  const leadingSpan = firstSummaryIdx > 0 ? firstSummaryIdx : 1;
+                  const remainingCols = tableColumns.slice(leadingSpan);
+
                   return (
                     <Table.Summary fixed>
                       <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
-                        <Table.Summary.Cell index={0} colSpan={6} align="right">
-                          {isEn ? "Σ Total" : "Σ Tổng cộng"}
-                        </Table.Summary.Cell>
-                        <Table.Summary.Cell index={1} align="right">
-                          {sumQty.toLocaleString("vi-VN")}
-                        </Table.Summary.Cell>
-                        <Table.Summary.Cell index={2} align="right">
-                          -
-                        </Table.Summary.Cell>
-                        <Table.Summary.Cell index={3} align="right">
-                          {sumAmount.toLocaleString("vi-VN")}
-                        </Table.Summary.Cell>
-                        <Table.Summary.Cell index={4} align="center">
-                          -
-                        </Table.Summary.Cell>
-                        <Table.Summary.Cell index={5} align="right">
-                          {sumTax.toLocaleString("vi-VN")}
-                        </Table.Summary.Cell>
-                        <Table.Summary.Cell index={6} align="right">
-                          <span style={{ color: isDed ? "#dc2626" : "#047857" }}>
-                            {sumVat.toLocaleString("vi-VN")}
+                        <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                          <span style={{ color: "#123443", fontWeight: 700, fontSize: 12.5 }}>
+                            {isEn ? "Σ Total" : "Σ Tổng cộng"}
                           </span>
                         </Table.Summary.Cell>
-                        <Table.Summary.Cell index={7} colSpan={4} />
+                        {remainingCols.map((col: any, idx: number) => {
+                          const index = leadingSpan + idx;
+                          const key = String(col.key ?? col.dataIndex ?? index);
+                          const fixedProps = col.fixed ? { fixed: col.fixed } : {};
+                          if (key === "qty") {
+                            return (
+                              <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                                {sumQty.toLocaleString(numLocale)}
+                              </Table.Summary.Cell>
+                            );
+                          }
+                          if (key === "amount") {
+                            return (
+                              <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                                {sumAmount.toLocaleString(numLocale)}
+                              </Table.Summary.Cell>
+                            );
+                          }
+                          if (key === "taxAmount") {
+                            return (
+                              <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                                {sumTax.toLocaleString(numLocale)}
+                              </Table.Summary.Cell>
+                            );
+                          }
+                          if (key === "totalAmountWithVat") {
+                            return (
+                              <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                                <span style={{ color: isDed ? "#dc2626" : "#047857" }}>
+                                  {sumVat.toLocaleString(numLocale)}
+                                </span>
+                              </Table.Summary.Cell>
+                            );
+                          }
+                          return (
+                            <Table.Summary.Cell key={key} index={index} {...fixedProps} />
+                          );
+                        })}
                       </Table.Summary.Row>
                     </Table.Summary>
                   );

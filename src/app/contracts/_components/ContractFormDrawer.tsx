@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Form,
+  ConfigProvider,
   Button,
   Select,
   DatePicker,
@@ -88,9 +89,13 @@ export default function ContractFormDrawer({
   onUpdateEditingContract,
 }: ContractFormDrawerProps) {
   const { t, language } = useTranslation();
+  const watchedContractAmount = Form.useWatch("Amount", form);
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
   const [isCostModalOpen, setIsCostModalOpen] = useState(false);
   const [costItems, setCostItems] = useState<ContractCostItem[]>([]);
+  const [costCount, setCostCount] = useState<number>(0);
+  const [costItemsLoaded, setCostItemsLoaded] = useState(false);
+  const [contractAdjustmentFromApi, setContractAdjustmentFromApi] = useState<number | null>(null);
   const [submittingApproval, setSubmittingApproval] = useState(false);
   const [cancellingApproval, setCancellingApproval] = useState(false);
   const [isWorkflowDrawerOpen, setIsWorkflowDrawerOpen] = useState(false);
@@ -99,10 +104,17 @@ export default function ContractFormDrawer({
   const [currentStatusCode, setCurrentStatusCode] = useState<number | string | null>(null);
   const [currentStatusName, setCurrentStatusName] = useState<string | null>(null);
 
+  const handleChangeCostItems = useCallback(
+    (next: React.SetStateAction<ContractCostItem[]>) => {
+      setCostItems(next);
+      setCostItemsLoaded(true);
+    },
+    []
+  );
+
   useEffect(() => {
     setCurrentStatusCode(editingContract?.StatusCode ?? null);
     setCurrentStatusName(editingContract?.StatusName ?? null);
-    setCostItems([]);
   }, [editingContract]);
 
   const isEditing = Boolean(editingContract);
@@ -113,6 +125,13 @@ export default function ContractFormDrawer({
     editingContract?.ID ??
     form.getFieldValue("ContractId");
   const hasContractId = Boolean(rawContractId);
+
+  useEffect(() => {
+    setCostItems([]);
+    setCostCount(0);
+    setCostItemsLoaded(false);
+    setContractAdjustmentFromApi(null);
+  }, [rawContractId]);
 
   const activeStatusCode = currentStatusCode ?? editingContract?.StatusCode;
   const isDraft =
@@ -127,6 +146,67 @@ export default function ContractFormDrawer({
   // StatusCode === 0 là bản nháp -> hiển thị nút "Trình duyệt" (!isTaskAssigned)
   // StatusCode !== 0 là đã trình duyệt/đang duyệt/đã duyệt -> hiển thị nút "Xem quy trình duyệt" (isTaskAssigned)
   const isTaskAssigned = isEditing && !isDraft;
+
+  // Nạp sẵn số lượng Chi phí điều chỉnh khi mở hợp đồng để hiển thị đúng badge
+  useEffect(() => {
+    if (!open || !rawContractId) return;
+    let cancelled = false;
+    Promise.all([
+      contractsApi.getDeductionList({ ContractId: rawContractId }),
+      contractsApi.getContractualTypes({ Type: "payment_adjustment" }),
+    ])
+      .then(([deductionRes, workTypeRes]) => {
+        if (cancelled) return;
+        const list = extractApiList<any>(deductionRes);
+        const workTypes = extractApiList<any>(workTypeRes);
+        setCostCount(list.length);
+
+        const adjustmentTotal = list.reduce((sum, item) => {
+          const workType =
+            workTypes.find((work: any) => Number(work.TypeId) === Number(item.SubmissionTypeId)) ||
+            workTypes.find(
+              (work: any) =>
+                item.WorkCat &&
+                String(work.Alias || "").trim().toLowerCase() ===
+                  String(item.WorkCat).trim().toLowerCase()
+            );
+          const isDeduction =
+            String(item.CostType || item.WorkType || workType?.Type || "")
+              .trim()
+              .toLowerCase() === "deduction" || Number(item.Multiplier) < 0;
+          const amount = Number(
+            item.Amount !== undefined && item.Amount !== null
+              ? item.Amount
+              : Number(item.Qnty ?? 0) * Number(item.UnitPrice ?? 0)
+          );
+          const rawTaxRate =
+            item.TaxRate !== undefined && item.TaxRate !== null
+              ? Number(String(item.TaxRate).replace("%", "").trim())
+              : 0;
+          const taxRate = Number.isFinite(rawTaxRate) ? rawTaxRate : 0;
+          const taxAmount =
+            item.TaxAmount !== undefined && item.TaxAmount !== null
+              ? Number(item.TaxAmount)
+              : taxRate === 0
+              ? 0
+              : taxRate <= 1
+              ? Math.round(amount * taxRate)
+              : Math.round((amount * taxRate) / 100);
+          const total = amount + taxAmount;
+          return sum + (isDeduction ? -total : total);
+        }, 0);
+
+        setContractAdjustmentFromApi(adjustmentTotal);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Không thể tải giá trị điều chỉnh hợp đồng:", err);
+        setContractAdjustmentFromApi(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, rawContractId]);
 
   const handleSubmitApproval = async () => {
     const rawContractId =
@@ -351,7 +431,6 @@ export default function ContractFormDrawer({
           .getContractStatus({
             ContractId: contractId,
             WorkType: workType,
-            "@WorkType": workType,
           })
           .catch((err) => {
             console.error("Lỗi tải quy trình duyệt hợp đồng:", err);
@@ -482,6 +561,28 @@ export default function ContractFormDrawer({
 
   if (!open) return null;
 
+  const hasMaterialsOrPriceLists =
+    assignedPriceLists.length > 0 || (materialItems && materialItems.length > 0);
+  // Khóa toàn bộ Mục I khi đã trình duyệt hoặc bản nháp đã có bảng giá / vật tư
+  const isHeaderLocked = isTaskAssigned || (isEditing && hasMaterialsOrPriceLists);
+  const displayedCostCount = costItemsLoaded ? costItems.length : costCount;
+  const adjustmentAmount = costItemsLoaded
+    ? costItems.reduce((sum, item) => {
+        const value = Number(item.totalAmountWithVat ?? item.amount + item.taxAmount);
+        return sum + (item.adjustmentType === "deduction" ? -value : value);
+      }, 0)
+    : isEditing
+    ? contractAdjustmentFromApi
+    : 0;
+  const originalContractAmount = Number(
+    watchedContractAmount ?? editingContract?.ContractedAmount ?? editingContract?.Amount ?? 0
+  );
+  const totalContractAmount =
+    adjustmentAmount === null ? null : originalContractAmount + adjustmentAmount;
+  const numberLocale = language === "en" ? "en-US" : "vi-VN";
+  const formatContractAmount = (value: number | null) =>
+    value === null ? "---" : value.toLocaleString(numberLocale);
+
   return (
     <div
       style={{
@@ -495,6 +596,7 @@ export default function ContractFormDrawer({
       <Form
         form={form}
         layout="vertical"
+        disabled={isHeaderLocked}
         initialValues={{ IsVcontract: false }}
         onFinish={(values) => {
           onFinish({
@@ -531,71 +633,44 @@ export default function ContractFormDrawer({
             {t.section.generalInfo}
           </Text>
 
+          <ConfigProvider componentDisabled={false}>
           <Space size={8}>
-            {isEditing && (
-              <>
-                {!isTaskAssigned && materialItems && materialItems.length > 0 && (
-                  <Popconfirm
-                    title={t.contract.submitApprovalConfirm}
-                    onConfirm={handleSubmitApproval}
-                    okText={t.common.confirm}
-                    cancelText={t.common.cancel}
-                    okButtonProps={{ loading: submittingApproval }}
-                  >
-                    <Button
-                      type="primary"
-                      icon={<IconSend size={15} strokeWidth={1.8} />}
-                      loading={submittingApproval}
-                      style={{
-                        background: "#008f89",
-                        borderColor: "#008f89",
-                        height: 32,
-                        fontSize: 13,
-                        fontWeight: 500,
-                        borderRadius: 6,
-                        color: "#FFFFFF",
-                        boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
-                      }}
-                    >
-                      {t.contract.submitApproval}
-                    </Button>
-                  </Popconfirm>
-                )}
+            {isEditing && isTaskAssigned && (
+              <Button
+                icon={<IconGitBranch size={15} strokeWidth={1.8} style={{ color: "#008f89" }} />}
+                onClick={handleOpenWorkflow}
+                disabled={false}
+                style={{
+                  height: 32,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  borderRadius: 6,
+                  border: "1px solid #dce5e6",
+                  borderColor: "#dce5e6",
+                  background: "#FFFFFF",
+                  color: "#334155",
+                }}
+              >
+                {t.contract.approvalWorkflow}
+              </Button>
+            )}
 
-                {activeStatusCode !== undefined &&
-                  activeStatusCode !== null &&
-                  String(activeStatusCode).trim() !== "" &&
-                  Number(activeStatusCode) === 1 && (
-                    <Popconfirm
-                      title={t.contract.cancelApprovalConfirm}
-                      onConfirm={handleCancelApproval}
-                      okText={t.common.confirm}
-                      cancelText={t.common.cancel}
-                      okButtonProps={{ loading: cancellingApproval }}
-                    >
-                      <Button
-                        icon={<IconArrowBackUp size={15} strokeWidth={1.8} style={{ color: "#d97706" }} />}
-                        loading={cancellingApproval}
-                        style={{
-                          height: 32,
-                          fontSize: 13,
-                          fontWeight: 500,
-                          borderRadius: 6,
-                          border: "1px solid #dce5e6",
-                          borderColor: "#dce5e6",
-                          background: "#FFFFFF",
-                          color: "#334155",
-                        }}
-                      >
-                        {t.contract.cancelApproval}
-                      </Button>
-                    </Popconfirm>
-                  )}
-
-                {isTaskAssigned && (
+            {isEditing &&
+              activeStatusCode !== undefined &&
+              activeStatusCode !== null &&
+              String(activeStatusCode).trim() !== "" &&
+              Number(activeStatusCode) === 1 && (
+                <Popconfirm
+                  title={t.contract.cancelApprovalConfirm}
+                  onConfirm={handleCancelApproval}
+                  okText={t.common.confirm}
+                  cancelText={t.common.cancel}
+                  okButtonProps={{ loading: cancellingApproval }}
+                >
                   <Button
-                    icon={<IconGitBranch size={15} strokeWidth={1.8} style={{ color: "#008f89" }} />}
-                    onClick={handleOpenWorkflow}
+                    icon={<IconArrowBackUp size={15} strokeWidth={1.8} style={{ color: "#d97706" }} />}
+                    loading={cancellingApproval}
+                    disabled={false}
                     style={{
                       height: 32,
                       fontSize: 13,
@@ -607,16 +682,16 @@ export default function ContractFormDrawer({
                       color: "#334155",
                     }}
                   >
-                    {t.contract.approvalWorkflow}
+                    {t.contract.cancelApproval}
                   </Button>
-                )}
-              </>
-            )}
+                </Popconfirm>
+              )}
 
             {hasContractId && (
               <Button
                 icon={<IconCoins size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
                 onClick={() => setIsCostModalOpen(true)}
+                disabled={false}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -630,8 +705,8 @@ export default function ContractFormDrawer({
                   color: "#334155",
                 }}
               >
-                {language === "en" ? "Add Cost" : "Thêm Chi phí"}
-                {costItems.length > 0 && (
+                {language === "en" ? "Cost Adjustments" : "Chi phí điều chỉnh"}
+                {displayedCostCount > 0 && (
                   <span
                     style={{
                       background: "#dce5e6",
@@ -643,7 +718,7 @@ export default function ContractFormDrawer({
                       marginLeft: 5,
                     }}
                   >
-                    {costItems.length}
+                    {displayedCostCount}
                   </span>
                 )}
               </Button>
@@ -653,6 +728,7 @@ export default function ContractFormDrawer({
               <Button
                 icon={<IconPaperclip size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
                 onClick={() => setIsAttachmentModalOpen(true)}
+                disabled={false}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -684,22 +760,7 @@ export default function ContractFormDrawer({
                 )}
               </Button>
             )}
-            <Button
-              icon={<IconX size={15} strokeWidth={1.8} style={{ color: "#718894" }} />}
-              onClick={onClose}
-              style={{
-                height: 32,
-                fontSize: 13,
-                fontWeight: 500,
-                borderRadius: 6,
-                border: "1px solid #dce5e6",
-                borderColor: "#dce5e6",
-                background: "#FFFFFF",
-                color: "#334155",
-              }}
-            >
-              {t.common.close}
-            </Button>
+
             {/* Chỉ hiển thị button Xóa khi hợp đồng có StatusCode === 0 (Bản nháp) */}
             {isEditing && isDraft && (
               <Popconfirm
@@ -714,6 +775,7 @@ export default function ContractFormDrawer({
                   danger
                   icon={<IconTrash size={15} strokeWidth={1.8} />}
                   loading={deletingContract}
+                  disabled={false}
                   style={{
                     height: 32,
                     fontSize: 13,
@@ -727,11 +789,42 @@ export default function ContractFormDrawer({
                 </Button>
               </Popconfirm>
             )}
-            {!(isEditing && (assignedPriceLists.length > 0 || (materialItems && materialItems.length > 0))) && (
+
+            {isEditing && !isTaskAssigned && materialItems && materialItems.length > 0 && (
+              <Popconfirm
+                title={t.contract.submitApprovalConfirm}
+                onConfirm={handleSubmitApproval}
+                okText={t.common.confirm}
+                cancelText={t.common.cancel}
+                okButtonProps={{ loading: submittingApproval }}
+              >
+                <Button
+                  type="primary"
+                  icon={<IconSend size={15} strokeWidth={1.8} />}
+                  loading={submittingApproval}
+                  disabled={false}
+                  style={{
+                    background: "#008f89",
+                    borderColor: "#008f89",
+                    height: 32,
+                    fontSize: 13,
+                    fontWeight: 500,
+                    borderRadius: 6,
+                    color: "#FFFFFF",
+                    boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
+                  }}
+                >
+                  {t.contract.submitApproval}
+                </Button>
+              </Popconfirm>
+            )}
+
+            {!isHeaderLocked && (
               <Button
                 type="primary"
                 icon={<IconDeviceFloppy size={16} strokeWidth={2} />}
                 loading={submitting}
+                disabled={false}
                 onClick={() => form.submit()}
                 style={{
                   background: "#008f89",
@@ -747,14 +840,33 @@ export default function ContractFormDrawer({
                 {isEditing ? t.contract.updateContract : t.contract.saveContract}
               </Button>
             )}
+
+            <Button
+              icon={<IconX size={15} strokeWidth={1.8} style={{ color: "#718894" }} />}
+              onClick={onClose}
+              disabled={false}
+              style={{
+                height: 32,
+                fontSize: 13,
+                fontWeight: 500,
+                borderRadius: 6,
+                border: "1px solid #dce5e6",
+                borderColor: "#dce5e6",
+                background: "#FFFFFF",
+                color: "#334155",
+              }}
+            >
+              {t.common.close}
+            </Button>
           </Space>
+          </ConfigProvider>
         </div>
 
         <div className="erp-general-info-card">
-          {/* Hàng 1: 5 Cột */}
+          {/* Hàng 1: 4 Cột */}
           <Row gutter={[0, 0]} align="middle">
             {/* Cột 1: HĐ chủ đầu tư */}
-            <Col span={5} className="erp-info-cell">
+            <Col span={6} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.contract.mainContract} {!isEditing && <span style={{ color: "#ff4d4f" }}>*</span>}
               </span>
@@ -786,7 +898,7 @@ export default function ContractFormDrawer({
             </Col>
 
             {/* Cột 2: Đối tượng (NCC) */}
-            <Col span={6} className="erp-info-cell">
+            <Col span={8} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.contract.vendor} {!isEditing && <span style={{ color: "#ff4d4f" }}>*</span>}
               </span>
@@ -818,15 +930,15 @@ export default function ContractFormDrawer({
             </Col>
 
             {/* Cột 3: Số hợp đồng NCC */}
-            <Col span={4} className="erp-info-cell">
+            <Col span={5} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.contract.code}
               </span>
               <Form.Item name="ContractCode" style={{ margin: 0 }}>
                 <Input
                   variant="borderless"
-                  disabled={isEditing}
-                  placeholder={isEditing ? "" : "(Auto-generated)"}
+                  disabled={isEditing || isHeaderLocked}
+                  placeholder={isEditing ? "" : language === "en" ? "(Auto-generated)" : "(Tự động tạo)"}
                   style={{
                     padding: 0,
                     fontWeight: 400,
@@ -840,7 +952,7 @@ export default function ContractFormDrawer({
             </Col>
 
             {/* Cột 4: PLHĐ của */}
-            <Col span={3} className="erp-info-cell">
+            <Col span={5} className="erp-info-cell" style={{ borderRight: "none" }}>
               <span className="erp-info-label">
                 {t.contract.addendumOf}
               </span>
@@ -860,69 +972,52 @@ export default function ContractFormDrawer({
               </Form.Item>
             </Col>
 
-            {/* Cột 5: Diễn giải hợp đồng */}
-            <Col span={6} className="erp-info-cell">
-              <span className="erp-info-label">
-                {t.contract.description} <span style={{ color: "#ff4d4f" }}>*</span>
-              </span>
-              <Form.Item
-                name="Description"
-                style={{ margin: 0 }}
-                rules={[{ required: true, message: t.contract.descriptionRequired }]}
-              >
-                <Input
-                  variant="borderless"
-                  placeholder={t.contract.descriptionPlaceholder}
-                  style={{ padding: 0, fontWeight: 400, fontSize: 12.5, lineHeight: "16px", color: "#1e293b" }}
-                />
-              </Form.Item>
-            </Col>
           </Row>
 
           <div className="erp-info-divider" />
 
-          {/* Hàng 2: 9 Cột */}
+          {/* Hàng 2: Ngày ký | Ngày bắt đầu | Ngày kết thúc | Điều khoản | Loại tiền | Loại HĐ */}
           <Row gutter={[0, 0]} align="middle">
             {/* Cột 1: Ngày ký */}
-            <Col span={3} className="erp-info-cell">
+            <Col span={4} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.contract.signDate}
               </span>
               <Form.Item name="SignDate" style={{ margin: 0 }}>
                 <DatePicker
                   variant="borderless"
-                  format="DD-MM-YYYY"
-                  placeholder="DD-MM-YYYY"
+                  format="DD/MM/YYYY"
+                  placeholder="DD/MM/YYYY"
                   style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                 />
               </Form.Item>
             </Col>
 
             {/* Cột 2: Ngày bắt đầu */}
-            <Col span={2} className="erp-info-cell">
+            <Col span={4} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.contract.startDate}
               </span>
               <Form.Item name="FromDate" style={{ margin: 0 }}>
                 <DatePicker
                   variant="borderless"
-                  format="DD-MM-YYYY"
-                  placeholder="DD-MM-YYYY"
+                  format="DD/MM/YYYY"
+                  placeholder="DD/MM/YYYY"
                   style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                 />
               </Form.Item>
             </Col>
 
             {/* Cột 3: Ngày kết thúc */}
-            <Col span={2} className="erp-info-cell">
+            <Col span={4} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.contract.endDate}
               </span>
               <Form.Item name="ToDate" style={{ margin: 0 }}>
                 <DatePicker
                   variant="borderless"
-                  format="DD-MM-YYYY"
-                  placeholder="DD-MM-YYYY"
+                  format="DD/MM/YYYY"
+                  placeholder="DD/MM/YYYY"
                   allowClear
                   style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                 />
@@ -930,36 +1025,19 @@ export default function ContractFormDrawer({
             </Col>
 
             {/* Cột 4: Điều khoản TT */}
-            <Col span={4} className="erp-info-cell">
+            <Col span={8} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.contract.paymentTerm}
               </span>
               <Form.Item name="PayTerms" style={{ margin: 0 }}>
                 <PaymentTermSelect
+                  disabled={isHeaderLocked}
                   placeholder={t.contract.selectPaymentTerm}
                 />
               </Form.Item>
             </Col>
 
-            {/* Cột 5: Giá trị hợp đồng */}
-            <Col span={3} className="erp-info-cell">
-              <span className="erp-info-label">
-                {t.contract.amount}
-              </span>
-              <Form.Item name="Amount" style={{ margin: 0 }}>
-                <InputNumber
-                  variant="borderless"
-                  className="erp-amount-input"
-                  style={{ padding: 0, width: "100%", fontWeight: 700, fontSize: 12.5, color: "#008f89" }}
-                  min={0}
-                  placeholder="0"
-                  formatter={(val) => String(val || "").replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
-                  parser={(val) => Number(val ? val.replace(/\$\s?|(,*)/g, "") : 0) as any}
-                />
-              </Form.Item>
-            </Col>
-
-            {/* Cột 6: Loại tiền */}
+            {/* Loại tiền */}
             <Col span={2} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.contract.currency}
@@ -977,8 +1055,8 @@ export default function ContractFormDrawer({
               </Form.Item>
             </Col>
 
-            {/* Cột 7: Loại HĐ */}
-            <Col span={2} className="erp-info-cell">
+            {/* Loại HĐ */}
+            <Col span={2} className="erp-info-cell" style={{ borderRight: "none" }}>
               <span className="erp-info-label">
                 {t.contract.contractCategory} <span style={{ color: "#ff4d4f" }}>*</span>
               </span>
@@ -1000,13 +1078,77 @@ export default function ContractFormDrawer({
                 />
               </Form.Item>
             </Col>
+          </Row>
 
-            {/* Cột 8: Trạng thái (đặt trước cột Type) */}
+          <div className="erp-info-divider" />
+
+          {/* Hàng 3: Diễn giải hợp đồng | Giá trị hợp đồng | Trạng thái | E-Contract */}
+          <Row gutter={[0, 0]} align="middle">
+            {/* Diễn giải hợp đồng */}
+            <Col span={9} className="erp-info-cell">
+              <span className="erp-info-label">
+                {t.contract.description} <span style={{ color: "#ff4d4f" }}>*</span>
+              </span>
+              <Form.Item
+                name="Description"
+                style={{ margin: 0 }}
+                rules={[{ required: true, message: t.contract.descriptionRequired }]}
+              >
+                <Input
+                  variant="borderless"
+                  placeholder={t.contract.descriptionPlaceholder}
+                  style={{ padding: 0, fontWeight: 400, fontSize: 12.5, lineHeight: "16px", color: "#1e293b" }}
+                />
+              </Form.Item>
+            </Col>
+
+            {/* GT Hợp đồng gốc */}
+            <Col span={3} className="erp-info-cell">
+              <span className="erp-info-label">
+                {t.contract.originalAmount}
+              </span>
+              <Form.Item name="Amount" style={{ margin: 0 }}>
+                <InputNumber
+                  variant="borderless"
+                  className="erp-amount-input"
+                  style={{ padding: 0, width: "100%", fontWeight: 700, fontSize: 12.5, color: "#008f89" }}
+                  min={0}
+                  placeholder="0"
+                  formatter={(val) => String(val || "").replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
+                  parser={(val) => Number(val ? val.replace(/\$\s?|(,*)/g, "") : 0) as any}
+                />
+              </Form.Item>
+            </Col>
+
+            {/* GT Điều chỉnh */}
+            <Col span={3} className="erp-info-cell">
+              <span className="erp-info-label">
+                {t.contract.adjustmentAmount}
+              </span>
+              <div
+                className="erp-info-value"
+                style={{ color: adjustmentAmount !== null && adjustmentAmount < 0 ? "#dc2626" : "#1e293b" }}
+              >
+                {formatContractAmount(adjustmentAmount)}
+              </div>
+            </Col>
+
+            {/* Tổng GT Hợp đồng */}
+            <Col span={3} className="erp-info-cell">
+              <span className="erp-info-label">
+                {t.contract.totalContractAmount}
+              </span>
+              <div className="erp-info-value" style={{ color: "#008f89", fontWeight: 700 }}>
+                {formatContractAmount(totalContractAmount)}
+              </div>
+            </Col>
+
+            {/* Cột 3: Trạng thái */}
             <Col span={3} className="erp-info-cell">
               <span className="erp-info-label">
                 {t.table.status}
               </span>
-              <div style={{ display: "flex", alignItems: "center", height: 24, paddingLeft: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", height: 22 }}>
                 <ApprovalBadge
                   val={currentStatusName ?? editingContract?.StatusName ?? editingContract?.Status ?? (isDraft ? "Draft" : "Chờ duyệt")}
                   record={editingContract}
@@ -1014,7 +1156,7 @@ export default function ContractFormDrawer({
               </div>
             </Col>
 
-            {/* Cột 9: E-Contract (Type) */}
+            {/* Cột 4: E-Contract (Type) */}
             <Col span={3} className="erp-info-cell" style={{ borderRight: "none" }}>
               <span className="erp-info-label">
                 {t.contract.contractType}
@@ -1031,6 +1173,7 @@ export default function ContractFormDrawer({
                 </Checkbox>
               </Form.Item>
             </Col>
+
           </Row>
         </div>
       </Form>
@@ -1069,7 +1212,7 @@ export default function ContractFormDrawer({
         contract={editingContract}
         mainContractId={effectiveSubconOf}
         costItems={costItems}
-        onChangeCostItems={setCostItems}
+        onChangeCostItems={handleChangeCostItems}
       />
 
       {/* POPUP MODAL TỆP ĐÍNH KÈM */}

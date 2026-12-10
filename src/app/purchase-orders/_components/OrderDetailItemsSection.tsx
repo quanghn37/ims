@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useMemo } from "react";
 import {
   Button,
+  Progress,
   Table,
   Tooltip,
   Popconfirm,
@@ -13,15 +14,21 @@ import type { ColumnsType } from "antd/es/table";
 import {
   IconScale,
   IconRefresh,
+  IconListDetails,
 } from "@tabler/icons-react";
 import ActionIconButton from "@/components/common/ActionIconButton";
 import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import { renderApprovalBadge } from "@/components/common/ApprovalBadge";
 import { useTranslation } from "@/locales/LanguageContext";
 import ErpDetailCard from "@/components/common/ErpDetailCard";
 
-const STORAGE_KEY_DETAIL = "PO_DETAIL_COL_WIDTHS";
 const { Text } = Typography;
+
+function normalizeTaxRateDecimal(raw: any): number {
+  const num = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : 0.08;
+  return num > 1 ? num / 100 : num;
+}
 
 interface OrderDetailItemsSectionProps {
   hasOrderHeader: boolean;
@@ -33,6 +40,8 @@ interface OrderDetailItemsSectionProps {
   onOpenPriceCompare?: () => void;
   onFetchWorkflow?: (submissionId: any, item?: any) => void;
   onRefreshItems?: () => void;
+  onOpenTrackingDetail?: (itemCode?: string, detailType?: "ALL" | "RECEIPT" | "CANCEL") => void;
+  isOrderApproved?: boolean;
   isStatusZero?: boolean;
 }
 
@@ -87,9 +96,13 @@ export default function OrderDetailItemsSection({
   onOpenPriceCompare,
   onFetchWorkflow,
   onRefreshItems,
+  onOpenTrackingDetail,
+  isOrderApproved = false,
   isStatusZero = true,
 }: OrderDetailItemsSectionProps) {
   const { t, language } = useTranslation();
+  const isEn = language === "en";
+  const numLocale = isEn ? "en-US" : "vi-VN";
 
   const handleDeleteItemRow = async (record: any) => {
     if (onDeleteItem) {
@@ -104,6 +117,33 @@ export default function OrderDetailItemsSection({
 
   const totalQty = useMemo(() => {
     return items.reduce((acc, it) => acc + (Number(it.Qnty ?? 0) || 0), 0);
+  }, [items]);
+
+  const totalReceivedQty = useMemo(() => {
+    return items.reduce(
+      (acc, it) => acc + (Number(it.Received_Qnty ?? it.ReceivedQnty ?? it.Total_Received_Qnty ?? 0) || 0),
+      0
+    );
+  }, [items]);
+
+  const totalCancelledQty = useMemo(() => {
+    return items.reduce(
+      (acc, it) => acc + (Number(it.Cancelled_Qnty ?? it.CancelledQnty ?? 0) || 0),
+      0
+    );
+  }, [items]);
+
+  const totalRemainingQty = useMemo(() => {
+    return items.reduce((acc, it) => {
+      const q = Number(it.Qnty ?? 0) || 0;
+      const rec = Number(it.Received_Qnty ?? it.ReceivedQnty ?? it.Total_Received_Qnty ?? 0) || 0;
+      const can = Number(it.Cancelled_Qnty ?? it.CancelledQnty ?? 0) || 0;
+      const rem =
+        it.Remaining_Qnty !== undefined && it.Remaining_Qnty !== null && it.Remaining_Qnty !== ""
+          ? Number(it.Remaining_Qnty)
+          : Math.max(0, q - rec - can);
+      return acc + (isNaN(rem) ? 0 : rem);
+    }, 0);
   }, [items]);
 
   const totalAmount = useMemo(() => {
@@ -131,8 +171,7 @@ export default function OrderDetailItemsSection({
           : it.Amount !== undefined
           ? Number(it.Amount)
           : q * p;
-      const rate =
-        it.TaxRate !== undefined && it.TaxRate !== null ? Number(it.TaxRate) : 0.08;
+      const rate = normalizeTaxRateDecimal(it.TaxRate);
       const tax =
         it.TaxAmount !== undefined && it.TaxAmount !== null && it.TaxAmount !== ""
           ? Number(it.TaxAmount)
@@ -140,67 +179,6 @@ export default function OrderDetailItemsSection({
       return acc + tax;
     }, 0);
   }, [items]);
-
-  const defaultDetailColWidths: Record<string, number> = useMemo(
-    () => ({
-      stt: 42,
-      OrgCode: 100,
-      OrgName: 150,
-      ItemCode: 130,
-      Description: 240,
-      Unit: 55,
-      Qnty: 75,
-      UnitPrice: 95,
-      TotalPrice: 105,
-      TaxAmount: 65,
-      TotalAmountWithVat: 110,
-      StatusCode: 95,
-      action: 70,
-    }),
-    []
-  );
-
-  const [detailColWidths, setDetailColWidths] = useState<Record<string, number>>(() => {
-    if (typeof window === "undefined") return defaultDetailColWidths;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_DETAIL);
-      if (saved) {
-        return { ...defaultDetailColWidths, ...JSON.parse(saved) };
-      }
-    } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột chi tiết đơn hàng:", e);
-    }
-    return defaultDetailColWidths;
-  });
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_DETAIL);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setDetailColWidths((prev) => ({ ...prev, ...parsed }));
-      }
-    } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột chi tiết đơn hàng:", e);
-    }
-  }, []);
-
-  const handleResizeDetailColumn =
-    (colKey: string) =>
-    (_: any, { size }: { size: { width: number } }) => {
-      setDetailColWidths((prev) => {
-        const updated = {
-          ...prev,
-          [colKey]: Math.max(size.width, 50),
-        };
-        try {
-          localStorage.setItem(STORAGE_KEY_DETAIL, JSON.stringify(updated));
-        } catch (e) {
-          console.error("Lỗi lưu kích thước cột:", e);
-        }
-        return updated;
-      });
-    };
 
   const baseItemColumns: ColumnsType<any> = useMemo(
     () => [
@@ -353,8 +331,8 @@ export default function OrderDetailItemsSection({
               ? r.TotalPrice
               : Number(r.Qnty || 0) * Number(r.UnitPrice || 0);
           return (
-            <span style={{ color: "#123443", fontSize: 13 }}>
-              {Number(total || 0).toLocaleString("vi-VN")}
+            <span style={{ color: "#123443", fontSize: 12.5 }}>
+              {Number(total || 0).toLocaleString(numLocale)}
             </span>
           );
         },
@@ -366,11 +344,10 @@ export default function OrderDetailItemsSection({
         width: 70,
         align: "center",
         render: (_, r) => {
-          const taxRate =
-            r.TaxRate !== undefined && r.TaxRate !== null ? Number(r.TaxRate) : 0.08;
+          const taxRate = normalizeTaxRateDecimal(r.TaxRate);
           const ratePercent = `${Math.round(taxRate * 100)}%`;
           return (
-            <span style={{ color: "#475569", fontSize: 13 }}>
+            <span style={{ color: "#475569", fontSize: 12.5 }}>
               {ratePercent}
             </span>
           );
@@ -385,16 +362,15 @@ export default function OrderDetailItemsSection({
           const rawAmount = Number(
             r.TotalPrice ?? r.Amount ?? Number(r.UnitPrice || 0) * Number(r.Qnty || 0)
           );
-          const taxRate =
-            r.TaxRate !== undefined && r.TaxRate !== null ? Number(r.TaxRate) : 0.08;
+          const taxRate = normalizeTaxRateDecimal(r.TaxRate);
           const taxVal =
             r.TaxAmount !== undefined && r.TaxAmount !== null && r.TaxAmount !== ""
               ? Number(r.TaxAmount)
               : rawAmount * taxRate;
           const totalWithVat = rawAmount + taxVal;
           return (
-            <span style={{ color: "#123443", fontSize: 13 }}>
-              {totalWithVat.toLocaleString("vi-VN")}
+            <span style={{ color: "#123443", fontSize: 12.5 }}>
+              {totalWithVat.toLocaleString(numLocale)}
             </span>
           );
         },
@@ -432,6 +408,119 @@ export default function OrderDetailItemsSection({
           );
         },
       },
+      ...(isOrderApproved
+        ? [
+            {
+              title: isEn ? "Received Qty" : "SL đã nhập kho",
+              dataIndex: "Received_Qnty",
+              key: "Received_Qnty",
+              width: 115,
+              align: "right" as const,
+              render: (val: any, record: any) => {
+                const v = Number(val ?? record?.ReceivedQnty ?? record?.Total_Received_Qnty ?? 0);
+                const itemCode = record?.ItemCode || record?.SystemCode || "";
+                const clickable = Boolean(onOpenTrackingDetail && v > 0 && itemCode);
+                return (
+                  <span
+                    onClick={clickable ? () => onOpenTrackingDetail?.(itemCode, "RECEIPT") : undefined}
+                    title={clickable ? (isEn ? "View goods receipt details" : "Xem chi tiết phiếu nhập kho") : undefined}
+                    style={{
+                      color: v > 0 ? "#008f89" : "#64748b",
+                      fontWeight: v > 0 ? 500 : 400,
+                      fontSize: 12.5,
+                      cursor: clickable ? "pointer" : "default",
+                      textDecoration: clickable ? "underline" : "none",
+                      textUnderlineOffset: 2,
+                    }}
+                  >
+                    {v.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                  </span>
+                );
+              },
+            },
+            {
+              title: isEn ? "Cancelled Qty" : "SL đã hủy",
+              dataIndex: "Cancelled_Qnty",
+              key: "Cancelled_Qnty",
+              width: 95,
+              align: "right" as const,
+              render: (val: any, record: any) => {
+                const v = Number(val ?? record?.CancelledQnty ?? 0);
+                const itemCode = record?.ItemCode || record?.SystemCode || "";
+                const clickable = Boolean(onOpenTrackingDetail && v > 0 && itemCode);
+                return (
+                  <span
+                    onClick={clickable ? () => onOpenTrackingDetail?.(itemCode, "CANCEL") : undefined}
+                    title={clickable ? (isEn ? "View cancellation history" : "Xem lịch sử hủy đơn hàng") : undefined}
+                    style={{
+                      color: v > 0 ? "#dc2626" : "#64748b",
+                      fontWeight: v > 0 ? 500 : 400,
+                      fontSize: 12.5,
+                      cursor: clickable ? "pointer" : "default",
+                      textDecoration: clickable ? "underline" : "none",
+                      textUnderlineOffset: 2,
+                    }}
+                  >
+                    {v.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                  </span>
+                );
+              },
+            },
+            {
+              title: isEn ? "Remaining Qty" : "SL còn lại",
+              dataIndex: "Remaining_Qnty",
+              key: "Remaining_Qnty",
+              width: 105,
+              align: "right" as const,
+              render: (val: any, record: any) => {
+                const q = Number(record?.Qnty ?? 0);
+                const rec = Number(record?.Received_Qnty ?? record?.ReceivedQnty ?? record?.Total_Received_Qnty ?? 0);
+                const can = Number(record?.Cancelled_Qnty ?? record?.CancelledQnty ?? 0);
+                const v =
+                  val !== undefined && val !== null && val !== ""
+                    ? Number(val)
+                    : Math.max(0, q - rec - can);
+                return (
+                  <span
+                    style={{
+                      color: v > 0 ? "#2563eb" : "#64748b",
+                      fontWeight: v > 0 ? 500 : 400,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {v.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                  </span>
+                );
+              },
+            },
+            {
+              title: isEn ? "Progress" : "Tiến độ",
+              dataIndex: "Progress",
+              key: "Progress",
+              width: 120,
+              align: "center" as const,
+              render: (val: any, record: any) => {
+                const q = Number(record?.Qnty ?? 0);
+                const rec = Number(record?.Received_Qnty ?? record?.ReceivedQnty ?? record?.Total_Received_Qnty ?? 0);
+                const can = Number(record?.Cancelled_Qnty ?? record?.CancelledQnty ?? 0);
+                const pct =
+                  val !== undefined && val !== null && val !== ""
+                    ? Number(val)
+                    : q > 0
+                    ? Math.min(100, Number((((rec + can) / q) * 100).toFixed(2)))
+                    : 0;
+                return (
+                  <Progress
+                    percent={pct}
+                    size="small"
+                    strokeColor="#008f89"
+                    style={{ margin: 0 }}
+                  />
+                );
+              },
+            },
+          ]
+        : []),
       {
         title: t.table.action,
         key: "action",
@@ -473,30 +562,16 @@ export default function OrderDetailItemsSection({
         },
       },
     ],
-    [onEditItem, onFetchWorkflow, t, isStatusZero]
+    [onEditItem, onFetchWorkflow, onOpenTrackingDetail, isOrderApproved, t, isStatusZero, isEn, language, numLocale]
   );
 
-  const mergedItemColumns = useMemo(() => {
-    return baseItemColumns.map((col: any) => {
-      const colKey = String(col.key || col.dataIndex);
-      const currentWidth = detailColWidths[colKey] || col.width || 100;
-      return {
-        ...col,
-        width: currentWidth,
-        onHeaderCell: (column: any) => ({
-          width: column.width,
-          onResize: handleResizeDetailColumn(colKey),
-        }),
-      };
+  const { tableColumns: mergedItemColumns, scrollX: detailScrollX } =
+    usePersistedTableColumns({
+      tableKey: isOrderApproved ? "PO_DETAIL_COL_WIDTHS_v3" : "PO_DETAIL_COL_WIDTHS_v2",
+      columns: baseItemColumns as any,
+      actionColumnKey: "action",
+      defaultScrollX: isOrderApproved ? 1785 : 1350,
     });
-  }, [baseItemColumns, detailColWidths]);
-
-  const detailScrollX = useMemo(() => {
-    return mergedItemColumns.reduce(
-      (sum: number, col: any) => sum + (Number(col.width) || 100),
-      0
-    );
-  }, [mergedItemColumns]);
 
   if (!hasOrderHeader) {
     return (
@@ -523,6 +598,25 @@ export default function OrderDetailItemsSection({
       actions={
         hasOrderHeader ? (
           <Space size={8}>
+            {isOrderApproved && onOpenTrackingDetail && (
+              <Button
+                icon={<IconListDetails size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
+                onClick={() => onOpenTrackingDetail("ALL", "ALL")}
+                style={{
+                  borderColor: "#dce5e6",
+                  background: "#FFFFFF",
+                  color: "#334155",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  height: 32,
+                  borderRadius: 6,
+                  display: "inline-flex",
+                  alignItems: "center",
+                }}
+              >
+                {isEn ? "Receipt & Cancel Details" : "Chi tiết Phiếu nhập & Lịch sử hủy"}
+              </Button>
+            )}
             {onRefreshItems && (
               <Button
                 icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
@@ -566,67 +660,121 @@ export default function OrderDetailItemsSection({
 
       <Table
         className="erp-detail-table"
+        tableLayout="fixed"
         rowKey={(r, index) =>
           r.id ?? r.SubmissionId ?? r.LocalId ?? `order_form_item_${index}`
         }
         size="small"
         bordered
         components={{ header: { cell: ResizableTitle } }}
-        columns={mergedItemColumns}
+        columns={mergedItemColumns as any}
         dataSource={items}
         pagination={false}
         loading={loadingItems}
         scroll={{ x: detailScrollX, y: 450 }}
-        summary={() => (
-          <Table.Summary fixed>
-            <Table.Summary.Row style={{ background: "#eef8f6", fontWeight: "bold" }}>
-              {mergedItemColumns.map((col: any, index: number) => {
-                const key = String(col.key || col.dataIndex || index);
-                if (key === "ItemName" || key === "Description") {
+        summary={() => {
+          if (!items || items.length === 0) return null;
+          const summaryValueKeys = new Set([
+            "Qnty",
+            "TotalPrice",
+            "Amount",
+            "TotalAmountWithVat",
+            "Received_Qnty",
+            "Cancelled_Qnty",
+            "Remaining_Qnty",
+          ]);
+          const firstSummaryIdx = mergedItemColumns.findIndex((col: any) =>
+            summaryValueKeys.has(String(col.key ?? col.dataIndex ?? ""))
+          );
+          const leadingSpan = firstSummaryIdx > 0 ? firstSummaryIdx : 1;
+          const remainingCols = mergedItemColumns.slice(leadingSpan);
+
+          return (
+            <Table.Summary fixed>
+              <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                  <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                    {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                  </Text>
+                </Table.Summary.Cell>
+                {remainingCols.map((col: any, idx: number) => {
+                  const index = leadingSpan + idx;
+                  const key = String(col.key ?? col.dataIndex ?? index);
+                  const fixedProps = col.fixed ? { fixed: col.fixed } : {};
+                  if (key === "Qnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                        <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                          {totalQty.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "TotalPrice" || key === "Amount") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                        <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                          {totalAmount.toLocaleString(numLocale)}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "TotalAmountWithVat") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                        <Text strong style={{ color: "#008f89", fontSize: 12.5 }}>
+                          {(totalAmount + totalTax).toLocaleString(numLocale)}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "Received_Qnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                        <Text strong style={{ color: "#008f89", fontSize: 12.5 }}>
+                          {totalReceivedQty.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "Cancelled_Qnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                        <Text
+                          strong
+                          style={{
+                            color: totalCancelledQty > 0 ? "#dc2626" : "#64748b",
+                            fontSize: 12.5,
+                          }}
+                        >
+                          {totalCancelledQty.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "Remaining_Qnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                        <Text
+                          strong
+                          style={{
+                            color: totalRemainingQty > 0 ? "#2563eb" : "#64748b",
+                            fontSize: 12.5,
+                          }}
+                        >
+                          {totalRemainingQty.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
                   return (
-                    <Table.Summary.Cell key={key} index={index} align="right">
-                      <Text strong style={{ color: "#123443", fontSize: 13.5 }}>
-                        {t.table.total}
-                      </Text>
-                    </Table.Summary.Cell>
+                    <Table.Summary.Cell key={key} index={index} {...fixedProps} />
                   );
-                }
-                if (key === "Qnty") {
-                  return (
-                    <Table.Summary.Cell key={key} index={index} align="right">
-                      <Text style={{ color: "#123443", fontSize: 13.5 }}>
-                        {totalQty.toLocaleString("vi-VN")}
-                      </Text>
-                    </Table.Summary.Cell>
-                  );
-                }
-                if (key === "TotalPrice" || key === "Amount") {
-                  return (
-                    <Table.Summary.Cell key={key} index={index} align="right">
-                      <Text strong style={{ color: "#123443", fontSize: 13.5 }}>
-                        {totalAmount.toLocaleString("vi-VN")}
-                      </Text>
-                    </Table.Summary.Cell>
-                  );
-                }
-                if (key === "TotalAmountWithVat") {
-                  return (
-                    <Table.Summary.Cell key={key} index={index} align="right">
-                      <Text strong style={{ color: "#123443", fontSize: 13.5 }}>
-                        {(totalAmount + totalTax).toLocaleString("vi-VN")}
-                      </Text>
-                    </Table.Summary.Cell>
-                  );
-                }
-                return (
-                  <Table.Summary.Cell key={key} index={index} align="center">
-                    <Text style={{ color: "#94A3B8" }}>-</Text>
-                  </Table.Summary.Cell>
-                );
-              })}
-            </Table.Summary.Row>
-          </Table.Summary>
-        )}
+                })}
+              </Table.Summary.Row>
+            </Table.Summary>
+          );
+        }}
       />
     </ErpDetailCard>
   );

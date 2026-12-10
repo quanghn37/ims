@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { Button, Input, Popover, Space, Table } from "antd";
+import { Button, Input, Popconfirm, Popover, Space, Table, Typography } from "antd";
 import {
   IconSearch,
   IconRefresh,
@@ -9,11 +9,14 @@ import {
 import { ContractItem } from "@/types";
 import ResizableTitle from "@/components/table/ResizableTitle";
 import { parseDateSafe } from "./types";
-import { usePersistedColumnWidths } from "@/lib/table-utils";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
+import ActionIconButton from "@/components/common/ActionIconButton";
 import { useTranslation } from "@/locales/LanguageContext";
 import { purchaseOrderColumnFields } from "../_hooks/usePurchaseOrders";
 import ColumnFilterDropdown from "@/components/table/ColumnFilterDropdown";
 import { ApprovalBadge } from "@/components/common/ApprovalBadge";
+
+const { Text } = Typography;
 
 type PaginationState = { current: number; pageSize: number; total: number };
 
@@ -48,8 +51,10 @@ export default function PurchaseOrdersTable({
   onRefresh,
   onCreate,
   onEdit,
+  onDelete,
 }: PurchaseOrdersTableProps) {
   const { t, language } = useTranslation();
+  const isEn = language === "en";
 
   const initialColumns = useMemo(() => [
     {
@@ -64,8 +69,10 @@ export default function PurchaseOrdersTable({
           <a
             href={`/purchase-orders?id=${record.ContractId}`}
             onClick={(e) => {
-              e.preventDefault();
-              onEdit(record);
+              if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
+                e.preventDefault();
+                onEdit(record);
+              }
             }}
             style={{
               cursor: "pointer",
@@ -75,7 +82,7 @@ export default function PurchaseOrdersTable({
               fontSize: 13,
               textDecoration: "none",
             }}
-            title="Xem chi tiết đơn hàng"
+            title={isEn ? "View order detail (Ctrl+Click for new tab)" : "Xem chi tiết đơn hàng (Ctrl+Click mở tab mới)"}
           >
             {code}
           </a>
@@ -118,7 +125,15 @@ export default function PurchaseOrdersTable({
           (record.ParentId ? String(record.ParentId) : "");
         const clean = text ? String(text).replace(/^#+/, "").trim() : "";
         return clean ? (
-          <span style={{ color: "#123443", fontSize: 13 }}>{clean}</span>
+          <span
+            style={{
+              color: "#1e293b",
+              fontSize: 12.5,
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            }}
+          >
+            {clean}
+          </span>
         ) : (
           <span style={{ color: "#94A3B8", fontSize: 13 }}>---</span>
         );
@@ -143,6 +158,7 @@ export default function PurchaseOrdersTable({
       dataIndex: "ContractDate",
       key: "ContractDate",
       width: 130,
+      align: "center" as const,
       render: (_: any, record: ContractItem) => {
         const raw = record.ContractDate || record.Contractdate || record.FromDate;
         const date = parseDateSafe(raw);
@@ -158,6 +174,7 @@ export default function PurchaseOrdersTable({
       dataIndex: "DeliveryDate",
       key: "DeliveryDate",
       width: 130,
+      align: "center" as const,
       render: (_: any, record: any) => {
         const raw = record.DeliveryDate || record.Deliverydate || record.ToDate;
         const date = parseDateSafe(raw);
@@ -169,10 +186,10 @@ export default function PurchaseOrdersTable({
       },
     },
     {
-      title: t.table.totalAmount || (language === "en" ? "Total Amount" : "Tổng tiền"),
+      title: t.table.totalAmount || (isEn ? "Total Amount" : "Tổng tiền"),
       dataIndex: "TotalAmount",
       key: "TotalAmount",
-      width: 140,
+      width: 145,
       align: "right" as const,
       render: (val: any, record: any) => {
         const raw = val ?? record.TotalAmount ?? record.Amount ?? record.ContractedAmount;
@@ -181,8 +198,8 @@ export default function PurchaseOrdersTable({
         }
         const num = Number(raw);
         return (
-          <span style={{ color: "#123443", fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" }}>
-            {num.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
+          <span style={{ color: "#123443", fontSize: 13, whiteSpace: "nowrap" }}>
+            {num.toLocaleString(isEn ? "en-US" : "vi-VN")}
           </span>
         );
       },
@@ -227,9 +244,45 @@ export default function PurchaseOrdersTable({
       width: undefined,
       render: () => null,
     },
-  ], [onEdit, t, language]);
+    {
+      title: t.table.action,
+      key: "action",
+      width: 68,
+      align: "center" as const,
+      fixed: "right" as const,
+      cannotHide: true,
+      render: (_: any, record: ContractItem) => {
+        const statusCode = (record as any).StatusCode ?? (record as any).Status;
+        const isDraftRow =
+          statusCode !== undefined &&
+          statusCode !== null &&
+          String(statusCode).trim() !== "" &&
+          Number(statusCode) === 0;
+        if (!isDraftRow || !onDelete || !record.ContractId) return null;
+        return (
+          <span onClick={(e) => e.stopPropagation()}>
+            <Popconfirm
+              title={t.common.deleteConfirmTitle}
+              description={t.common.confirmDelete}
+              onConfirm={() => onDelete(record.ContractId)}
+              okText={t.common.delete}
+              cancelText={t.common.cancel}
+              okButtonProps={{ danger: true }}
+            >
+              <ActionIconButton action="delete" tooltip={t.common.delete} size="small" />
+            </Popconfirm>
+          </span>
+        );
+      },
+    },
+  ], [onEdit, onDelete, t, isEn]);
 
-  const { columns, handleResizeColumn } = usePersistedColumnWidths(initialColumns, storageKey);
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: storageKey,
+    columns: initialColumns as any,
+    actionColumnKey: "action",
+    defaultScrollX: 1650,
+  });
 
   const [openFilterKey, setOpenFilterKey] = useState<string | null>(null);
   const [anchorRect, setAnchorRect] = useState<{ bottom: number; left: number; width: number } | null>(null);
@@ -260,83 +313,68 @@ export default function PurchaseOrdersTable({
     return () => window.removeEventListener("scroll", handleScroll, true);
   }, [openFilterKey]);
 
-  const mergedColumns = useMemo(() => columns.map((column, index) => {
-    const key = column.key || column.dataIndex;
-    if (key === "_spacer") {
-      return {
-        key: "_spacer",
-        title: "",
-        width: undefined,
-        render: () => null,
-      };
-    }
-    const initialColumn = initialColumns[index];
-    const searchable = key && purchaseOrderColumnFields[key];
-    const isAction = key === "action";
-    const onHeaderCell = (headerColumn: any) => ({
-      width: isAction ? 75 : headerColumn.width,
-      onResize: isAction ? undefined : handleResizeColumn(index),
-      style: isAction ? ({ padding: "4px 2px", textAlign: "center" } as React.CSSProperties) : undefined,
-    });
-    const colWidth = isAction ? 75 : column.width;
-    if (!searchable) return { ...column, width: colWidth, onHeaderCell };
-    const activeValue = columnFilters[key] || "";
-    const rawTitle = typeof initialColumn?.title === "string" ? initialColumn.title : key;
-    const titleNode = (
-      <span
-        className="column-title-clickable"
-        onClick={(e) => {
-          e.stopPropagation();
-          const rect = e.currentTarget.getBoundingClientRect();
-          setAnchorRect({
-            bottom: rect.bottom,
-            left: rect.left,
-            width: rect.width,
-          });
-          setOpenFilterKey((prev) => (prev === key ? null : key));
-        }}
-        style={{
-          cursor: "pointer",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-          color: activeValue ? "#008f89" : "inherit",
-          fontWeight: activeValue ? 600 : "inherit",
-          userSelect: "none",
-        }}
-        title={`Bấm để tìm kiếm / lọc theo ${rawTitle}`}
-      >
-        <span>{rawTitle}</span>
-        {activeValue && (
+  const mergedColumns = useMemo(
+    () =>
+      tableColumns.map((column: any) => {
+        const key = String(column.key ?? column.dataIndex ?? "");
+        if (key === "_spacer" || key === "action") {
+          return column;
+        }
+        const searchable = key && purchaseOrderColumnFields[key];
+        if (!searchable) return column;
+        const initialColumn = initialColumns.find(
+          (c) => String(c.key || c.dataIndex) === key
+        );
+        const activeValue = columnFilters[key] || "";
+        const rawTitle = typeof initialColumn?.title === "string" ? initialColumn.title : key;
+        const titleNode = (
           <span
-            style={{
-              display: "inline-block",
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              backgroundColor: "#008f89",
-              flexShrink: 0,
+            className="column-title-clickable"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setAnchorRect({
+                bottom: rect.bottom,
+                left: rect.left,
+                width: rect.width,
+              });
+              setOpenFilterKey((prev) => (prev === key ? null : key));
             }}
-            title={`Đang lọc: "${activeValue}"`}
-          />
-        )}
-      </span>
-    );
+            style={{
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              color: activeValue ? "#008f89" : "inherit",
+              fontWeight: activeValue ? 600 : "inherit",
+              userSelect: "none",
+            }}
+            title={`Bấm để tìm kiếm / lọc theo ${rawTitle}`}
+          >
+            <span>{rawTitle}</span>
+            {activeValue && (
+              <span
+                style={{
+                  display: "inline-block",
+                  width: 7,
+                  height: 7,
+                  borderRadius: "50%",
+                  backgroundColor: "#008f89",
+                  flexShrink: 0,
+                }}
+                title={`Đang lọc: "${activeValue}"`}
+              />
+            )}
+          </span>
+        );
 
-    return {
-      ...column,
-      width: colWidth,
-      title: titleNode,
-      onHeaderCell,
-    };
-  }), [columns, initialColumns, columnFilters, handleResizeColumn]);
-
-  const scrollX = useMemo(() => {
-    return mergedColumns.reduce((sum, col) => {
-      if (col.key === "_spacer") return sum;
-      return sum + (Number(col.width) || 130);
-    }, 0);
-  }, [mergedColumns]);
+        return {
+          ...column,
+          title: titleNode,
+        };
+      }),
+    [tableColumns, initialColumns, columnFilters]
+  );
 
   return (
     <div
@@ -390,8 +428,8 @@ export default function PurchaseOrdersTable({
               icon={<IconCircleX size={15} strokeWidth={1.8} style={{ color: "#EF4444" }} />}
               onClick={() => { setSearchKeyword(""); setColumnFilters({}); }}
               style={{
-                height: 32,
-                borderRadius: 6,
+                height: 36,
+                borderRadius: 8,
                 borderColor: "#FED7AA",
                 background: "#FFF7ED",
                 color: "#F97316",
@@ -444,6 +482,7 @@ export default function PurchaseOrdersTable({
       <Table
         className="po-main-table erp-full-table"
         size="small"
+        bordered
         tableLayout="fixed"
         components={{ header: { cell: ResizableTitle } }}
         dataSource={filteredOrders}
@@ -451,11 +490,55 @@ export default function PurchaseOrdersTable({
         rowKey={(record, index) => record.ContractId ?? record.ContractCode ?? `po_${index}`}
         loading={loading}
         scroll={{ x: scrollX, y: "100%" }}
-        onRow={(record) => ({ onDoubleClick: () => onEdit(record) })}
+        onRow={(record) => ({
+          onDoubleClick: () => onEdit(record),
+          style: { cursor: "pointer" },
+        })}
+        summary={(pageData) => {
+          if (!pageData || pageData.length === 0) return null;
+          const totalVal = pageData.reduce(
+            (sum, r: any) => sum + Number(r.TotalAmount ?? r.Amount ?? r.ContractedAmount ?? 0),
+            0
+          );
+          const amtIdx = mergedColumns.findIndex(
+            (col: any) => String(col.key ?? col.dataIndex ?? "") === "TotalAmount"
+          );
+          const leadingSpan = amtIdx > 0 ? amtIdx : 1;
+          const remainingCols = mergedColumns.slice(leadingSpan);
+
+          return (
+            <Table.Summary fixed>
+              <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                  <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                    {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                  </Text>
+                </Table.Summary.Cell>
+                {remainingCols.map((col: any, idx: number) => {
+                  const index = leadingSpan + idx;
+                  const key = String(col.key ?? col.dataIndex ?? index);
+                  const fixedProps = col.fixed ? { fixed: col.fixed } : {};
+                  if (key === "TotalAmount") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                        <Text strong style={{ color: "#008f89", fontSize: 12.5 }}>
+                          {totalVal.toLocaleString(isEn ? "en-US" : "vi-VN")}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  return <Table.Summary.Cell key={key} index={index} {...fixedProps} />;
+                })}
+              </Table.Summary.Row>
+            </Table.Summary>
+          );
+        }}
         pagination={{
           current: pagination.current,
           pageSize: pagination.pageSize,
-          total: pagination.total,
+          total: Object.values(columnFilters).some(Boolean)
+            ? filteredOrders.length
+            : pagination.total,
           onChange: (page, pageSize) => onRefresh(page, pageSize),
           showSizeChanger: true,
           pageSizeOptions: ["100", "200", "500", "1000"],

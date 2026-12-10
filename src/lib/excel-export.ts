@@ -35,6 +35,10 @@ export interface DynamicExcelExportOptions {
   data: any[];
   summary?: ExcelSummaryConfig;
   themeColor?: string; // Mã màu hex (vd: '008F89')
+  /**
+   * Cố định dòng bắt đầu ghi tiêu đề cột (1-based). Ví dụ: 7 để dữ liệu bắt đầu từ dòng 8.
+   */
+  headerStartRow?: number;
 }
 
 /**
@@ -72,6 +76,7 @@ export async function exportToExcel(options: DynamicExcelExportOptions): Promise
     data,
     summary,
     themeColor = "008F89", // Teal chủ đạo ERP
+    headerStartRow: requestedHeaderStartRow,
   } = options;
 
   const workbook = new ExcelJS.Workbook();
@@ -125,6 +130,9 @@ export async function exportToExcel(options: DynamicExcelExportOptions): Promise
   }
 
   // 3. Ghi HEADER BẢNG (Hỗ trợ cả 1 tầng và 2 tầng gộp ô)
+  if (requestedHeaderStartRow && requestedHeaderStartRow > currentRow) {
+    currentRow = requestedHeaderStartRow;
+  }
   const headerStartRow = currentRow;
 
   if (isNested) {

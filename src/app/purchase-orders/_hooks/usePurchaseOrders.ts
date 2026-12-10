@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { message } from "antd";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { useColumnFiltering } from "@/lib/table-utils";
@@ -43,7 +43,8 @@ export function usePurchaseOrders(enabled = true) {
   const [orders, setOrders] = useState<ContractItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
-  const [pagination, setPagination] = useState<PaginationState>({ current: 1, pageSize: 10, total: 0 });
+  const [pagination, setPagination] = useState<PaginationState>({ current: 1, pageSize: 100, total: 0 });
+  const pageSizeRef = useRef(100);
 
   const {
     columnFilters,
@@ -58,7 +59,8 @@ export function usePurchaseOrders(enabled = true) {
     getSearchValues: getOrderSearchValues,
   });
 
-  const fetchOrders = useCallback(async (page = 1, pageSize = 10, keyword = searchKeyword) => {
+  const fetchOrders = useCallback(async (page = 1, pageSize = pageSizeRef.current, keyword = searchKeyword) => {
+    pageSizeRef.current = pageSize;
     setLoading(true);
     try {
       const data = await purchaseOrdersApi.getPurchaseOrders({
@@ -88,7 +90,7 @@ export function usePurchaseOrders(enabled = true) {
 
   useEffect(() => {
     if (!enabled) return;
-    const timeoutId = window.setTimeout(() => fetchOrders(1, 10, searchKeyword), searchKeyword ? 300 : 0);
+    const timeoutId = window.setTimeout(() => fetchOrders(1, pageSizeRef.current, searchKeyword), searchKeyword ? 300 : 0);
     return () => window.clearTimeout(timeoutId);
   }, [enabled, fetchOrders, searchKeyword]);
 

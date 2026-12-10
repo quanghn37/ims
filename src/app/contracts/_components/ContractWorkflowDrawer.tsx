@@ -152,11 +152,11 @@ export default function ContractWorkflowDrawer({
     contract?.ContractName ??
     "---";
 
-  // Số tiền hợp đồng (từ workflow data dòng đầu tiên hoặc từ thông tin contract)
+  // Ưu tiên giá trị hợp đồng; chỉ dùng Amount của workflow làm dữ liệu dự phòng.
   const amount = Number(
-    workflowData?.[0]?.Amount ??
-      contract?.ContractedAmount ??
+    contract?.ContractedAmount ??
       contract?.Amount ??
+      workflowData?.[0]?.Amount ??
       0
   );
 
@@ -214,12 +214,12 @@ export default function ContractWorkflowDrawer({
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(3, 1fr)",
+              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
               gap: 12,
             }}
           >
             {/* Ô 1: Số HĐ */}
-            <div className="erp-summary-box">
+            <div className="erp-summary-box" style={{ minWidth: 0 }}>
               <span className="erp-summary-label">
                 {language === "en" ? "Contract No." : "Số hợp đồng NCC"}
               </span>
@@ -229,7 +229,7 @@ export default function ContractWorkflowDrawer({
             </div>
 
             {/* Ô 2: Nhà cung cấp */}
-            <div className="erp-summary-box">
+            <div className="erp-summary-box" style={{ minWidth: 0 }}>
               <span className="erp-summary-label">
                 {language === "en" ? "Vendor / Supplier" : "Đối tượng (NCC)"}
               </span>
@@ -242,9 +242,9 @@ export default function ContractWorkflowDrawer({
             </div>
 
             {/* Ô 3: Giá trị hợp đồng */}
-            <div className="erp-summary-box">
+            <div className="erp-summary-box" style={{ minWidth: 0, gridColumn: "1 / -1" }}>
               <span className="erp-summary-label">
-                {language === "en" ? "Contract Value" : "Giá trị hợp đồng"}
+                {language === "en" ? "Original Contract Value" : "GT Hợp đồng gốc"}
               </span>
               <div className="erp-summary-value amount">
                 {amount > 0 ? amount.toLocaleString("vi-VN") : "0"}

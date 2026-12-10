@@ -251,31 +251,19 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
         const currentWidth = columnWidths[cfg.key] ?? colDef.width;
         const isActionCol = cfg.key === actionColumnKey;
 
-        // Nếu là cột thao tác (hoặc actionColumnKey), nhúng icon ⚙️ vào bên cạnh title
+        // Cột thao tác chỉ hiển thị icon cài đặt, không kèm nhãn.
         let finalTitle = colDef.title;
         if (isActionCol) {
-          const hasTitle = Boolean(
-            colDef.title &&
-            (typeof colDef.title !== "string" || colDef.title.trim() !== "")
-          );
           finalTitle = (
             <div
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                justifyContent: colDef.align === "left" ? "flex-start" : colDef.align === "right" ? "flex-end" : "center",
-                gap: 6,
+                justifyContent: "center",
                 width: "100%",
                 userSelect: "none",
               }}
             >
-              {hasTitle && (
-                <span>
-                  {typeof colDef.title === "function"
-                    ? (colDef.title as any)({})
-                    : (colDef.title as React.ReactNode)}
-                </span>
-              )}
               <ColumnSettingsPopover
                 compact
                 columnConfigs={columnConfigs}

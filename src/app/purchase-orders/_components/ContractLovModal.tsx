@@ -2,8 +2,9 @@
 
 import React, { useMemo } from "react";
 import { Button } from "antd";
-import { FileTextOutlined, SettingOutlined } from "@ant-design/icons";
+import { FileTextOutlined } from "@ant-design/icons";
 import BaseLovModal from "@/components/lov/BaseLovModal";
+import { parseDateSafe } from "./types";
 import { useTranslation } from "@/locales/LanguageContext";
 
 interface ContractLovModalProps {
@@ -37,7 +38,14 @@ export default function ContractLovModal({
         key: "ContractCode",
         width: 150,
         render: (val: any, r: any) => (
-          <span style={{ color: "#262626", fontWeight: 400 }}>
+          <span
+            style={{
+              color: "#1e293b",
+              fontWeight: 400,
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+              fontSize: 12.5,
+            }}
+          >
             {val || `#${r.ContractId}`}
           </span>
         ),
@@ -66,12 +74,17 @@ export default function ContractLovModal({
         title: language === "en" ? "Contract Date" : "Ngày HĐ",
         dataIndex: "ContractDate",
         key: "ContractDate",
-        width: 140,
-        render: (val: any, r: any) => (
-          <span style={{ color: "#262626", fontWeight: 400 }}>
-            {val || r.Contractdate || r.StartDate || "---"}
-          </span>
-        ),
+        width: 120,
+        align: "center" as const,
+        render: (val: any, r: any) => {
+          const raw = val || r.Contractdate || r.StartDate;
+          const d = parseDateSafe(raw);
+          return (
+            <span style={{ color: "#262626", fontWeight: 400 }}>
+              {d ? d.format("DD/MM/YYYY") : raw || "---"}
+            </span>
+          );
+        },
       },
       {
         title: language === "en" ? "Contract Value" : "Giá trị HĐ",
@@ -91,7 +104,7 @@ export default function ContractLovModal({
         },
       },
       {
-        title: <SettingOutlined />,
+        title: t.table.action,
         key: "action",
         width: 80,
         align: "center" as const,

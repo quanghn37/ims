@@ -7,7 +7,12 @@ export { clearErpCache };
 export function getFeatureData<T = any>(
   endpoint: string,
   params: ApiParams,
-  options?: { skipCache?: boolean; ttlMs?: number; timeoutMs?: number }
+  options?: {
+    skipCache?: boolean;
+    ttlMs?: number;
+    timeoutMs?: number;
+    preserveSessionOnUnauthorized?: boolean;
+  }
 ) {
   return erpGet<T>(endpoint, params as Record<string, unknown>, options);
 }

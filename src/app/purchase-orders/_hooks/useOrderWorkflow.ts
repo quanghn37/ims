@@ -103,7 +103,7 @@ export function useOrderWorkflow({
       }, "update_detail_all_work_type");
       message.success("Lưu quyết định thành công!");
       setIsRowDetailOpen(false);
-      fetchWorkflowStatus(currentSubmissionId);
+      fetchWorkflowStatus(currentSubmissionId, itemDetail);
       const targetContractId = editingOrder?.ContractId || selectedOrder?.ContractId;
       if (targetContractId) {
         fetchOrderDrawerItems(targetContractId);

@@ -1,10 +1,24 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { Modal, Table, Button, Space, Typography, Tag, Checkbox, Input, InputNumber, message } from "antd";
-import { ReloadOutlined, CheckCircleOutlined } from "@ant-design/icons";
+import {
+  Modal,
+  Table,
+  Button,
+  Space,
+  Typography,
+  Checkbox,
+  Input,
+  InputNumber,
+  Select,
+  message,
+} from "antd";
+import { ReloadOutlined, CheckCircleOutlined, SearchOutlined } from "@ant-design/icons";
+import { IconScale } from "@tabler/icons-react";
 import { warehouseApi } from "../../api";
 import { extractApiList } from "@/lib/api-client";
+import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import { useTranslation } from "@/locales/LanguageContext";
 
 const { Text } = Typography;
@@ -24,20 +38,49 @@ export default function StockInReconcileModal({
   open,
   onClose,
   contractId,
+  budgetList = [],
+  loadingBudgetList = false,
   transactionId,
   poCode,
   onSuccess,
 }: StockInReconcileModalProps) {
   const { t, language } = useTranslation();
+  const isEn = language === "en";
+  const numLocale = isEn ? "en-US" : "vi-VN";
+
   const [loadingReconcile, setLoadingReconcile] = useState(false);
   const [submittingReconcile, setSubmittingReconcile] = useState(false);
   const [poItems, setPoItems] = useState<any[]>([]);
   const [selectedPoRowKeys, setSelectedPoRowKeys] = useState<React.Key[]>([]);
+  const [searchText, setSearchText] = useState("");
+
+  const budgetOptions = useMemo(() => {
+    return (budgetList || []).map((b: any) => {
+      const code = String(b.OrgCode || b.Orgcode || b.WBS || "").trim();
+      const desc = String(b.Description || b.ItemName || b.OrgName || b.Orgname || "").trim();
+      const full = code && desc ? `${code} - ${desc}` : code || desc;
+      return {
+        value: code,
+        label: (
+          <div title={full} style={{ whiteSpace: "normal", wordBreak: "break-word", lineHeight: "1.3", padding: "2px 0" }}>
+            <span style={{ fontWeight: 600, color: "#008f89" }}>{code}</span>
+            {desc && <span style={{ color: "#595959", marginLeft: 6 }}>- {desc}</span>}
+          </div>
+        ),
+        searchKey: full.toLowerCase(),
+        orgName: desc,
+      };
+    });
+  }, [budgetList]);
 
   // Tải danh sách vật tư từ đơn hàng PO để đối chiếu
   const fetchPoReconcile = useCallback(async () => {
     if (!contractId) {
-      message.warning(language === "en" ? "Stock-in receipt is missing ReferenceId to reconcile!" : "Phiếu nhập chưa có thông tin ReferenceId để đối chiếu!");
+      message.warning(
+        isEn
+          ? "Stock-in receipt is missing PO reference to reconcile!"
+          : "Phiếu nhập chưa có thông tin đơn hàng PO để đối chiếu!"
+      );
       return;
     }
 
@@ -49,23 +92,24 @@ export default function StockInReconcileModal({
       });
       const list = extractApiList<any>(res);
       const mappedList = list.map((item: any, idx: number) => {
-        const remaining = Number(
-          item.Remaining_Qnty !== undefined && item.Remaining_Qnty !== null
-            ? item.Remaining_Qnty
-            : Number(item.PO_Qnty || 0) - Number(item.Total_Received_Qnty || 0)
+        const remaining = Math.max(
+          0,
+          Number(
+            item.Remaining_Qnty !== undefined && item.Remaining_Qnty !== null
+              ? item.Remaining_Qnty
+              : Number(item.PO_Qnty || 0) - Number(item.Total_Received_Qnty || 0)
+          )
         );
-        const suggested = Number(
+        const rawSuggested = Number(
           item.Suggested_Qnty !== undefined && item.Suggested_Qnty !== null
             ? item.Suggested_Qnty
             : item["Suggested Qnty"] !== undefined && item["Suggested Qnty"] !== null
             ? item["Suggested Qnty"]
             : remaining
         );
+        const suggested = Math.min(Math.max(0, rawSuggested), remaining);
         const key = String(
-          item.SourceSubmissionId ??
-            item.MaterialId ??
-            item.ItemCode ??
-            idx
+          item.SourceSubmissionId ?? item.MaterialId ?? item.ItemCode ?? idx
         );
         return {
           ...item,
@@ -78,30 +122,72 @@ export default function StockInReconcileModal({
       setPoItems(mappedList);
       setSelectedPoRowKeys([]);
       if (mappedList.length === 0) {
-        message.info(language === "en" ? "No items found in this PO!" : "Không có dòng vật tư nào từ đơn hàng PO!");
+        message.info(
+          isEn
+            ? "No remaining items found in this PO!"
+            : "Không còn dòng vật tư khả dụng nào từ đơn hàng PO!"
+        );
       }
     } catch (err: any) {
       console.error("Lỗi đối chiếu đơn hàng:", err);
-      message.error(err?.message || (language === "en" ? "Unable to load PO reconciliation data" : "Không thể tải dữ liệu đối chiếu đơn hàng"));
+      message.error(
+        err?.message ||
+          (isEn
+            ? "Unable to load PO reconciliation data"
+            : "Không thể tải dữ liệu đối chiếu đơn hàng")
+      );
     } finally {
       setLoadingReconcile(false);
     }
-  }, [contractId, transactionId, language]);
+  }, [contractId, transactionId, isEn]);
 
   useEffect(() => {
     if (open) {
+      setSearchText("");
       fetchPoReconcile();
     } else {
       setPoItems([]);
       setSelectedPoRowKeys([]);
+      setSearchText("");
     }
   }, [open, fetchPoReconcile]);
 
-  // Cập nhật số lượng gợi ý nhập trên từng dòng popup
+  // Cập nhật số lượng gợi ý nhập trên từng dòng popup (chặn vượt Remaining_Qnty & tự chọn dòng)
   const handleSuggestedQntyChange = (key: string, val: number | null) => {
+    const target = poItems.find((i) => i._key === key);
+    const maxRem = Math.max(0, Number(target?.Remaining_Qnty ?? 0));
+    let nextVal = val !== null && val !== undefined ? Number(val) : 0;
+    if (nextVal < 0) nextVal = 0;
+    if (target && nextVal > maxRem) {
+      message.warning(
+        isEn
+          ? `Receipt quantity (${nextVal}) cannot exceed remaining quantity (${maxRem})!`
+          : `Số lượng nhập (${nextVal}) không được vượt quá số lượng còn lại (${maxRem})!`
+      );
+      nextVal = maxRem;
+    }
+
     setPoItems((prev) =>
       prev.map((item) =>
-        item._key === key ? { ...item, Suggested_Qnty: val ?? 0 } : item
+        item._key === key ? { ...item, Suggested_Qnty: nextVal } : item
+      )
+    );
+
+    if (nextVal > 0) {
+      setSelectedPoRowKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    }
+  };
+
+  // Cập nhật Orgcode trên từng dòng nếu PO chưa có sẵn
+  const handleOrgcodeChange = (key: string, orgCode: string) => {
+    const clean = String(orgCode || "").trim();
+    const matched = budgetOptions.find((b) => b.value === clean);
+    const orgName = matched?.orgName || "";
+    setPoItems((prev) =>
+      prev.map((item) =>
+        item._key === key
+          ? { ...item, Orgcode: clean, OrgCode: clean, OrgName: orgName, Orgname: orgName }
+          : item
       )
     );
   };
@@ -115,16 +201,61 @@ export default function StockInReconcileModal({
     );
   };
 
+  const filteredPoItems = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    if (!q) return poItems;
+    return poItems.filter((it) => {
+      const code = String(it.ItemCode || it.itemCode || it.SystemCode || "").toLowerCase();
+      const name = String(it.ItemName || it.itemName || it.Description || "").toLowerCase();
+      const org = String(it.Orgcode || it.OrgCode || it.WBS || "").toLowerCase();
+      const orgName = String(it.OrgName || it.Orgname || it.BudgetDescription || "").toLowerCase();
+      return code.includes(q) || name.includes(q) || org.includes(q) || orgName.includes(q);
+    });
+  }, [poItems, searchText]);
+
   // Xác nhận thêm các dòng đã chọn vào phiếu nhập bằng API Create_InventorySubmission
   const handleConfirmReconcile = async () => {
     const selectedItems = poItems.filter((item) => selectedPoRowKeys.includes(item._key));
     if (selectedItems.length === 0) {
-      message.warning(language === "en" ? "Please select at least one material to import into stock-in receipt!" : "Vui lòng chọn ít nhất một dòng vật tư để đưa vào phiếu nhập!");
+      message.warning(
+        isEn
+          ? "Please select at least one material to import into stock-in receipt!"
+          : "Vui lòng chọn ít nhất một dòng vật tư để đưa vào phiếu nhập!"
+      );
       return;
     }
 
     if (!transactionId) {
-      message.error(language === "en" ? "Stock-in TransactionId not found!" : "Không tìm thấy TransactionId của phiếu nhập!");
+      message.error(
+        isEn
+          ? "Stock-in TransactionId not found!"
+          : "Không tìm thấy TransactionId của phiếu nhập!"
+      );
+      return;
+    }
+
+    const invalidQtyItem = selectedItems.find(
+      (i) => i.Suggested_Qnty === undefined || i.Suggested_Qnty === null || Number(i.Suggested_Qnty) <= 0
+    );
+    if (invalidQtyItem) {
+      message.warning(
+        isEn
+          ? `Receipt quantity of "${invalidQtyItem.ItemName || invalidQtyItem.ItemCode}" must be greater than 0!`
+          : `Số lượng nhập của vật tư "${invalidQtyItem.ItemName || invalidQtyItem.ItemCode}" phải lớn hơn 0!`
+      );
+      return;
+    }
+
+    const exceededQtyItem = selectedItems.find(
+      (i) => Number(i.Suggested_Qnty || 0) > Math.max(0, Number(i.Remaining_Qnty ?? 0))
+    );
+    if (exceededQtyItem) {
+      const rem = Math.max(0, Number(exceededQtyItem.Remaining_Qnty ?? 0));
+      message.warning(
+        isEn
+          ? `Receipt quantity of "${exceededQtyItem.ItemName || exceededQtyItem.ItemCode}" cannot exceed remaining quantity (${rem})!`
+          : `Số lượng nhập của vật tư "${exceededQtyItem.ItemName || exceededQtyItem.ItemCode}" không được vượt quá số lượng còn lại (${rem})!`
+      );
       return;
     }
 
@@ -133,23 +264,21 @@ export default function StockInReconcileModal({
     );
     if (missingOrgItem) {
       message.warning(
-        language === "en"
-          ? `Item "${missingOrgItem.ItemName || missingOrgItem.ItemCode}" is missing Orgcode. Orgcode is required, cannot be null!`
-          : `Vật tư "${missingOrgItem.ItemName || missingOrgItem.ItemCode}" chưa có Orgcode. Orgcode là bắt buộc, không được để trống!`
+        isEn
+          ? `Item "${missingOrgItem.ItemName || missingOrgItem.ItemCode}" is missing Budget Code (Orgcode).`
+          : `Vật tư "${missingOrgItem.ItemName || missingOrgItem.ItemCode}" chưa có Mã ngân sách (Orgcode). Vui lòng chọn trước khi xác nhận!`
       );
       return;
     }
 
     const payloadItems = selectedItems.map((poItem) => {
       const qnty = Number(
-        poItem.Suggested_Qnty ??
-          poItem.Remaining_Qnty ??
-          poItem.PO_Qnty ??
-          0
+        poItem.Suggested_Qnty ?? poItem.Remaining_Qnty ?? poItem.PO_Qnty ?? 0
       );
       const unitPrice = Number(poItem.UnitPrice ?? poItem.unitPrice ?? 0);
       const taxRate = Number(poItem.TaxRate ?? 0.1);
-      const subName = poItem.ItemName || poItem.itemName || poItem.Description || (language === "en" ? "Material" : "Vật tư");
+      const subName =
+        poItem.ItemName || poItem.itemName || poItem.Description || (isEn ? "Material" : "Vật tư");
 
       return {
         MaterialId: Number(poItem.MaterialId ?? 0),
@@ -174,7 +303,11 @@ export default function StockInReconcileModal({
         Items: payloadItems,
       });
 
-      message.success(language === "en" ? `Imported ${payloadItems.length} materials into stock-in receipt successfully!` : `Đã đưa ${payloadItems.length} vật tư vào phiếu nhập thành công!`);
+      message.success(
+        isEn
+          ? `Imported ${payloadItems.length} materials into stock-in receipt successfully!`
+          : `Đã đưa ${payloadItems.length} vật tư vào phiếu nhập thành công!`
+      );
       onClose();
 
       if (onSuccess) {
@@ -182,80 +315,157 @@ export default function StockInReconcileModal({
       }
     } catch (err: any) {
       console.error("Lỗi khi thêm vật tư từ đơn hàng vào phiếu nhập:", err);
-      message.error(err?.message || (language === "en" ? "Cannot add materials into stock-in receipt!" : "Không thể đưa vật tư vào phiếu nhập!"));
+      message.error(
+        err?.message ||
+          (isEn
+            ? "Cannot add materials into stock-in receipt!"
+            : "Không thể đưa vật tư vào phiếu nhập!")
+      );
     } finally {
       setSubmittingReconcile(false);
     }
   };
 
+  const allFilteredSelected =
+    filteredPoItems.length > 0 &&
+    filteredPoItems.every((it) => selectedPoRowKeys.includes(it._key));
+  const someFilteredSelected =
+    filteredPoItems.some((it) => selectedPoRowKeys.includes(it._key)) &&
+    !allFilteredSelected;
+
   // Cột bảng vật tư trong Modal đối chiếu PO
-  const poItemColumns = useMemo(
+  const baseColumns = useMemo(
     () => [
       {
-        title: "Orgcode",
-        dataIndex: "Orgcode",
-        key: "Orgcode",
-        width: 180,
-        render: (val: any, record: any) => {
-          const raw = String(
-            val || record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
-          ).trim();
-          let orgName = record.OrgName || record.Orgname || record.BudgetDescription || "";
-          let orgCode = "";
-
-          if (raw.includes(" - ")) {
-            const parts = raw.split(" - ");
-            orgCode = parts[0].trim();
-            if (!orgName) {
-              orgName = parts.slice(1).join(" - ").trim();
-            }
-          } else {
-            orgCode = raw;
-          }
-
-          if (!orgName && !orgCode) {
-            return <span style={{ color: "#94A3B8", fontSize: 13 }}>---</span>;
-          }
-
-          if (!orgName) {
-            return (
-              <span style={{ fontWeight: 600, color: "#123443", fontSize: 13 }}>
-                {orgCode}
-              </span>
-            );
-          }
-
+        title: (
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+            <Checkbox
+              checked={allFilteredSelected}
+              indeterminate={someFilteredSelected}
+              onChange={(e) => {
+                const visibleKeys = filteredPoItems.map((it) => it._key);
+                if (e.target.checked) {
+                  setSelectedPoRowKeys((prev) => Array.from(new Set([...prev, ...visibleKeys])));
+                } else {
+                  setSelectedPoRowKeys((prev) => prev.filter((k) => !visibleKeys.includes(k)));
+                }
+              }}
+            />
+          </div>
+        ),
+        key: "selection",
+        width: 44,
+        align: "center" as const,
+        cannotHide: true,
+        render: (_: any, record: any) => {
+          const isChecked = selectedPoRowKeys.includes(record._key);
           return (
-            <div>
-              <div style={{ fontWeight: 600, color: "#123443", fontSize: 13, lineHeight: "17px" }}>
-                {orgName}
-              </div>
-              {orgCode && (
-                <div style={{ fontSize: 11.5, color: "#718894", marginTop: 2 }}>
-                  {orgCode.startsWith("(") ? orgCode : `(${orgCode})`}
-                </div>
-              )}
-            </div>
+            <Checkbox
+              checked={isChecked}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setSelectedPoRowKeys((prev) =>
+                  checked ? [...prev, record._key] : prev.filter((k) => k !== record._key)
+                );
+              }}
+            />
           );
         },
       },
       {
-        title: t.lov.colItemName,
+        title: t.table?.itemCode || (isEn ? "Item Code" : "Mã VT"),
+        dataIndex: "ItemCode",
+        key: "ItemCode",
+        width: 135,
+        cannotHide: true,
+        render: (val: any, record: any) => {
+          const code = val || record.itemCode || record.SystemCode || "";
+          return (
+            <span
+              style={{
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                color: code ? "#1e293b" : "#94A3B8",
+                fontSize: 12.5,
+              }}
+            >
+              {code || "---"}
+            </span>
+          );
+        },
+      },
+      {
+        title: t.lov.colItemName || (isEn ? "Material Name" : "Tên vật tư"),
         dataIndex: "ItemName",
         key: "ItemName",
-        width: 260,
+        width: 215,
+        render: (val: any, record: any) => (
+          <span style={{ color: "#123443", fontSize: 12.5 }}>
+            {val || record.itemName || record.Description || "---"}
+          </span>
+        ),
+      },
+      {
+        title: isEn ? "Budget Code *" : "Mã ngân sách *",
+        dataIndex: "Orgcode",
+        key: "OrgCode",
+        width: 155,
         render: (val: any, record: any) => {
-          const name = val || record.itemName || record.Description || "---";
-          const code = record.ItemCode || record.itemCode || record.SystemCode || "";
+          const raw = String(
+            val || record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
+          ).trim();
+          const orgCode = raw.includes(" - ") ? raw.split(" - ")[0].trim() : raw;
+          const isSelected = selectedPoRowKeys.includes(record._key);
+          if (orgCode) {
+            return (
+              <span
+                style={{
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  color: "#1e293b",
+                  fontSize: 12.5,
+                }}
+              >
+                {orgCode}
+              </span>
+            );
+          }
           return (
-            <div>
-              <div style={{ fontWeight: 500, color: "#123443" }}>{name}</div>
-              {code && (
-                <div style={{ fontSize: 12, color: "#718894" }}>
-                  {code}
-                </div>
-              )}
-            </div>
+            <Select
+              size="small"
+              showSearch
+              allowClear
+              loading={loadingBudgetList}
+              status={isSelected && !orgCode ? "error" : undefined}
+              placeholder={isEn ? "Select Orgcode..." : "Chọn mã NS..."}
+              value={orgCode || undefined}
+              options={budgetOptions}
+              onChange={(next) => handleOrgcodeChange(record._key, String(next || ""))}
+              filterOption={(input, option: any) =>
+                String(option?.searchKey ?? "").includes(input.toLowerCase())
+              }
+              style={{ width: "100%" }}
+              popupMatchSelectWidth={320}
+              styles={{ popup: { root: { maxHeight: 280, overflowY: "auto" } } }}
+            />
+          );
+        },
+      },
+      {
+        title: isEn ? "Budget Item" : "Hạng mục ngân sách",
+        dataIndex: "OrgName",
+        key: "OrgName",
+        width: 155,
+        render: (val: any, record: any) => {
+          const raw = String(
+            record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
+          ).trim();
+          let orgName = val || record.OrgName || record.Orgname || record.BudgetDescription || "";
+          if (!orgName && raw.includes(" - ")) {
+            orgName = raw.split(" - ").slice(1).join(" - ").trim();
+          }
+          return (
+            <span style={{ color: orgName ? "#123443" : "#94A3B8", fontSize: 12.5 }} title={orgName}>
+              {orgName || "---"}
+            </span>
           );
         },
       },
@@ -263,61 +473,59 @@ export default function StockInReconcileModal({
         title: t.lov.colUnit,
         dataIndex: "UomCode",
         key: "UomCode",
-        width: 75,
+        width: 60,
         align: "center" as const,
         render: (val: any, r: any) => val || r.Unit || r.unit || "---",
       },
       {
-        title: language === "en" ? "PO Qty" : "SL Đơn hàng",
+        title: isEn ? "PO Qty" : "SL Đơn hàng",
         dataIndex: "PO_Qnty",
         key: "PO_Qnty",
-        width: 115,
+        width: 90,
         align: "right" as const,
         render: (val: any, r: any) => {
-          const q = val !== undefined ? val : (r.Qnty ?? r.OrderQty ?? 0);
-          return (
-            <Text style={{ color: "#262626" }}>
-              {Number(q).toLocaleString(language === "en" ? "en-US" : "vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </Text>
-          );
+          const q = val !== undefined ? val : r.Qnty ?? r.OrderQty ?? 0;
+          return Number(q).toLocaleString(numLocale, { maximumFractionDigits: 2 });
         },
       },
       {
-        title: language === "en" ? "Received Qty" : "SL nhập kho",
+        title: isEn ? "Received" : "Đã nhập",
         dataIndex: "Total_Received_Qnty",
         key: "Total_Received_Qnty",
-        width: 120,
+        width: 85,
         align: "right" as const,
         render: (val: any) =>
-          Number(val ?? 0).toLocaleString(language === "en" ? "en-US" : "vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          Number(val ?? 0).toLocaleString(numLocale, { maximumFractionDigits: 2 }),
       },
       {
-        title: language === "en" ? "Remaining Qty" : "SL còn lại",
+        title: isEn ? "Remaining" : "Còn lại",
         dataIndex: "Remaining_Qnty",
         key: "Remaining_Qnty",
-        width: 110,
+        width: 85,
         align: "right" as const,
         render: (val: any, r: any) => {
           const rem =
             val !== undefined
-              ? val
-              : Number(r.PO_Qnty || 0) - Number(r.Total_Received_Qnty || 0);
+              ? Number(val)
+              : Math.max(0, Number(r.PO_Qnty || 0) - Number(r.Total_Received_Qnty || 0));
           return (
-            <Text strong style={{ color: rem > 0 ? "#fa8c16" : "#52c41a" }}>
-              {Number(rem).toLocaleString(language === "en" ? "en-US" : "vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </Text>
+            <span style={{ color: rem > 0 ? "#d97706" : "#15803d", fontWeight: 500 }}>
+              {rem.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+            </span>
           );
         },
       },
       {
-        title: language === "en" ? "Receipt Qty" : "SL nhập",
+        title: isEn ? "Receipt Qty" : "SL nhập",
         dataIndex: "Suggested_Qnty",
         key: "Suggested_Qnty",
-        width: 120,
+        width: 105,
         align: "right" as const,
         render: (_: any, record: any) => (
           <InputNumber
+            size="small"
             min={0}
+            max={Math.max(0, Number(record.Remaining_Qnty ?? 0))}
             value={record.Suggested_Qnty}
             onChange={(newVal) => handleSuggestedQntyChange(record._key, newVal)}
             style={{ width: "100%" }}
@@ -337,84 +545,79 @@ export default function StockInReconcileModal({
         title: t.itemDrawer.notes,
         dataIndex: "Remarks",
         key: "Remarks",
-        width: 170,
+        width: 140,
         render: (_: any, record: any) => (
           <Input
+            size="small"
             value={record.Remarks}
-            placeholder={language === "en" ? "Receipt notes..." : "Ghi chú đợt nhập..."}
+            placeholder={isEn ? "Receipt notes..." : "Ghi chú..."}
             onChange={(e) => handleRemarksChange(record._key, e.target.value)}
+            style={{ borderRadius: 4 }}
           />
         ),
       },
-      {
-        title: (
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-            <Checkbox
-              checked={poItems.length > 0 && selectedPoRowKeys.length === poItems.length}
-              indeterminate={selectedPoRowKeys.length > 0 && selectedPoRowKeys.length < poItems.length}
-              onChange={(e) => {
-                if (e.target.checked) {
-                  setSelectedPoRowKeys(poItems.map((item: any) => item._key));
-                } else {
-                  setSelectedPoRowKeys([]);
-                }
-              }}
-            />
-          </div>
-        ),
-        key: "selection",
-        width: 55,
-        align: "center" as const,
-        fixed: "right" as const,
-        render: (_: any, record: any) => {
-          const isChecked = selectedPoRowKeys.includes(record._key);
-          return (
-            <Checkbox
-              checked={isChecked}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                setSelectedPoRowKeys((prev) =>
-                  checked ? [...prev, record._key] : prev.filter((k) => k !== record._key)
-                );
-              }}
-            />
-          );
-        },
-      },
     ],
-    [poItems, selectedPoRowKeys, language, t]
+    [
+      allFilteredSelected,
+      someFilteredSelected,
+      filteredPoItems,
+      selectedPoRowKeys,
+      budgetOptions,
+      loadingBudgetList,
+      isEn,
+      numLocale,
+      t,
+    ]
   );
+
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "STOCKIN_RECONCILE_MODAL_V2",
+    columns: baseColumns as any,
+    defaultScrollX: 1220,
+  });
+
+  const summaryTotals = useMemo(() => {
+    const selectedSet = new Set(selectedPoRowKeys);
+    return filteredPoItems.reduce(
+      (acc, it) => ({
+        po: acc.po + Number(it.PO_Qnty ?? it.Qnty ?? 0),
+        received: acc.received + Number(it.Total_Received_Qnty ?? 0),
+        remaining: acc.remaining + Number(it.Remaining_Qnty ?? 0),
+        selectedReceipt:
+          acc.selectedReceipt + (selectedSet.has(it._key) ? Number(it.Suggested_Qnty ?? 0) : 0),
+      }),
+      { po: 0, received: 0, remaining: 0, selectedReceipt: 0 }
+    );
+  }, [filteredPoItems, selectedPoRowKeys]);
 
   return (
     <Modal
       title={
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ fontSize: 16, fontWeight: 700, color: "#008f89" }}>
-            {language === "en" ? "Reconcile Purchase Order (PO)" : "Đối chiếu đơn hàng PO"}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <IconScale size={18} strokeWidth={1.8} style={{ color: "#008f89" }} />
+          <span style={{ fontSize: 15, fontWeight: 700, color: "#123443" }}>
+            {isEn ? "Reconcile Purchase Order (PO)" : "Đối chiếu đơn hàng PO"}
+            {poCode ? (
+              <span
+                style={{
+                  marginLeft: 8,
+                  color: "#008f89",
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  fontSize: 13.5,
+                }}
+              >
+                {poCode}
+              </span>
+            ) : null}
           </span>
-          {poCode && (
-            <Tag
-              style={{
-                background: "#dce5e6",
-                color: "#008f89",
-                border: "none",
-                borderRadius: 12,
-                fontSize: 12,
-                fontWeight: 500,
-                padding: "2px 8px",
-              }}
-            >
-              {poCode}
-            </Tag>
-          )}
-          <Tag style={{ fontSize: 12, borderRadius: 12, border: "1px solid #dce5e6" }}>
-            ReferenceId: {contractId || "---"}
-          </Tag>
         </div>
       }
       open={open}
       onCancel={onClose}
-      width={1180}
+      width={1280}
+      centered
+      wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
+      style={{ maxWidth: "calc(100vw - 100px)" }}
       footer={
         <div
           style={{
@@ -424,17 +627,24 @@ export default function StockInReconcileModal({
             width: "100%",
           }}
         >
-          <div>
-            <span style={{ fontSize: 13, color: "#718894" }}>
-              {language === "en" ? "Selected " : "Đã chọn "}
-              <strong style={{ color: "#008f89" }}>{selectedPoRowKeys.length}</strong> {language === "en" ? "materials" : "vật tư"}
-            </span>
-          </div>
+          <Text type="secondary" style={{ fontSize: 12.5 }}>
+            {isEn ? "Selected: " : "Đã chọn: "}
+            <strong style={{ color: "#008f89" }}>{selectedPoRowKeys.length}</strong>{" "}
+            {isEn ? "materials" : "vật tư"}
+            {summaryTotals.selectedReceipt > 0 && (
+              <span style={{ marginLeft: 8, color: "#123443" }}>
+                | {isEn ? "Total Receipt Qty: " : "Tổng SL nhập: "}
+                <strong style={{ color: "#008f89" }}>
+                  {summaryTotals.selectedReceipt.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                </strong>
+              </span>
+            )}
+          </Text>
 
           <Space size={8}>
             <Button
               onClick={onClose}
-              style={{ height: 36, borderRadius: 8, borderColor: "#dce5e6" }}
+              style={{ height: 32, borderRadius: 6, borderColor: "#dce5e6" }}
             >
               {t.common.close}
             </Button>
@@ -442,63 +652,153 @@ export default function StockInReconcileModal({
               type="primary"
               icon={<CheckCircleOutlined />}
               style={{
-                background: "#008f89",
-                borderColor: "#008f89",
-                height: 36,
-                borderRadius: 8,
+                ...(selectedPoRowKeys.length > 0
+                  ? {
+                      background: "#008f89",
+                      borderColor: "#008f89",
+                      boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
+                    }
+                  : {}),
+                height: 32,
+                borderRadius: 6,
                 fontWeight: 500,
-                boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
               }}
               onClick={handleConfirmReconcile}
               disabled={selectedPoRowKeys.length === 0}
               loading={submittingReconcile}
             >
-              {language === "en" ? `Select items (${selectedPoRowKeys.length})` : `Chọn vật tư (${selectedPoRowKeys.length} mặt hàng)`}
+              {isEn
+                ? `Add to Receipt (${selectedPoRowKeys.length})`
+                : `Chọn vật tư (${selectedPoRowKeys.length})`}
             </Button>
           </Space>
         </div>
       }
     >
+      <style>{`
+        .stockin-reconcile-modal-table .ant-input-number-input {
+          text-align: right !important;
+        }
+      `}</style>
       <div
         style={{
-          marginBottom: 12,
-          padding: "10px 14px",
-          background: "#eef8f6",
-          borderRadius: 8,
-          border: "1px solid #b2ded9",
+          marginBottom: 10,
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          gap: 10,
+          flexWrap: "wrap",
         }}
       >
-        <Text style={{ fontSize: 13, color: "#008f89", fontWeight: 500 }}>
-          {language === "en"
-            ? "Select items from PO to reconcile and import into stock-in details:"
-            : "Chọn các mặt hàng từ đơn hàng PO để đối chiếu và đưa vào bảng chi tiết phiếu nhập kho:"}
-        </Text>
+        <Space size={10}>
+          <Input
+            prefix={<SearchOutlined style={{ color: "#94A3B8" }} />}
+            placeholder={
+              isEn
+                ? "Search item code, name, budget code..."
+                : "Tìm mã VT, tên vật tư, mã ngân sách..."
+            }
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            allowClear
+            style={{ width: 290, height: 32, borderRadius: 6, fontSize: 13 }}
+          />
+          {searchText.trim() && (
+            <Text type="secondary" style={{ fontSize: 12.5 }}>
+              {isEn ? "Found " : "Tìm thấy "}
+              <strong style={{ color: "#008f89" }}>{filteredPoItems.length}</strong> / {poItems.length}
+            </Text>
+          )}
+        </Space>
+
         <Button
-          size="small"
-          icon={<ReloadOutlined />}
+          icon={<ReloadOutlined style={{ color: "#008f89" }} />}
           onClick={fetchPoReconcile}
           loading={loadingReconcile}
-          style={{ borderRadius: 6, borderColor: "#b2ded9", color: "#008f89" }}
+          style={{ height: 32, borderRadius: 6, borderColor: "#dce5e6", color: "#334155" }}
         >
-          {language === "en" ? "Reload PO" : "Tải lại PO"}
+          {isEn ? "Reload PO" : "Tải lại PO"}
         </Button>
       </div>
 
       <Table
-        className="stockin-reconcile-table"
-        rowKey="_key"
-        dataSource={poItems}
-        columns={poItemColumns}
-        size="small"
+        className="stockin-reconcile-modal-table erp-detail-table"
+        tableLayout="fixed"
         bordered
-        pagination={{
-          pageSize: 8,
-          showTotal: (total) => language === "en" ? `Total ${total} PO items` : `Tổng ${total} mặt hàng PO`
+        components={{ header: { cell: ResizableTitle } }}
+        rowKey="_key"
+        dataSource={filteredPoItems}
+        columns={tableColumns as any}
+        loading={loadingReconcile}
+        size="small"
+        pagination={false}
+        scroll={{ x: scrollX, y: 400 }}
+        summary={() => {
+          if (filteredPoItems.length === 0) return null;
+          const summaryKeys = new Set([
+            "PO_Qnty",
+            "Total_Received_Qnty",
+            "Remaining_Qnty",
+            "Suggested_Qnty",
+          ]);
+          const firstIdx = tableColumns.findIndex((c: any) =>
+            summaryKeys.has(String(c.key ?? c.dataIndex ?? ""))
+          );
+          const leadingSpan = firstIdx > 0 ? firstIdx : 1;
+          const remaining = tableColumns.slice(leadingSpan);
+          return (
+            <Table.Summary fixed>
+              <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                  <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                    {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                  </Text>
+                </Table.Summary.Cell>
+                {remaining.map((col: any, idx: number) => {
+                  const index = leadingSpan + idx;
+                  const key = String(col.key ?? col.dataIndex ?? index);
+                  if (key === "PO_Qnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right">
+                        <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                          {summaryTotals.po.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "Total_Received_Qnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right">
+                        <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                          {summaryTotals.received.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "Remaining_Qnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right">
+                        <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                          {summaryTotals.remaining.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "Suggested_Qnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right">
+                        <Text strong style={{ color: "#008f89", fontSize: 12.5 }}>
+                          {summaryTotals.selectedReceipt.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  return <Table.Summary.Cell key={key} index={index} />;
+                })}
+              </Table.Summary.Row>
+            </Table.Summary>
+          );
         }}
-        scroll={{ x: 1200 }}
       />
     </Modal>
   );

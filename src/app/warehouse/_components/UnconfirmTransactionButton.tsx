@@ -97,6 +97,24 @@ export function isTransactionApprovedOrRejected(record?: any): boolean {
   return false;
 }
 
+/**
+ * Kiểm tra phiếu nhập/xuất có thuộc loại điều chỉnh kiểm kê (InventoryAdjustment) hay không.
+ * Loại này phải gỡ điều chỉnh trực tiếp từ màn hình Kiểm kê kho, không hiện nút Gỡ xác nhận nhập/xuất.
+ */
+export function isInventoryAdjustmentTransaction(record?: any): boolean {
+  if (!record) return false;
+  const candidates = [
+    record.SubType,
+    record.subType,
+    record.receiptType,
+    record.issueType,
+    record.TransactionSubType,
+  ];
+  return candidates.some(
+    (val) => String(val ?? "").trim().toLowerCase() === "inventoryadjustment"
+  );
+}
+
 export default function UnconfirmTransactionButton({
   record,
   loading = false,
@@ -106,8 +124,9 @@ export default function UnconfirmTransactionButton({
   const { language } = useTranslation();
 
   const isApproved = useMemo(() => isTransactionApproved(record), [record]);
+  const isAdjustment = useMemo(() => isInventoryAdjustmentTransaction(record), [record]);
 
-  if (!isApproved) return null;
+  if (!isApproved || isAdjustment) return null;
 
   const isEn = language === "en";
   const label =

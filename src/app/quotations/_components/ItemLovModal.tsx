@@ -42,29 +42,33 @@ export default function ItemLovModal({
   const columns = useMemo(
     () => [
       {
+        title: t.table.itemCode,
+        key: "ItemCode",
+        width: 155,
+        render: (_: any, r: any) => {
+          const code =
+            r.ItemCode || r.SystemCode || r.Code || (r.MaterialId ? String(r.MaterialId) : "");
+          return (
+            <span
+              style={{
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                fontSize: 12.5,
+                color: code ? "#1e293b" : "#94A3B8",
+              }}
+            >
+              {code || "---"}
+            </span>
+          );
+        },
+      },
+      {
         title: t.lov.colItemName,
         key: "ItemName",
         render: (_: any, r: any) => {
           const name = r.ItemName || r.Description || "---";
-          const code = r.ItemCode || r.SystemCode || r.Code || (r.MaterialId ? String(r.MaterialId) : "");
           return (
-            <div>
-              <div style={{ color: "#123443", fontWeight: 600, fontSize: 13, wordBreak: "break-word" }}>
-                {name}
-              </div>
-              {code && (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "#718894",
-                    marginTop: 2,
-                    fontFamily: "monospace",
-                    wordBreak: "break-word",
-                  }}
-                >
-                  {code}
-                </div>
-              )}
+            <div style={{ color: "#123443", fontWeight: 400, fontSize: 12.5, wordBreak: "break-word" }}>
+              {name}
             </div>
           );
         },
@@ -117,7 +121,7 @@ export default function ItemLovModal({
       dataSource={itemList}
       loading={loadingItems}
       columns={columns}
-      width={780}
+      width={860}
       primaryColor="#008f89"
       zIndex={zIndex}
       rowKey={(r, idx) => r.MaterialId ?? r.ItemId ?? r.Id ?? `mat_${idx}`}

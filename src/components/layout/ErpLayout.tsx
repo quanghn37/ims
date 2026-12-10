@@ -96,11 +96,6 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
 
   const menuItems: MenuProps["items"] = [
     {
-      key: "/project-contracts",
-      icon: <IconBuildingCommunity size={18} strokeWidth={1.8} />,
-      label: <Link href="/project-contracts" prefetch={false}>{t("menu.projectContracts")}</Link>,
-    },
-    {
       key: "/quotations",
       icon: <IconFileText size={18} strokeWidth={1.8} />,
       label: <Link href="/quotations" prefetch={false}>{t("menu.quotations")}</Link>,
@@ -126,16 +121,6 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
       ],
     },
     {
-      key: "/submissions",
-      icon: <IconClipboardCheck size={18} strokeWidth={1.8} />,
-      label: <Link href="/submissions" prefetch={false}>{t("menu.submissions")}</Link>,
-    },
-    {
-      key: "/submissions-v2",
-      icon: <IconClipboardCheck size={18} strokeWidth={1.8} />,
-      label: <Link href="/submissions-v2" prefetch={false}>{t("menu.submissionsV2")}</Link>,
-    },
-    {
       key: "warehouse",
       icon: <IconBuildingWarehouse size={18} strokeWidth={1.8} />,
       label: t("menu.warehouse"),
@@ -153,6 +138,10 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
           label: <Link href="/warehouse/issue" prefetch={false}>{t("menu.issue")}</Link>,
         },
         {
+          key: "/warehouse/stocktake",
+          label: <Link href="/warehouse/stocktake" prefetch={false}>{t("menu.stocktake")}</Link>,
+        },
+        {
           key: "/warehouse/inventory",
           label: <Link href="/warehouse/inventory" prefetch={false}>{t("menu.inventory")}</Link>,
         },
@@ -167,9 +156,24 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
       ],
     },
     {
+      key: "/submissions",
+      icon: <IconClipboardCheck size={18} strokeWidth={1.8} />,
+      label: <Link href="/submissions" prefetch={false}>{t("menu.submissions")}</Link>,
+    },
+    {
+      key: "/submissions-v2",
+      icon: <IconClipboardCheck size={18} strokeWidth={1.8} />,
+      label: <Link href="/submissions-v2" prefetch={false}>{t("menu.submissionsV2")}</Link>,
+    },
+    {
       key: "/invoices",
       icon: <IconReceipt2 size={18} strokeWidth={1.8} />,
       label: <Link href="/invoices" prefetch={false}>{t("menu.invoices")}</Link>,
+    },
+    {
+      key: "/project-contracts",
+      icon: <IconBuildingCommunity size={18} strokeWidth={1.8} />,
+      label: <Link href="/project-contracts" prefetch={false}>{t("menu.projectContracts")}</Link>,
     },
     {
       key: "/replace-task-assignment",
@@ -326,6 +330,7 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
               {activePath.startsWith("/warehouse/receipt") && t("pageTitles.receipt")}
               {activePath.startsWith("/warehouse/requisition") && t("pageTitles.requisition")}
               {activePath.startsWith("/warehouse/issue") && t("pageTitles.issue")}
+              {activePath.startsWith("/warehouse/stocktake") && t("pageTitles.stocktake")}
               {activePath.startsWith("/warehouse/inventory") && t("pageTitles.inventory")}
               {activePath.startsWith("/warehouse/period-report") && t("pageTitles.periodReport")}
               {activePath.startsWith("/warehouse/period-control") && t("pageTitles.periodControl")}

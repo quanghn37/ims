@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useEffect, Suspense } from "react";
+import React, { useState, useCallback, useEffect, useRef, Suspense } from "react";
 import { Form, message, Spin } from "antd";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -16,6 +16,7 @@ import QuotationsTable from "./_components/QuotationsTable";
 import { useQuotations } from "./_hooks/useQuotations";
 import { useQuotationItemsAndWorkflow } from "./_hooks/useQuotationItemsAndWorkflow";
 import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPageContainer";
+import { AttachmentFolderKey } from "@/components/common/ErpAttachmentsModal";
 import {
   extractRecordPaymentTermValue,
   resolvePaymentTermPayload,
@@ -32,7 +33,6 @@ const ContractFormDrawer = dynamic(() => import("./_components/ContractFormDrawe
 });
 const ItemFormDrawer = dynamic(() => import("./_components/ItemFormDrawer"), { ssr: false });
 const ImportExcelModal = dynamic(() => import("./_components/ImportExcelModal"), { ssr: false });
-const WorkflowDrawer = dynamic(() => import("./_components/WorkflowDrawer"), { ssr: false });
 const ClientLovModal = dynamic(() => import("@/components/lov/ClientLovModal"), { ssr: false });
 const MainContractLovModal = dynamic(() => import("@/components/lov/MainContractLovModal"), { ssr: false });
 
@@ -92,6 +92,7 @@ function QuotationsPageContent() {
   const [loadingSingleContract, setLoadingSingleContract] = useState(false);
   const [editingContract, setEditingContract] = useState<ContractItem | null>(null);
   const [attachments, setAttachments] = useState<AttachmentFile[]>([]);
+  const loadedFromListIdRef = useRef<string | number | null>(null);
 
   // Submissions state
   const [selectedContract, setSelectedContract] = useState<ContractItem | null>(null);
@@ -131,28 +132,6 @@ function QuotationsPageContent() {
     handlePreviewExcel,
     handleRevalidateImport,
     handleExecuteImport,
-    isWorkflowDrawerOpen,
-    setIsWorkflowDrawerOpen,
-    workflowData,
-    loadingWorkflow,
-    currentSubmissionId,
-    selectedWorkflowRow,
-    isRowDetailOpen,
-    setIsRowDetailOpen,
-    processingStatusList,
-    loadingProcessingStatus,
-    rowDetailDecision,
-    setRowDetailDecision,
-    rowDetailQnty,
-    setRowDetailQnty,
-    rowDetailUnitPrice,
-    setRowDetailUnitPrice,
-    rowDetailRemarks,
-    setRowDetailRemarks,
-    savingRowDetail,
-    fetchWorkflowStatus,
-    openRowDetail,
-    handleSaveRowDetail,
   } = useQuotationItemsAndWorkflow(selectedContract, editingContract, contractForm);
 
   // LOVs
@@ -287,15 +266,20 @@ function QuotationsPageContent() {
   );
 
   const handleOpenEditContract = useCallback((record: ContractItem) => {
+    loadedFromListIdRef.current = record.ContractId ?? null;
     setInPlaceDetail({ open: true, contractId: record.ContractId });
     applyContractToForm(record);
     fetchSubmissionsForContract(record.ContractId);
+    if (typeof document !== "undefined") {
+      document.title = `Bảng giá: ${record.ContractCode || record.ContractId}`;
+    }
     if (typeof window !== "undefined") {
       window.history.pushState(null, "", `/quotations?id=${record.ContractId}`);
     }
   }, [applyContractToForm, fetchSubmissionsForContract]);
 
   const handleOpenCreateQuotation = useCallback(() => {
+    loadedFromListIdRef.current = null;
     setInPlaceDetail({ open: true, action: "create" });
     setEditingContract(null);
     setSelectedContract(null);
@@ -314,23 +298,59 @@ function QuotationsPageContent() {
     if (typeof window !== "undefined") {
       window.history.pushState(null, "", "/quotations?action=create");
     }
-  }, [contractForm]);
+  }, [contractForm, setSubmissions]);
 
   const handleCloseEditTab = useCallback(() => {
+    loadedFromListIdRef.current = null;
     setInPlaceDetail({ open: false, contractId: null, action: null });
     setEditingContract(null);
     setSelectedContract(null);
     setSubmissions([]);
+    if (typeof document !== "undefined") {
+      document.title = "Quản lý Bảng giá Nhà cung cấp";
+    }
     if (typeof window !== "undefined") {
       window.history.pushState(null, "", "/quotations");
     }
     fetchQuotations(pagination.current, pagination.pageSize);
-  }, [fetchQuotations, pagination.current, pagination.pageSize]);
+  }, [fetchQuotations, pagination.current, pagination.pageSize, setSubmissions]);
 
-  // Khi mở tab/màn hình chi tiết: tự động tải thông tin bảng giá
+  // Đồng bộ nút Back / Forward của trình duyệt với màn hình in-place
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id") || params.get("contractId");
+      const action = params.get("action");
+      loadedFromListIdRef.current = null;
+      if (id || action) {
+        setInPlaceDetail({ open: true, contractId: id, action });
+      } else {
+        setInPlaceDetail({ open: false, contractId: null, action: null });
+        setEditingContract(null);
+        setSelectedContract(null);
+        setSubmissions([]);
+        if (typeof document !== "undefined") {
+          document.title = "Quản lý Bảng giá Nhà cung cấp";
+        }
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [setSubmissions]);
+
+  // Khi mở tab/màn hình chi tiết bằng deep-link (URL trực tiếp): tự động tải thông tin bảng giá
   useEffect(() => {
     const targetId = inPlaceDetail.contractId;
     if (!targetId) return;
+
+    // Đã nạp sẵn record từ màn hình danh sách -> tránh gọi trùng API và tránh nháy Spin
+    if (
+      loadedFromListIdRef.current !== null &&
+      String(loadedFromListIdRef.current) === String(targetId)
+    ) {
+      loadedFromListIdRef.current = null;
+      return;
+    }
 
     const loadSingleQuotation = async () => {
       setLoadingSingleContract(true);
@@ -558,8 +578,9 @@ function QuotationsPageContent() {
     }
   };
 
-  const handleCustomUploadAttachment = (options: any) => {
+  const handleCustomUploadAttachment = (options: any, folder?: AttachmentFolderKey) => {
     const { file, onSuccess } = options;
+    const targetFolder = folder && folder !== "all" ? folder : "project_docs";
     setTimeout(() => {
       const newFile: AttachmentFile = {
         id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
@@ -568,7 +589,8 @@ function QuotationsPageContent() {
         uploadedBy: currentUserId,
         uploadingDate: dayjs().format("DD/MM/YYYY HH:mm"),
         isClientDoc: false,
-        hasSign: file.name.endsWith(".pdf"),
+        folder: targetFolder,
+        hasSign: targetFolder === "signed_docs",
       };
       setAttachments((prev) => [newFile, ...prev]);
       onSuccess("ok");
@@ -632,7 +654,10 @@ function QuotationsPageContent() {
           onOpenAddItem={handleOpenAddItem}
           onOpenEditItem={handleOpenEditItem}
           onDeleteSubmission={handleDeleteSubmission}
-          onFetchWorkflow={fetchWorkflowStatus}
+          onRefreshSubmissions={() =>
+            editingContract?.ContractId &&
+            fetchSubmissionsForContract(editingContract.ContractId)
+          }
           onOpenImportExcel={handleOpenImportModal}
           attachments={attachments}
           onUploadAttachment={handleCustomUploadAttachment}
@@ -685,32 +710,6 @@ function QuotationsPageContent() {
             onExecuteImport={handleExecuteImport}
             previewResult={previewResult}
             onResetPreview={() => setPreviewResult(null)}
-          />
-        )}
-
-        {isWorkflowDrawerOpen && (
-          <WorkflowDrawer
-            open={isWorkflowDrawerOpen}
-            onClose={() => setIsWorkflowDrawerOpen(false)}
-            currentSubmissionId={currentSubmissionId}
-            workflowData={workflowData}
-            loadingWorkflow={loadingWorkflow}
-            isRowDetailOpen={isRowDetailOpen}
-            selectedWorkflowRow={selectedWorkflowRow}
-            processingStatusList={processingStatusList}
-            loadingProcessingStatus={loadingProcessingStatus}
-            rowDetailDecision={rowDetailDecision}
-            setRowDetailDecision={setRowDetailDecision}
-            rowDetailQnty={rowDetailQnty}
-            setRowDetailQnty={setRowDetailQnty}
-            rowDetailUnitPrice={rowDetailUnitPrice}
-            setRowDetailUnitPrice={setRowDetailUnitPrice}
-            rowDetailRemarks={rowDetailRemarks}
-            setRowDetailRemarks={setRowDetailRemarks}
-            savingRowDetail={savingRowDetail}
-            onOpenRowDetail={openRowDetail}
-            onCloseRowDetail={() => setIsRowDetailOpen(false)}
-            onSaveRowDetail={handleSaveRowDetail}
           />
         )}
 

@@ -19,7 +19,14 @@ import {
   getCleanPriceListName,
   parseDateSafe,
 } from "../types";
+import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import { useTranslation } from "@/locales/LanguageContext";
+
+function normalizeTaxRateDecimal(raw: any): number {
+  const num = Number(raw) || 0;
+  return num > 1 ? num / 100 : num;
+}
 
 interface ContractPriceListReconcileModalProps {
   open: boolean;
@@ -66,7 +73,7 @@ export default function ContractPriceListReconcileModal({
         ContractId: effectiveContractId && !isNaN(Number(effectiveContractId)) ? Number(effectiveContractId) : undefined,
         WSId: "",
         PageNum: 1,
-        PageSize: 50,
+        PageSize: 500,
       });
       const list = extractApiList(res);
       setQuotationMaterials(list);
@@ -183,6 +190,7 @@ export default function ContractPriceListReconcileModal({
           (c) =>
             (c.name && c.name.toLowerCase().includes(q)) ||
             (c.code && c.code.toLowerCase().includes(q)) ||
+            (c.ItemCode && String(c.ItemCode).toLowerCase().includes(q)) ||
             (c.Description && c.Description.toLowerCase().includes(q))
         );
 
@@ -271,11 +279,17 @@ export default function ContractPriceListReconcileModal({
     });
   }, [selectedChildItems, availablePriceLists, treeData]);
 
-  const totalSelectedAmount = useMemo(() => {
-    return selectedChildItems.reduce(
-      (acc, it) => acc + Number(it.UnitPrice || 0) * Number(it.ContractQnty ?? (Number(it.Qnty) > 0 ? it.Qnty : 1)),
-      0
-    );
+  const { totalSelectedAmount, totalSelectedWithVat } = useMemo(() => {
+    let subtotal = 0;
+    let grandTotal = 0;
+    selectedChildItems.forEach((it) => {
+      const qty = Number(it.ContractQnty ?? (Number(it.Qnty) > 0 ? it.Qnty : 1));
+      const amt = Number(it.UnitPrice || 0) * qty;
+      const rate = normalizeTaxRateDecimal(it.TaxRate);
+      subtotal += amt;
+      grandTotal += amt + amt * rate;
+    });
+    return { totalSelectedAmount: subtotal, totalSelectedWithVat: grandTotal };
   }, [selectedChildItems]);
 
   const handleConfirm = async () => {
@@ -284,12 +298,13 @@ export default function ContractPriceListReconcileModal({
     onClose();
   };
 
-  const treeColumns = useMemo(
+  const baseTreeColumns = useMemo(
     () => [
       {
-        title: language === "en" ? "Price List / Material Name" : "Bảng giá / Tên vật tư",
-        key: "name",
-        width: 460,
+        title: t.table.itemCode || (language === "en" ? "Item Code" : "Mã VT"),
+        key: "ItemCode",
+        width: 175,
+        cannotHide: true,
         render: (_: any, r: TreeRowItem) => {
           if (r.isParent) {
             const clean = getCleanPriceListName(r.code, r.name);
@@ -310,7 +325,7 @@ export default function ContractPriceListReconcileModal({
                 </strong>
                 {clean ? (
                   <span
-                    style={{ color: "#334155", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", flex: 1 }}
+                    style={{ color: "#334155", fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", flex: 1 }}
                     title={clean}
                   >
                     - {clean}
@@ -320,17 +335,29 @@ export default function ContractPriceListReconcileModal({
             );
           }
 
-          const sCode = r.ItemCode;
+          const sCode = r.ItemCode ? String(r.ItemCode).replace(/^\(|\)$/g, "") : "";
           return (
-            <div style={{ lineHeight: "16px", margin: 0, padding: 0 }}>
-              <div style={{ fontWeight: 500, color: "#123443", fontSize: 12 }}>
-                {r.ItemName || (language === "en" ? "Material" : "Vật tư")}
-              </div>
-              {sCode && (
-                <div style={{ fontSize: 11, color: "#718894", fontFamily: "monospace", marginTop: 1 }}>
-                  ({sCode})
-                </div>
-              )}
+            <span
+              style={{
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                fontSize: 12.5,
+                color: sCode ? "#1e293b" : "#94A3B8",
+              }}
+            >
+              {sCode || "---"}
+            </span>
+          );
+        },
+      },
+      {
+        title: t.table.itemName || (language === "en" ? "Material Name" : "Tên vật tư"),
+        key: "ItemName",
+        width: 280,
+        render: (_: any, r: TreeRowItem) => {
+          if (r.isParent) return null;
+          return (
+            <div style={{ fontWeight: 400, color: "#123443", fontSize: 12.5, wordBreak: "break-word" }}>
+              {r.ItemName || (language === "en" ? "Material" : "Vật tư")}
             </div>
           );
         },
@@ -339,7 +366,7 @@ export default function ContractPriceListReconcileModal({
         title: t.lov.colUnit,
         dataIndex: "Unit",
         key: "Unit",
-        width: 60,
+        width: 65,
         align: "center" as const,
         render: (val: string, r: TreeRowItem) => (r.isParent ? "" : val || (language === "en" ? "Pcs" : "Cái")),
       },
@@ -347,11 +374,11 @@ export default function ContractPriceListReconcileModal({
         title: language === "en" ? "Quantity" : "Số lượng",
         dataIndex: "Qnty",
         key: "Qnty",
-        width: 70,
+        width: 80,
         align: "right" as const,
         render: (val: number, r: TreeRowItem) =>
           r.isParent ? "" : (
-            <span style={{ color: "#718894", fontSize: 12 }}>
+            <span style={{ color: "#718894", fontSize: 12.5 }}>
               {val !== undefined && val !== null ? Number(val).toLocaleString(language === "en" ? "en-US" : "vi-VN") : 0}
             </span>
           ),
@@ -359,7 +386,7 @@ export default function ContractPriceListReconcileModal({
       {
         title: language === "en" ? "Contract Qty" : "Số lượng HĐ",
         key: "ContractQnty",
-        width: 95,
+        width: 105,
         align: "right" as const,
         render: (_: any, r: TreeRowItem) => {
           if (r.isParent) return null;
@@ -377,10 +404,23 @@ export default function ContractPriceListReconcileModal({
               size="small"
               value={currentVal}
               onChange={(val) => {
+                const nextNum = val !== null && val !== undefined ? Number(val) : 0;
                 setContractQuantities((prev) => ({
                   ...prev,
-                  [keyStr]: val !== null && val !== undefined ? Number(val) : 0,
+                  [keyStr]: nextNum,
                 }));
+                if (nextNum > 0) {
+                  setSelectedRowKeys((prevKeys) => {
+                    if (prevKeys.includes(r.key)) return prevKeys;
+                    const nextSet = new Set(prevKeys);
+                    nextSet.add(r.key);
+                    const parent = treeData.find((p) => p.code === r.parentId);
+                    if (parent && parent.children && parent.children.every((c) => nextSet.has(c.key))) {
+                      nextSet.add(parent.key);
+                    }
+                    return Array.from(nextSet);
+                  });
+                }
               }}
               formatter={(val) => String(val || "").replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
               parser={(val) => Number(val ? val.replace(/\$\s?|(,*)/g, "") : 0) as any}
@@ -400,7 +440,7 @@ export default function ContractPriceListReconcileModal({
         title: language === "en" ? "Unit Price" : "Đơn giá",
         dataIndex: "UnitPrice",
         key: "UnitPrice",
-        width: 100,
+        width: 105,
         align: "right" as const,
         render: (val: number, r: TreeRowItem) =>
           r.isParent ? "" : (Number(val || 0)).toLocaleString(language === "en" ? "en-US" : "vi-VN"),
@@ -409,18 +449,19 @@ export default function ContractPriceListReconcileModal({
         title: "VAT",
         dataIndex: "TaxRate",
         key: "TaxRate",
-        width: 60,
+        width: 65,
         align: "center" as const,
         render: (val: number, r: TreeRowItem) =>
-          r.isParent ? "" : `${((Number(val) || 0) * 100).toFixed(0)}%`,
+          r.isParent ? "" : `${(normalizeTaxRateDecimal(val) * 100).toFixed(0)}%`,
       },
       {
         title: language === "en" ? "Effective Date" : "Ngày hiệu lực",
         dataIndex: "signDate",
         key: "signDate",
-        width: 95,
+        width: 105,
         align: "center" as const,
-        render: (val: string) => {
+        render: (val: string, r: TreeRowItem) => {
+          if (r.isParent) return "";
           const d = parseDateSafe(val);
           return d ? d.format("DD/MM/YYYY") : val || "---";
         },
@@ -429,7 +470,7 @@ export default function ContractPriceListReconcileModal({
         title: language === "en" ? "Expiry Date" : "Ngày hết hạn",
         dataIndex: "EndDate",
         key: "EndDate",
-        width: 100,
+        width: 105,
         align: "center" as const,
         render: (val: string, r: TreeRowItem) => {
           if (r.isParent) return "";
@@ -439,8 +480,24 @@ export default function ContractPriceListReconcileModal({
         },
       },
     ],
-    [contractQuantities, language, t]
+    [contractQuantities, language, t, treeData]
   );
+
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "CONTRACT_RECONCILE_COL_WIDTHS_v2",
+    columns: baseTreeColumns as any,
+    defaultScrollX: 1120,
+  });
+
+  const mergedTreeColumns = useMemo(() => {
+    const totalCols = tableColumns.length;
+    return tableColumns.map((col: any, index: number) => ({
+      ...col,
+      onCell: (r: TreeRowItem) => ({
+        colSpan: r.isParent ? (index === 0 ? totalCols : 0) : 1,
+      }),
+    }));
+  }, [tableColumns]);
 
   return (
     <Modal
@@ -454,10 +511,12 @@ export default function ContractPriceListReconcileModal({
       }
       open={open}
       onCancel={onClose}
-      width={1180}
-      style={{ top: 20 }}
+      width={1280}
+      centered
+      wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
+      style={{ maxWidth: "calc(100vw - 100px)" }}
       footer={
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", padding: "2px 0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", padding: "2px 0", gap: 12, flexWrap: "wrap" }}>
           <div>
             <span style={{ fontSize: 12.5, color: "#718894" }}>
               {language === "en" ? "Selected: " : "Đã chọn: "}
@@ -470,16 +529,23 @@ export default function ContractPriceListReconcileModal({
                 </span>
               )}
               {totalSelectedAmount > 0 && (
-                <span style={{ marginLeft: 10, color: "#123443", fontWeight: 600 }}>
-                  | {language === "en" ? "Total: " : "Tổng tiền: "}{totalSelectedAmount.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
-                </span>
+                <>
+                  <span style={{ marginLeft: 10, color: "#334155", fontWeight: 500 }}>
+                    | {language === "en" ? "Subtotal: " : "Thành tiền: "}
+                    <strong>{totalSelectedAmount.toLocaleString(language === "en" ? "en-US" : "vi-VN")}</strong>
+                  </span>
+                  <span style={{ marginLeft: 8, color: "#008f89", fontWeight: 600 }}>
+                    | {language === "en" ? "Total (incl. VAT): " : "Tổng tiền (gồm VAT): "}
+                    <strong>{totalSelectedWithVat.toLocaleString(language === "en" ? "en-US" : "vi-VN")}</strong>
+                  </span>
+                </>
               )}
             </span>
           </div>
 
           <Space size={8}>
             <Button
-              style={{ borderRadius: 6, height: 30, fontSize: 12.5, borderColor: "#dce5e6" }}
+              style={{ borderRadius: 6, height: 32, fontSize: 13, borderColor: "#dce5e6" }}
               onClick={onClose}
             >
               {t.common.cancel}
@@ -487,13 +553,17 @@ export default function ContractPriceListReconcileModal({
             <Button
               type="primary"
               style={{
-                background: "#008f89",
-                borderColor: "#008f89",
+                ...(selectedChildItems.length > 0
+                  ? {
+                      background: "#008f89",
+                      borderColor: "#008f89",
+                      boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
+                    }
+                  : {}),
                 borderRadius: 6,
-                height: 30,
-                fontSize: 12.5,
+                height: 32,
+                fontSize: 13,
                 fontWeight: 500,
-                boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
               }}
               loading={submitting}
               disabled={selectedChildItems.length === 0}
@@ -509,33 +579,34 @@ export default function ContractPriceListReconcileModal({
     >
       <div style={{ padding: "4px 0" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-          <div style={{ fontSize: 12, color: "#718894" }}>
+          <div style={{ fontSize: 12.5, color: "#718894" }}>
             {language === "en"
-              ? "💡 Select detailed material items inside each Price List to import into contract"
-              : "💡 Tích chọn các dòng vật tư chi tiết bên trong từng Bảng giá để nhập vào hợp đồng"}
+              ? "Select detailed material items inside each Price List to import into contract"
+              : "Tích chọn các dòng vật tư chi tiết bên trong từng Bảng giá để nhập vào hợp đồng"}
           </div>
           <Input
             prefix={<IconSearch size={15} strokeWidth={1.8} style={{ color: "#94A3B8" }} />}
-            placeholder={language === "en" ? "Search price list or material name..." : "Tìm kiếm bảng giá hoặc tên vật tư..."}
+            placeholder={language === "en" ? "Search price list, item code or name..." : "Tìm bảng giá, mã VT hoặc tên vật tư..."}
             value={modalSearch}
             onChange={(e) => setModalSearch(e.target.value)}
             allowClear
-            style={{ width: 280, borderRadius: 6, height: 28, fontSize: 12 }}
+            style={{ width: 300, borderRadius: 6, height: 32, fontSize: 13 }}
           />
         </div>
 
         <style>{`
-          .reconcile-tree-table .ant-table-cell-with-append {
-            display: flex !important;
-            align-items: center !important;
-          }
           .reconcile-tree-table .ant-table-row-level-0 td {
-            background: #FAF5FF !important;
+            background: #eef8f6 !important;
             font-weight: 600 !important;
-            padding: 5px 8px !important;
+            padding: 6px 8px !important;
+            white-space: nowrap !important;
+            vertical-align: middle !important;
           }
           .reconcile-tree-table .ant-table-row-level-0:hover td {
-            background: #F3E8FF !important;
+            background: #e0f2ef !important;
+          }
+          .reconcile-tree-table .ant-input-number-input {
+            text-align: right !important;
           }
           .reconcile-tree-table .ant-table-row-indent,
           .reconcile-tree-table .ant-table-row-expand-icon-spaced {
@@ -550,9 +621,11 @@ export default function ContractPriceListReconcileModal({
           className="reconcile-tree-table erp-detail-table"
           size="small"
           bordered
+          tableLayout="fixed"
+          components={{ header: { cell: ResizableTitle } }}
           loading={loadingTree}
           dataSource={filteredTreeData}
-          columns={treeColumns}
+          columns={mergedTreeColumns as any}
           rowKey="key"
           expandable={{
             indentSize: 0,
@@ -584,6 +657,7 @@ export default function ContractPriceListReconcileModal({
                     marginRight: 8,
                     userSelect: "none",
                     flexShrink: 0,
+                    verticalAlign: "middle",
                   }}
                   title={
                     expanded
@@ -609,7 +683,7 @@ export default function ContractPriceListReconcileModal({
             showTotal: (total) =>
               language === "en" ? `Total: ${total} available price lists` : `Tổng số: ${total} bảng giá khả dụng`,
           }}
-          scroll={{ x: 1040, y: 480 }}
+          scroll={{ x: scrollX, y: 440 }}
           locale={{
             emptyText:
               !effectiveClientId || !effectiveSubconOf

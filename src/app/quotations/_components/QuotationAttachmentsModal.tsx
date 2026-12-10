@@ -18,6 +18,7 @@ export interface QuotationAttachmentsModalProps {
 export default function QuotationAttachmentsModal({
   open,
   onClose,
+  isReadOnly = false,
   attachments,
   onUploadAttachment,
   onDeleteAttachment,
@@ -33,6 +34,7 @@ export default function QuotationAttachmentsModal({
       onUploadAttachment={(opts, folder) => onUploadAttachment(opts, folder)}
       onDeleteAttachment={onDeleteAttachment}
       maxSizeMB={50}
+      readOnly={isReadOnly}
     />
   );
 }

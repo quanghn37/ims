@@ -30,6 +30,11 @@ import ApprovalBadge from "@/components/common/ApprovalBadge";
 import { useTranslation } from "@/locales/LanguageContext";
 import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPageContainer";
 
+const getReceiptStatusLabel = (record: StockInReceipt) =>
+  String(record.StatusName || record.ApprovalStatusName || "").trim();
+const getReceiptCreatedByLabel = (record: StockInReceipt) =>
+  String(record.CreatedBy ?? record.createdBy ?? "").trim();
+
 export default function StockInPage() {
   const { t, language } = useTranslation();
   const [receipts, setReceipts] = useState<StockInReceipt[]>([]);
@@ -37,6 +42,7 @@ export default function StockInPage() {
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState<string | number>("ALL");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>("ALL");
+  const [selectedCreatedByFilter, setSelectedCreatedByFilter] = useState<string>("ALL");
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 20,
@@ -115,6 +121,8 @@ export default function StockInPage() {
             StatusName: statusName,
             ApprovalStatus: r.ApprovalStatus !== undefined && r.ApprovalStatus !== null ? r.ApprovalStatus : statusNum,
             ApprovalStatusName: statusName,
+            CreatedBy: r.CreatedBy ?? r.createdBy ?? "",
+            CreatedDate: r.CreatedDate ?? r.createdDate ?? "",
             createdBy: r.CreatedBy || r.createdBy || "",
             createdDate: r.CreatedDate || r.createdDate || "",
             items: r.items || [],
@@ -192,7 +200,7 @@ export default function StockInPage() {
         TransactionId: Number(transactionId),
         WSId: "",
         PageNum: 1,
-        PageSize: 100,
+        PageSize: 500,
       });
       const list = extractApiList(res);
       const mapped: StockItemDetail[] = list.map((item: any, idx: number) => {
@@ -201,11 +209,12 @@ export default function StockInPage() {
         const amount = Number(
           item.Amount ?? item.totalPrice ?? qnty * unitPrice
         );
-        const taxRate = Number(item.TaxRate ?? 0);
+        const rawTaxRate = Number(item.TaxRate ?? 0);
+        const normRate = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate;
         const taxAmount = Number(
           item.TaxAmount !== undefined && item.TaxAmount !== null
             ? item.TaxAmount
-            : amount * taxRate
+            : amount * normRate
         );
 
         return {
@@ -218,7 +227,8 @@ export default function StockInPage() {
           unitPrice,
           totalPrice: amount,
           orderQty: qnty,
-          note: item.Remarks || item.note || "",
+          Remarks: item.Remarks ?? item.remarks ?? item.note ?? "",
+          note: item.Remarks ?? item.remarks ?? item.note ?? "",
 
           // Raw API fields from get-inventory-submission
           LocalId: item.LocalId,
@@ -229,7 +239,7 @@ export default function StockInPage() {
           UnitPrice: unitPrice,
           Qnty: qnty,
           Amount: amount,
-          TaxRate: taxRate,
+          TaxRate: rawTaxRate,
           TaxAmount: taxAmount,
           SubmissionId: item.SubmissionId,
           ItemDate: item.ItemDate,
@@ -508,18 +518,45 @@ export default function StockInPage() {
     ];
   }, [warehouses, receipts]);
 
+  const statusOptions = useMemo(() => {
+    const labels = Array.from(
+      new Set(receipts.map(getReceiptStatusLabel).filter((label) => label !== ""))
+    );
+    return [
+      { value: "ALL", label: t("common.allStatus") },
+      ...labels.map((label) => ({ value: label, label })),
+    ];
+  }, [receipts, t]);
+
+  const createdByOptions = useMemo(() => {
+    const creators = Array.from(
+      new Set(receipts.map(getReceiptCreatedByLabel).filter((createdBy) => createdBy !== ""))
+    );
+    return [
+      { value: "ALL", label: t("receipt.allCreatedBy") },
+      ...creators.map((createdBy) => ({ value: createdBy, label: createdBy })),
+    ];
+  }, [receipts, t]);
+
   const filteredReceipts = useMemo(() => {
     return receipts.filter((r) => {
       const matchWarehouse =
         selectedWarehouseFilter === "ALL" ||
         String(r.warehouseId) === String(selectedWarehouseFilter);
 
+      const statusLabel = getReceiptStatusLabel(r);
       const matchStatus =
-        selectedStatusFilter === "ALL" || r.status === selectedStatusFilter;
+        selectedStatusFilter === "ALL" ||
+        statusLabel.toLocaleLowerCase() === selectedStatusFilter.toLocaleLowerCase();
 
-      return matchWarehouse && matchStatus;
+      const createdBy = getReceiptCreatedByLabel(r);
+      const matchCreatedBy =
+        selectedCreatedByFilter === "ALL" ||
+        createdBy.toLocaleLowerCase() === selectedCreatedByFilter.toLocaleLowerCase();
+
+      return matchWarehouse && matchStatus && matchCreatedBy;
     });
-  }, [receipts, selectedWarehouseFilter, selectedStatusFilter]);
+  }, [receipts, selectedWarehouseFilter, selectedStatusFilter, selectedCreatedByFilter]);
 
   const renderType = (type: string) => {
     switch (type) {
@@ -561,14 +598,38 @@ export default function StockInPage() {
         dataIndex: "ReferenceNo",
         key: "ReferenceNo",
         width: 190,
-        render: (val, r) => val || r.poCode || "---",
+        render: (val, r) => {
+          const code = val || r.poCode || "";
+          return (
+            <span
+              style={{
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                color: code ? "#1e293b" : "#94A3B8",
+              }}
+            >
+              {code || "---"}
+            </span>
+          );
+        },
       },
       {
         title: t("table.contractCode"),
         dataIndex: "ContractCode",
         key: "ContractCode",
         width: 220,
-        render: (val, r) => val || r.ContractCode || "---",
+        render: (val, r) => {
+          const code = val || r.ContractCode || "";
+          return (
+            <span
+              style={{
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                color: code ? "#1e293b" : "#94A3B8",
+              }}
+            >
+              {code || "---"}
+            </span>
+          );
+        },
       },
       {
         title: t("table.receiptType"),
@@ -600,7 +661,12 @@ export default function StockInPage() {
         render: (val, record) => (
           <a
             onClick={() => handleOpenEdit(record)}
-            style={{ color: "#008f89", fontWeight: 600, cursor: "pointer" }}
+            style={{
+              color: "#008f89",
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            }}
           >
             {val || record.receiptCode || "---"}
           </a>
@@ -631,8 +697,8 @@ export default function StockInPage() {
         key: "StatusName",
         width: 140,
         align: "left",
-        render: (_val, record: any) => {
-          const displayLabel = record?.StatusName || record?.ApprovalStatusName;
+        render: (_val, record) => {
+          const displayLabel = getReceiptStatusLabel(record);
           const statusVal = record?.Status ?? record?.StatusCode ?? 0;
           return (
             <ApprovalBadge
@@ -641,6 +707,26 @@ export default function StockInPage() {
               customLabel={displayLabel}
             />
           );
+        },
+      },
+      {
+        title: t("table.createdBy"),
+        dataIndex: "CreatedBy",
+        key: "CreatedBy",
+        width: 140,
+        render: (val, record) => val || record.createdBy || "---",
+      },
+      {
+        title: t("table.createdDate"),
+        dataIndex: "CreatedDate",
+        key: "CreatedDate",
+        width: 160,
+        align: "center",
+        render: (val, record) => {
+          const createdDate = val || record.createdDate;
+          if (!createdDate) return "---";
+          const parsed = dayjs(createdDate);
+          return parsed.isValid() ? parsed.format("DD/MM/YYYY HH:mm") : createdDate;
         },
       },
       {
@@ -714,23 +800,27 @@ export default function StockInPage() {
         </Space>
       ),
       children: (
-        <div>
+        <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           {/* Header bar */}
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              marginBottom: 14,
+              marginBottom: 12,
               flexWrap: "wrap",
               gap: 12,
+              flexShrink: 0,
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", flex: 1 }}>
               <Select
+                showSearch
+                optionFilterProp="label"
+                popupMatchSelectWidth={420}
                 value={selectedWarehouseFilter}
                 onChange={setSelectedWarehouseFilter}
-                style={{ width: 220, height: 36 }}
+                style={{ width: 360, height: 36 }}
                 options={warehouseOptions}
               />
 
@@ -738,12 +828,16 @@ export default function StockInPage() {
                 value={selectedStatusFilter}
                 onChange={setSelectedStatusFilter}
                 style={{ width: 150, height: 36 }}
-                options={[
-                  { value: "ALL", label: t("common.allStatus") },
-                  { value: "DRAFT", label: t("receipt.draft") },
-                  { value: "PENDING", label: t("receipt.pending") },
-                  { value: "COMPLETED", label: t("receipt.completed") },
-                ]}
+                options={statusOptions}
+              />
+
+              <Select
+                showSearch
+                optionFilterProp="label"
+                value={selectedCreatedByFilter}
+                onChange={setSelectedCreatedByFilter}
+                style={{ width: 170, height: 36 }}
+                options={createdByOptions}
               />
 
               <Input
@@ -771,6 +865,7 @@ export default function StockInPage() {
                   setSearchKeyword("");
                   setSelectedWarehouseFilter("ALL");
                   setSelectedStatusFilter("ALL");
+                  setSelectedCreatedByFilter("ALL");
                   fetchReceipts(1, pagination.pageSize, "");
                 }}
                 style={{ height: 36, borderRadius: 8, borderColor: "#dce5e6", fontSize: 13.5 }}
@@ -796,6 +891,7 @@ export default function StockInPage() {
             <Table
               className="stockin-main-table erp-full-table"
               tableLayout="fixed"
+              bordered
               components={{ header: { cell: ResizableTitle } }}
               rowKey="id"
               size="small"
@@ -805,7 +901,12 @@ export default function StockInPage() {
               pagination={{
                 current: pagination.current,
                 pageSize: pagination.pageSize,
-                total: pagination.total,
+                total:
+                  selectedWarehouseFilter !== "ALL" ||
+                  selectedStatusFilter !== "ALL" ||
+                  selectedCreatedByFilter !== "ALL"
+                    ? filteredReceipts.length
+                    : pagination.total,
                 showSizeChanger: true,
                 pageSizeOptions: ["10", "20", "50", "100"],
                 onChange: (page, pageSize) => {
@@ -816,6 +917,7 @@ export default function StockInPage() {
               scroll={{ x: scrollX, y: "100%" }}
               onRow={(record) => ({
                 onDoubleClick: () => handleOpenEdit(record),
+                style: { cursor: "pointer" },
               })}
             />
           </div>
@@ -844,11 +946,37 @@ export default function StockInPage() {
     <ErpPageContainer>
       {/* Scoped CSS for stockin main table and tabs */}
       <style jsx global>{`
-        .stockin-flat-tabs .ant-tabs-nav {
+        .stockin-flat-tabs {
+          flex: 1 !important;
+          min-height: 0 !important;
+          display: flex !important;
+          flex-direction: column !important;
+        }
+        .stockin-flat-tabs > .ant-tabs-nav {
+          flex-shrink: 0 !important;
           margin-bottom: 12px !important;
         }
-        .stockin-flat-tabs .ant-tabs-nav::before {
+        .stockin-flat-tabs > .ant-tabs-nav::before {
           border-bottom: 1px solid #dce5e6 !important;
+        }
+        .stockin-flat-tabs > .ant-tabs-content-holder {
+          flex: 1 !important;
+          min-height: 0 !important;
+          display: flex !important;
+          flex-direction: column !important;
+        }
+        .stockin-flat-tabs > .ant-tabs-content-holder > .ant-tabs-content {
+          flex: 1 !important;
+          min-height: 0 !important;
+          height: 100% !important;
+          display: flex !important;
+          flex-direction: column !important;
+        }
+        .stockin-flat-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane-active {
+          flex: 1 !important;
+          min-height: 0 !important;
+          display: flex !important;
+          flex-direction: column !important;
         }
         .stockin-flat-tabs .ant-tabs-tab {
           padding: 6px 14px 10px 14px !important;
@@ -876,22 +1004,6 @@ export default function StockInPage() {
           }
         }}
         items={tabItems}
-      />
-
-      {/* Drawer xem quy trình phê duyệt & duyệt từng phân công */}
-      <InventoryWorkflowDrawer
-        open={Boolean(selectedWorkflowItem)}
-        onClose={() => setSelectedWorkflowItem(null)}
-        itemDetail={selectedWorkflowItem}
-        onWorkflowUpdated={() => {
-          const tId =
-            editingReceipt?.TransactionId ??
-            editingReceipt?.Id ??
-            (!isNaN(Number(editingReceipt?.id)) ? Number(editingReceipt?.id) : undefined);
-          if (tId) {
-            fetchReceiptItems(tId);
-          }
-        }}
       />
     </ErpPageContainer>
   );

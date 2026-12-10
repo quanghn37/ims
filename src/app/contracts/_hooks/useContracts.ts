@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { message } from "antd";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { useColumnFiltering } from "@/lib/table-utils";
@@ -44,6 +44,7 @@ export function useContracts(enabled = true) {
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
   const [pagination, setPagination] = useState<PaginationState>({ current: 1, pageSize: 100, total: 0 });
+  const pageSizeRef = useRef(100);
   const { columnFilters, setColumnFilters, columnSuggestions, filteredRows: filteredContracts, isFiltering } = useColumnFiltering({
     rows: contracts,
     fields: contractColumnFields,
@@ -51,7 +52,8 @@ export function useContracts(enabled = true) {
     getSearchValues: getContractSearchValues,
   });
 
-  const fetchContracts = useCallback(async (page = 1, pageSize = 100, keyword = searchKeyword) => {
+  const fetchContracts = useCallback(async (page = 1, pageSize = pageSizeRef.current, keyword = searchKeyword) => {
+    pageSizeRef.current = pageSize;
     setLoading(true);
     try {
       const data = await contractsApi.getContracts({
@@ -81,7 +83,7 @@ export function useContracts(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     const timeoutId = window.setTimeout(() => {
-      fetchContracts(1, 100, searchKeyword);
+      fetchContracts(1, pageSizeRef.current, searchKeyword);
     }, searchKeyword ? 300 : 0);
     return () => window.clearTimeout(timeoutId);
   }, [enabled, fetchContracts, searchKeyword]);

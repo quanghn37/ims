@@ -79,30 +79,30 @@ export default function InventoryWorkflowRowDetailDrawer({
       open={open}
       onClose={onClose}
       footer={
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button
             onClick={onClose}
             style={{
-              height: 38,
-              borderRadius: 8,
+              height: 32,
+              borderRadius: 6,
               borderColor: "#dce5e6",
               color: "#334155",
-              padding: "0 18px",
+              padding: "0 16px",
             }}
           >
             {t("workflow.close") || "Đóng"}
           </Button>
           <Button
             type="primary"
-            icon={<IconDeviceFloppy size={18} strokeWidth={1.8} />}
+            icon={<IconDeviceFloppy size={16} strokeWidth={1.8} />}
             style={{
               background: "#008f89",
               borderColor: "#008f89",
-              height: 38,
-              borderRadius: 8,
+              height: 32,
+              borderRadius: 6,
               fontWeight: 500,
-              padding: "0 20px",
-              boxShadow: "0 2px 6px rgba(0, 143, 137, 0.25)",
+              padding: "0 16px",
+              boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
@@ -142,7 +142,7 @@ export default function InventoryWorkflowRowDetailDrawer({
 
             <div>
               <div style={{ marginBottom: 6, fontSize: 13, fontWeight: 500, color: "#334155" }}>
-                {t("workflow.decision") || "Quyết định"}
+                {t("workflow.decision") || "Quyết định"} <span style={{ color: "#ff4d4f" }}>*</span>
               </div>
               <ApprovalDecisionSelect
                 role={selectedWorkflowRow.Role}
@@ -150,7 +150,7 @@ export default function InventoryWorkflowRowDetailDrawer({
                 onChange={setRowDetailDecision}
                 statusList={processingStatusList}
                 loading={loadingProcessingStatus}
-                style={{ height: 40 }}
+                style={{ height: 36 }}
               />
             </div>
 
@@ -166,7 +166,8 @@ export default function InventoryWorkflowRowDetailDrawer({
                   value={rowDetailQnty}
                   onChange={(v) => setRowDetailQnty(Number(v || 0))}
                   min={0}
-                  style={{ width: "100%", height: 40, borderRadius: 8, borderColor: "#dce5e6" }}
+                  precision={2}
+                  style={{ width: "100%", height: 36, borderRadius: 6, borderColor: "#dce5e6" }}
                   formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
                   parser={(val) => Number(val?.replace(/,/g, "") || 0) as any}
                 />
@@ -185,7 +186,8 @@ export default function InventoryWorkflowRowDetailDrawer({
                       value={rowDetailQnty}
                       onChange={(v) => setRowDetailQnty(Number(v || 0))}
                       min={0}
-                      style={{ width: "100%", height: 40, borderRadius: 8, borderColor: "#dce5e6" }}
+                      precision={2}
+                      style={{ width: "100%", height: 36, borderRadius: 6, borderColor: "#dce5e6" }}
                       formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
                       parser={(val) => Number(val?.replace(/,/g, "") || 0) as any}
                     />
@@ -201,7 +203,7 @@ export default function InventoryWorkflowRowDetailDrawer({
                       value={rowDetailUnitPrice}
                       onChange={(v) => setRowDetailUnitPrice(Number(v || 0))}
                       min={0}
-                      style={{ width: "100%", height: 40, borderRadius: 8, borderColor: "#dce5e6" }}
+                      style={{ width: "100%", height: 36, borderRadius: 6, borderColor: "#dce5e6" }}
                       formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
                       parser={(val) => Number(val?.replace(/,/g, "") || 0) as any}
                     />
@@ -237,6 +239,8 @@ export default function InventoryWorkflowRowDetailDrawer({
                 placeholder={
                   displayMode === "Request"
                     ? (language === "en" ? "Enter material request approval comments..." : "Nhập ý kiến phê duyệt yêu cầu xuất vật tư...")
+                    : displayMode === "Issue"
+                    ? (language === "en" ? "Enter stock issue approval comments..." : "Nhập ý kiến phê duyệt xuất kho...")
                     : (language === "en" ? "Enter stock receipt approval comments..." : "Nhập ý kiến phê duyệt nhập kho...")
                 }
                 style={{ borderRadius: 8, borderColor: "#dce5e6", padding: "10px 12px" }}

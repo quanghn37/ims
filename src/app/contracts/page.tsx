@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense, useCallback } from "react";
+import React, { useState, useEffect, useRef, Suspense, useCallback } from "react";
 import { Form, message, Spin } from "antd";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -244,22 +244,59 @@ function ContractsPageContent() {
     setAttachments([]);
   }, [contractForm]);
 
+  const loadedFromListIdRef = useRef<string | number | null>(null);
+
   const handleCloseDetail = useCallback(() => {
+    loadedFromListIdRef.current = null;
     setInPlaceDetail({ open: false, contractId: null, action: null, parentId: null });
     setEditingContract(null);
+    if (typeof document !== "undefined") {
+      document.title = "Quản lý Hợp đồng NCC";
+    }
     if (typeof window !== "undefined") {
       window.history.pushState(null, "", "/contracts");
     }
     fetchContracts(pagination.current, pagination.pageSize);
   }, [fetchContracts, pagination.current, pagination.pageSize]);
 
-  // Khi mở tab/màn hình chi tiết: tự động tải thông tin hợp đồng
+  // Đồng bộ nút Back / Forward của trình duyệt với màn hình in-place
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id") || params.get("contractId");
+      const action = params.get("action");
+      const parentId = params.get("parentId");
+      loadedFromListIdRef.current = null;
+      if (id || action) {
+        setInPlaceDetail({ open: true, contractId: id, action, parentId });
+      } else {
+        setInPlaceDetail({ open: false, contractId: null, action: null, parentId: null });
+        setEditingContract(null);
+        if (typeof document !== "undefined") {
+          document.title = "Quản lý Hợp đồng NCC";
+        }
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  // Khi mở tab/màn hình chi tiết: tự động tải thông tin hợp đồng (tải ngầm nếu đã có dữ liệu từ danh sách để tránh nháy trắng)
   useEffect(() => {
     const targetId = inPlaceDetail.contractId;
     if (!targetId) return;
 
+    const alreadyLoadedFromList =
+      loadedFromListIdRef.current !== null &&
+      String(loadedFromListIdRef.current) === String(targetId);
+    if (alreadyLoadedFromList) {
+      loadedFromListIdRef.current = null;
+    }
+
     const loadSingleContract = async () => {
-      setLoadingSingleContract(true);
+      if (!alreadyLoadedFromList) {
+        setLoadingSingleContract(true);
+      }
       try {
         const data = await contractsApi.getContracts(
           {
@@ -275,12 +312,14 @@ function ContractsPageContent() {
           if (typeof document !== "undefined") {
             document.title = `Chi tiết HĐ: ${contract.ContractCode || targetId}`;
           }
-        } else {
+        } else if (!alreadyLoadedFromList) {
           message.error("Không tìm thấy thông tin hợp đồng này.");
         }
       } catch (err) {
         console.error("Lỗi tải chi tiết hợp đồng:", err);
-        message.error("Không thể tải thông tin hợp đồng.");
+        if (!alreadyLoadedFromList) {
+          message.error("Không thể tải thông tin hợp đồng.");
+        }
       } finally {
         setLoadingSingleContract(false);
       }
@@ -586,22 +625,22 @@ function ContractsPageContent() {
   if (isDetailPage) {
     if (loadingSingleContract) {
       return (
-        <div
-          style={{
-            margin: "-16px -20px -24px -20px",
-            minHeight: "calc(100vh - 48px)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "#FFFFFF",
-          }}
-        >
-          <Spin size="large" />
-          <div style={{ marginTop: 14, color: "#008f89", fontWeight: 600, fontSize: 14 }}>
-            Đang tải thông tin chi tiết hợp đồng...
+        <ErpDetailContainer>
+          <div
+            style={{
+              minHeight: "calc(100vh - 48px)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Spin size="large" />
+            <div style={{ marginTop: 14, color: "#008f89", fontWeight: 600, fontSize: 14 }}>
+              Đang tải thông tin chi tiết hợp đồng...
+            </div>
           </div>
-        </div>
+        </ErpDetailContainer>
       );
     }
 
@@ -695,8 +734,12 @@ function ContractsPageContent() {
           }
         }}
         onEdit={(record) => {
+          loadedFromListIdRef.current = record.ContractId ?? null;
           setInPlaceDetail({ open: true, contractId: record.ContractId });
           applyContractToForm(record);
+          if (typeof document !== "undefined") {
+            document.title = `Chi tiết HĐ: ${record.ContractCode || record.ContractId}`;
+          }
           if (typeof window !== "undefined") {
             window.history.pushState(null, "", `/contracts?id=${record.ContractId}`);
           }

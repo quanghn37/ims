@@ -17,7 +17,7 @@ import {
   message,
   Popconfirm,
 } from "antd";
-import { IconPencil, IconTrash, IconDeviceFloppy } from "@tabler/icons-react";
+import { IconPencil, IconEye, IconTrash, IconDeviceFloppy } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { useTranslation } from "@/locales/LanguageContext";
 import {
@@ -150,7 +150,11 @@ export default function ContractMaterialEditDrawer({
     <Drawer
       title={
         <Space>
-          <IconPencil size={18} strokeWidth={1.8} style={{ color: "#008f89" }} />
+          {isTaskAssigned ? (
+            <IconEye size={18} strokeWidth={1.8} style={{ color: "#718894" }} />
+          ) : (
+            <IconPencil size={18} strokeWidth={1.8} style={{ color: "#008f89" }} />
+          )}
           <Text strong style={{ fontSize: 16, color: "#123443", fontWeight: 700 }}>
             {isTaskAssigned
               ? language === "en"
@@ -163,7 +167,7 @@ export default function ContractMaterialEditDrawer({
         </Space>
       }
       placement="right"
-      width="45%"
+      width={560}
       zIndex={1100}
       open={open}
       onClose={onClose}
@@ -376,10 +380,11 @@ export default function ContractMaterialEditDrawer({
               style={{
                 padding: "6px 10px",
                 borderRight: "1px solid #dce5e6",
-                background: "#FFFFFF",
+                background: isTaskAssigned ? "#f7fbfa" : "#FFFFFF",
+                boxShadow: !isTaskAssigned ? "inset 0 -2px 0 #008f89" : undefined,
               }}
             >
-              <div style={{ fontSize: 11, color: "#475569", marginBottom: 2, fontWeight: 600, lineHeight: "14px" }}>
+              <div style={{ fontSize: 11, color: "#334155", marginBottom: 2, fontWeight: 700, lineHeight: "14px" }}>
                 {t.itemDrawer.quantity} <span style={{ color: "#ff4d4f" }}>*</span>
               </div>
               <Form.Item
@@ -492,8 +497,15 @@ export default function ContractMaterialEditDrawer({
               </Form.Item>
             </Col>
 
-            <Col span={8} style={{ padding: "6px 10px", background: "#FFFFFF" }}>
-              <div style={{ fontSize: 11, color: "#475569", marginBottom: 2, fontWeight: 600, lineHeight: "14px" }}>
+            <Col
+              span={8}
+              style={{
+                padding: "6px 10px",
+                background: isTaskAssigned ? "#f7fbfa" : "#FFFFFF",
+                boxShadow: !isTaskAssigned ? "inset 0 -2px 0 #008f89" : undefined,
+              }}
+            >
+              <div style={{ fontSize: 11, color: "#334155", marginBottom: 2, fontWeight: 700, lineHeight: "14px" }}>
                 {t.itemDrawer.taxRate}
               </div>
               <Form.Item name="TaxRate" style={{ margin: 0 }}>
@@ -519,8 +531,13 @@ export default function ContractMaterialEditDrawer({
           </Row>
 
           {/* Hàng 4: Ghi chú (CHO SỬA) */}
-          <div style={{ padding: "6px 10px", background: "#FFFFFF" }}>
-            <div style={{ fontSize: 11, color: "#475569", marginBottom: 2, fontWeight: 600, lineHeight: "14px" }}>
+          <div
+            style={{
+              padding: "6px 10px",
+              background: isTaskAssigned ? "#f7fbfa" : "#FFFFFF",
+            }}
+          >
+            <div style={{ fontSize: 11, color: "#334155", marginBottom: 2, fontWeight: 700, lineHeight: "14px" }}>
               {t.itemDrawer.remarks}
             </div>
             <Form.Item name="Remarks" style={{ margin: 0 }}>
@@ -530,17 +547,17 @@ export default function ContractMaterialEditDrawer({
                 placeholder={t.itemDrawer.remarksPlaceholder}
                 style={{
                   padding: 0,
-                  fontSize: 13,
-                  fontWeight: 500,
+                  fontSize: 12.5,
+                  fontWeight: 400,
                   lineHeight: "20px",
-                  color: "#123443",
+                  color: "#1e293b",
                 }}
               />
             </Form.Item>
           </div>
         </div>
 
-        {/* KHỐI TỔNG TIỀN (CHUẨN DESIGN SYSTEM TÍM NHẠT #eef8f6) */}
+        {/* KHỐI TỔNG TIỀN (ĐỒNG BỘ ĐỊNH DẠNG SỐ VỚI Ô NHẬP LIỆU) */}
         <div
           style={{
             background: "#eef8f6",
@@ -552,7 +569,7 @@ export default function ContractMaterialEditDrawer({
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
             <Text style={{ fontSize: 12.5, color: "#718894" }}>{t.itemDrawer.subtotal}</Text>
             <Text strong style={{ fontSize: 13, color: "#123443" }}>
-              {rawItemTotal.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
+              {rawItemTotal.toLocaleString("en-US")}
             </Text>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
@@ -560,7 +577,7 @@ export default function ContractMaterialEditDrawer({
               {t.itemDrawer.taxAmount} ({((watchedTaxRate || 0) * 100).toFixed(0)}%):
             </Text>
             <Text style={{ fontSize: 13, color: "#123443" }}>
-              {taxItemTotal.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
+              {taxItemTotal.toLocaleString("en-US")}
             </Text>
           </div>
           <Divider style={{ margin: "6px 0", borderColor: "#b2ded9" }} />
@@ -569,7 +586,7 @@ export default function ContractMaterialEditDrawer({
               {t.itemDrawer.totalAmount}
             </Text>
             <Text strong style={{ fontSize: 16, color: "#008f89", fontWeight: 700 }}>
-              {grandItemTotal.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
+              {grandItemTotal.toLocaleString("en-US")}
             </Text>
           </div>
         </div>

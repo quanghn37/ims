@@ -98,6 +98,20 @@ export default function InventoryWorkflowDrawer({
 
   const handleSaveRowDetail = async () => {
     if (!selectedWorkflowRow) return;
+    if (!String(rowDetailDecision || "").trim()) {
+      message.warning(
+        language === "en"
+          ? "Please select an approval decision before saving!"
+          : "Vui lòng chọn quyết định phê duyệt trước khi lưu!"
+      );
+      return;
+    }
+    const workType =
+      displayMode === "Request"
+        ? "Inventory_request"
+        : displayMode === "Issue"
+        ? "Inventory_issue"
+        : "Inventory_receipt";
     setSavingRowDetail(true);
     try {
       await warehouseApi.updateSubmissionReview(
@@ -105,7 +119,7 @@ export default function InventoryWorkflowDrawer({
           SubmissionDetail: [
             {
               AssignmentId: selectedWorkflowRow.AssignmentId || selectedWorkflowRow.LocalId,
-              WorkType: displayMode === "Request" ? "Inventory_request" : "Inventory_receipt",
+              WorkType: workType,
               ApprovalDecision: rowDetailDecision,
               Qnty: rowDetailQnty,
               UnitPrice: rowDetailUnitPrice,
@@ -180,7 +194,7 @@ export default function InventoryWorkflowDrawer({
         width="54vw"
         open={open}
         onClose={onClose}
-        bodyStyle={{ padding: "20px 24px", background: "#FAF5FF08" }}
+        styles={{ body: { padding: "20px 24px", background: "#ffffff" } }}
       >
         {itemDetail && (
           <div style={{ marginBottom: 20 }}>
@@ -194,7 +208,17 @@ export default function InventoryWorkflowDrawer({
                 textTransform: "uppercase",
               }}
             >
-              {language === "en" ? "REQUISITION INFO" : "THÔNG TIN ĐỀ NGHỊ"}
+              {displayMode === "Request"
+                ? language === "en"
+                  ? "REQUISITION INFO"
+                  : "THÔNG TIN ĐỀ NGHỊ"
+                : displayMode === "Issue"
+                ? language === "en"
+                  ? "STOCK ISSUE ITEM INFO"
+                  : "THÔNG TIN VẬT TƯ XUẤT KHO"
+                : language === "en"
+                ? "STOCK RECEIPT ITEM INFO"
+                : "THÔNG TIN VẬT TƯ NHẬP KHO"}
             </div>
             <div className="erp-summary-card">
               <div
@@ -277,30 +301,48 @@ export default function InventoryWorkflowDrawer({
                   </>
                 ) : (
                   <>
-                    {/* Ô 4: Số lượng đề nghị */}
+                    {/* Ô 4: Số lượng nhập / xuất */}
                     <div className="erp-summary-box">
                       <span className="erp-summary-label">
-                        {language === "en" ? "Requested Qty" : "Số lượng đề nghị"}
+                        {displayMode === "Issue"
+                          ? language === "en"
+                            ? "Issue Qty"
+                            : "Số lượng xuất"
+                          : language === "en"
+                          ? "Receipt Qty"
+                          : "Số lượng nhập"}
                       </span>
                       <div className="erp-summary-value">
                         {Number(itemDetail.Qnty ?? itemDetail.actualQty ?? 0).toLocaleString(numLocale)}
                       </div>
                     </div>
 
-                    {/* Ô 5: Đơn giá đề nghị */}
+                    {/* Ô 5: Đơn giá nhập / xuất */}
                     <div className="erp-summary-box">
                       <span className="erp-summary-label">
-                        {language === "en" ? "Requested Unit Price" : "Đơn giá đề nghị"}
+                        {displayMode === "Issue"
+                          ? language === "en"
+                            ? "Issue Unit Price"
+                            : "Đơn giá xuất"
+                          : language === "en"
+                          ? "Receipt Unit Price"
+                          : "Đơn giá nhập"}
                       </span>
                       <div className="erp-summary-value">
                         {Number(itemDetail.UnitPrice ?? itemDetail.unitPrice ?? 0).toLocaleString(numLocale)}
                       </div>
                     </div>
 
-                    {/* Ô 6: Thành tiền đề nghị */}
+                    {/* Ô 6: Thành tiền nhập / xuất */}
                     <div className="erp-summary-box">
                       <span className="erp-summary-label">
-                        {language === "en" ? "Requested Amount" : "Thành tiền đề nghị"}
+                        {displayMode === "Issue"
+                          ? language === "en"
+                            ? "Issue Amount"
+                            : "Thành tiền xuất"
+                          : language === "en"
+                          ? "Receipt Amount"
+                          : "Thành tiền nhập"}
                       </span>
                       <div className="erp-summary-value amount">
                         {Number(itemDetail.Amount ?? itemDetail.totalPrice ?? 0).toLocaleString(numLocale)}

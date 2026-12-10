@@ -164,11 +164,11 @@ export default function RequisitionEditTab({
     const desc = it.Description || it.itemName || it.ItemName || "";
     const unit = it.Unit || it.unit || it.UomCode || "";
     const qnty = Number(it.Qnty ?? it.requestedQty ?? 0);
+    const rawApprovedQty =
+      it.ApprovedQnty ?? it.approvedQnty ?? it.ApprovedQty ?? it.approvedQty;
     const appQty =
-      it.ApprovedQty !== null && it.ApprovedQty !== undefined
-        ? Number(it.ApprovedQty)
-        : it.approvedQty
-        ? Number(it.approvedQty)
+      rawApprovedQty !== null && rawApprovedQty !== undefined
+        ? Number(rawApprovedQty)
         : null;
     const orgCode = it.Orgcode || it.orgCode || "---";
     const orgName = it.OrgName || it.orgName || "";
@@ -193,6 +193,7 @@ export default function RequisitionEditTab({
       requestedQty: qnty,
       Qnty: qnty,
       approvedQty: appQty,
+      ApprovedQnty: appQty,
       ApprovedQty: appQty,
       orgCode: orgCode,
       Orgcode: orgCode,
@@ -759,8 +760,12 @@ export default function RequisitionEditTab({
         width: 85,
         align: "right",
         render: (val: any, r: any) => {
-          const num = Number(val ?? r.ApprovedQty ?? 0);
-          return num > 0 ? (
+          const rawQty = val ?? r.ApprovedQnty ?? r.ApprovedQty;
+          if (rawQty === null || rawQty === undefined || rawQty === "") {
+            return <span style={{ color: "#94A3B8", fontSize: 12 }}>---</span>;
+          }
+          const num = Number(rawQty);
+          return Number.isFinite(num) ? (
             <span style={{ color: "#059669", fontSize: 12 }}>
               {num.toLocaleString("vi-VN")}
             </span>

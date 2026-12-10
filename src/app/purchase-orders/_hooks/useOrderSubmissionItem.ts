@@ -254,7 +254,7 @@ export function useOrderSubmissionItem({
         Qnty: Number(record.Qnty || 1),
         UnitPrice: Number(record.UnitPrice || 0),
         TaxRate: Number(record.TaxRate ?? 0.08),
-        Remarks: record.Remarks || record.Description || "",
+        Remarks: record.Remarks && record.Remarks !== record.Description ? record.Remarks : "",
         StartProcessNow: false,
       });
       const currentOrder = selectedOrder || editingOrder;

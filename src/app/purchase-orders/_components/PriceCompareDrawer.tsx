@@ -10,13 +10,14 @@ import {
   Select,
   Typography,
   Space,
-  Tag,
+  message,
 } from "antd";
 import { AuditOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
+import ApprovalBadge from "@/components/common/ApprovalBadge";
 import { useTranslation } from "@/locales/LanguageContext";
 
-const STORAGE_KEY_PRICE_COMPARE = "PRICE_COMPARE_COL_WIDTHS_V2";
 const { Text } = Typography;
 
 interface PriceCompareDrawerProps {
@@ -72,49 +73,44 @@ export default function PriceCompareDrawer({
     });
   }, [budgetList]);
 
-  const defaultColWidths: Record<string, number> = useMemo(
-    () => ({
-      ItemName: 380,
-      UomCode: 80,
-      Qnty: 100,
-      UnitPrice: 120,
-      Orgcode: 220,
-      OrderQnty: 130,
-      TotalAmount: 130,
-    }),
-    []
-  );
-
   const [searchText, setSearchText] = useState("");
   const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>([]);
-
-  const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
-    if (typeof window === "undefined") return defaultColWidths;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_PRICE_COMPARE);
-      if (saved) {
-        return { ...defaultColWidths, ...JSON.parse(saved) };
-      }
-    } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột đối chiếu bảng giá:", e);
-    }
-    return defaultColWidths;
-  });
+  const [bulkOrgcode, setBulkOrgcode] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (!open) {
       setSearchText("");
-      return;
-    }
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_PRICE_COMPARE);
-      if (saved) {
-        setColWidths((prev) => ({ ...prev, ...JSON.parse(saved) }));
-      }
-    } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột đối chiếu bảng giá:", e);
+      setBulkOrgcode(undefined);
     }
   }, [open]);
+
+  const handleApplyBulkOrgcode = () => {
+    if (!bulkOrgcode) return;
+    if (selectedPriceCompareKeys.length === 0) {
+      message.warning(
+        language === "en"
+          ? "Please select at least 1 material row first"
+          : "Vui lòng chọn ít nhất 1 dòng vật tư trước"
+      );
+      return;
+    }
+    const cleanVal = String(bulkOrgcode).trim();
+    const matched = budgetList?.find((b: any) => {
+      const code = (b.OrgCode || b.Orgcode || b.WBS || "").trim();
+      return code === cleanVal;
+    });
+    const orgName = matched ? (matched.Description || matched.ItemName || "").trim() : "";
+    selectedPriceCompareKeys.forEach((key) => {
+      if (!String(key).startsWith("group_")) {
+        onChangeOrgcode?.(key, cleanVal, orgName);
+      }
+    });
+    message.success(
+      language === "en"
+        ? `Applied Orgcode ${cleanVal} to ${selectedPriceCompareKeys.length} selected rows`
+        : `Đã áp dụng Orgcode ${cleanVal} cho ${selectedPriceCompareKeys.length} dòng đã chọn`
+    );
+  };
 
   const filteredItems = useMemo(() => {
     if (!searchText.trim()) return priceCompareItems || [];
@@ -146,29 +142,15 @@ export default function PriceCompareDrawer({
     setExpandedRowKeys(groupedData.map((g) => g._rowKey));
   }, [groupedData]);
 
-  const handleResizeColumn = (colKey: string) => (_: any, { size }: { size: { width: number } }) => {
-    setColWidths((prev) => {
-      const updated = {
-        ...prev,
-        [colKey]: Math.max(size.width, 50),
-      };
-      try {
-        localStorage.setItem(STORAGE_KEY_PRICE_COMPARE, JSON.stringify(updated));
-      } catch (e) {
-        console.error("Lỗi lưu kích thước cột đối chiếu bảng giá:", e);
-      }
-      return updated;
-    });
-  };
-
   const basePriceCompareColumns = useMemo(
     () => [
       {
-        title: language === "en" ? "Contract / Material Name" : "Hợp đồng / Tên vật tư",
-        dataIndex: "ItemName",
-        key: "ItemName",
-        width: 380,
-        render: (val: string, r: any) => {
+        title: t.table.itemCode || (language === "en" ? "Item Code" : "Mã VT"),
+        dataIndex: "ItemCode",
+        key: "ItemCode",
+        width: 145,
+        cannotHide: true,
+        render: (_: any, r: any) => {
           if (r._isGroup) {
             return (
               <span
@@ -188,25 +170,39 @@ export default function PriceCompareDrawer({
               </span>
             );
           }
+          const itemCode = r.ItemCode || (r.MaterialId ? String(r.MaterialId) : "");
+          return (
+            <span
+              style={{
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                fontSize: 12.5,
+                color: itemCode ? "#1e293b" : "#94A3B8",
+              }}
+            >
+              {itemCode ? String(itemCode).replace(/^\(|\)$/g, "") : "---"}
+            </span>
+          );
+        },
+      },
+      {
+        title: t.table.itemName || (language === "en" ? "Material Name" : "Tên vật tư"),
+        dataIndex: "ItemName",
+        key: "ItemName",
+        width: 220,
+        render: (val: string, r: any) => {
+          if (r._isGroup) return null;
           const rId = String(r.MaterialId ?? r.ItemId ?? r.ItemCode ?? "");
           const isAlreadyAdded = existingItemIds?.has(rId);
-          const itemCode = r.ItemCode || (r.MaterialId ? `#${r.MaterialId}` : "");
           return (
-            <div style={{ lineHeight: "16px", margin: 0, padding: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <span style={{ fontWeight: 500, color: "#123443", fontSize: 12 }}>
-                  {val || r.Description || "---"}
-                </span>
-                {isAlreadyAdded && (
-                  <Tag color="orange" style={{ fontSize: 11, padding: "0 6px", lineHeight: "18px", margin: 0 }}>
-                    {language === "en" ? "Already in Order" : "Đã có trong ĐH"}
-                  </Tag>
-                )}
-              </div>
-              {itemCode && (
-                <div style={{ fontSize: 11, color: "#718894", fontFamily: "monospace", marginTop: 1 }}>
-                  ({itemCode})
-                </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", lineHeight: "18px" }}>
+              <span style={{ fontWeight: 400, color: "#123443", fontSize: 12.5 }}>
+                {val || r.Description || "---"}
+              </span>
+              {isAlreadyAdded && (
+                <ApprovalBadge
+                  val={1}
+                  customLabel={language === "en" ? "Already in Order" : "Đã có trong ĐH"}
+                />
               )}
             </div>
           );
@@ -216,7 +212,7 @@ export default function PriceCompareDrawer({
         title: t.lov.colUnit,
         dataIndex: "UomCode",
         key: "UomCode",
-        width: 80,
+        width: 60,
         align: "center" as const,
         render: (val: string, r: any) => (r._isGroup ? null : val || r.Unit || "---"),
       },
@@ -225,7 +221,7 @@ export default function PriceCompareDrawer({
         dataIndex: "Qnty",
         key: "Qnty",
         align: "right" as const,
-        width: 100,
+        width: 85,
         render: (val: number, r: any) =>
           r._isGroup ? null : Number(val || 0).toLocaleString(language === "en" ? "en-US" : "vi-VN"),
       },
@@ -234,19 +230,15 @@ export default function PriceCompareDrawer({
         dataIndex: "UnitPrice",
         key: "UnitPrice",
         align: "right" as const,
-        width: 120,
+        width: 100,
         render: (val: number, r: any) =>
           r._isGroup ? null : Number(val || 0).toLocaleString(language === "en" ? "en-US" : "vi-VN"),
       },
       {
-        title: (
-          <span>
-            Orgcode <span style={{ color: "#ef4444" }}>*</span>
-          </span>
-        ),
+        title: language === "en" ? "Budget Code *" : "Mã ngân sách *",
         dataIndex: "Orgcode",
         key: "Orgcode",
-        width: 220,
+        width: 205,
         render: (_: any, record: any) => {
           if (record._isGroup) return null;
           const id = record._rowKey ?? record.ContractSubmissionId ?? record.SourceId ?? record.MaterialId ?? record.ItemId;
@@ -254,6 +246,7 @@ export default function PriceCompareDrawer({
           const hasError = isSelected && !record.Orgcode;
           return (
             <Select
+              size="small"
               status={hasError ? "error" : undefined}
               showSearch
               allowClear
@@ -274,7 +267,7 @@ export default function PriceCompareDrawer({
               }
               style={{ width: "100%" }}
               popupMatchSelectWidth={320}
-              dropdownStyle={{ width: 320, maxWidth: 350, maxHeight: 300, overflowY: "auto" }}
+              styles={{ popup: { root: { width: 320, maxWidth: 350, maxHeight: 300, overflowY: "auto" } } }}
             />
           );
         },
@@ -283,13 +276,17 @@ export default function PriceCompareDrawer({
         title: language === "en" ? "Order Qty" : "SL đơn hàng",
         key: "OrderQnty",
         align: "right" as const,
-        width: 130,
+        width: 105,
         render: (_: any, record: any) => {
           if (record._isGroup) return null;
           const id = record._rowKey ?? record.ContractSubmissionId ?? record.SourceId ?? record.MaterialId ?? record.ItemId;
+          const rId = String(record.MaterialId ?? record.ItemId ?? record.ItemCode ?? "");
+          const isAlreadyAdded = existingItemIds?.has(rId);
           return (
             <InputNumber
+              size="small"
               min={0}
+              disabled={isAlreadyAdded}
               value={record.OrderQnty}
               onChange={(v) => onChangeQnty(id, Number(v || 0))}
               style={{ width: "100%" }}
@@ -303,42 +300,53 @@ export default function PriceCompareDrawer({
         title: t.itemDrawer.totalPrice,
         key: "TotalAmount",
         align: "right" as const,
-        width: 130,
+        width: 115,
         render: (_: any, record: any) => {
           if (record._isGroup) return null;
           const total = Number(record.UnitPrice || 0) * Number(record.OrderQnty || 0);
-          return <Text strong>{total.toLocaleString(language === "en" ? "en-US" : "vi-VN")}</Text>;
+          return <Text style={{ color: "#123443" }}>{total.toLocaleString(language === "en" ? "en-US" : "vi-VN")}</Text>;
         },
       },
     ],
     [budgetList, budgetOptions, existingItemIds, onChangeOrgcode, onChangeQnty, language, t, selectedPriceCompareKeys]
   );
 
-  const mergedColumns = useMemo(() => {
-    return basePriceCompareColumns.map((col: any) => {
-      const colKey = String(col.key || col.dataIndex);
-      const currentWidth = colWidths[colKey] || col.width || 100;
-      return {
-        ...col,
-        width: currentWidth,
-        onHeaderCell: (column: any) => ({
-          width: column.width,
-          onResize: handleResizeColumn(colKey),
-        }),
-      };
-    });
-  }, [basePriceCompareColumns, colWidths]);
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "PRICE_COMPARE_COL_WIDTHS_V4",
+    columns: basePriceCompareColumns as any,
+    defaultScrollX: 1035,
+  });
 
-  const totalWidth = useMemo(() => {
-    return mergedColumns.reduce((sum: number, col: any) => sum + (Number(col.width) || 100), 0) + 60;
-  }, [mergedColumns]);
+  const mergedColumns = useMemo(() => {
+    const totalCols = tableColumns.length;
+    return tableColumns.map((col: any, index: number) => ({
+      ...col,
+      onCell: (r: any) => ({
+        colSpan: r._isGroup ? (index === 0 ? totalCols : 0) : 1,
+      }),
+    }));
+  }, [tableColumns]);
+
+  const { selectedTotalQty, selectedTotalAmount } = useMemo(() => {
+    let q = 0;
+    let amt = 0;
+    (priceCompareItems || []).forEach((it: any) => {
+      const id = String(it._rowKey ?? it.ContractSubmissionId ?? it.SourceId ?? it.MaterialId ?? it.ItemId);
+      if (selectedPriceCompareKeys.some((k) => String(k) === id)) {
+        const orderQ = Number(it.OrderQnty || 0);
+        q += orderQ;
+        amt += orderQ * Number(it.UnitPrice || 0);
+      }
+    });
+    return { selectedTotalQty: q, selectedTotalAmount: amt };
+  }, [priceCompareItems, selectedPriceCompareKeys]);
 
   return (
     <Modal
       title={
         <Space>
           <AuditOutlined style={{ color: "#008f89" }} />
-          <Text strong style={{ fontSize: 16, color: "#008f89" }}>
+          <Text strong style={{ fontSize: 15, color: "#123443" }}>
             {language === "en"
               ? `Reconcile from Contract ${selectedOrderId ? `- Purchase Order #${selectedOrderId}` : ""}`
               : `Đối chiếu từ hợp đồng ${selectedOrderId ? `- Đơn hàng PO #${selectedOrderId}` : ""}`}
@@ -347,29 +355,52 @@ export default function PriceCompareDrawer({
       }
       open={open}
       onCancel={onClose}
-      width={1180}
+      width={1280}
       centered
+      wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
+      style={{ maxWidth: "calc(100vw - 100px)" }}
       footer={
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <Space size="large">
-            <Text type="secondary">
-              {language === "en"
-                ? `Selected ${selectedPriceCompareKeys.length} materials`
-                : `Đã chọn ${selectedPriceCompareKeys.length} vật tư`}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <Space size="middle">
+            <Text type="secondary" style={{ fontSize: 12.5 }}>
+              {language === "en" ? "Selected: " : "Đã chọn: "}
+              <strong style={{ color: "#008f89" }}>{selectedPriceCompareKeys.length}</strong>{" "}
+              {language === "en" ? "materials" : "vật tư"}
+              {selectedTotalAmount > 0 && (
+                <span style={{ marginLeft: 8, color: "#123443" }}>
+                  | {language === "en" ? "Total: " : "Thành tiền: "}
+                  <strong style={{ color: "#008f89" }}>
+                    {selectedTotalAmount.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
+                  </strong>
+                </span>
+              )}
             </Text>
           </Space>
-          <div style={{ display: "flex", gap: 12 }}>
-            <Button onClick={onClose}>{t.common.cancel}</Button>
+          <Space size={8}>
+            <Button
+              onClick={onClose}
+              style={{ borderRadius: 6, height: 32, borderColor: "#dce5e6" }}
+            >
+              {t.common.cancel}
+            </Button>
             <Button
               type="primary"
               icon={<PlusOutlined />}
-              style={{ background: "#008f89", borderColor: "#008f89" }}
+              style={{
+                ...(selectedPriceCompareKeys.length > 0
+                  ? { background: "#008f89", borderColor: "#008f89" }
+                  : {}),
+                borderRadius: 6,
+                height: 32,
+                fontWeight: 500,
+              }}
               loading={submittingPriceCompare}
+              disabled={selectedPriceCompareKeys.length === 0}
               onClick={onAddSelectedToOrder}
             >
               {language === "en" ? "Add to Order" : "Thêm vào đơn hàng"}
             </Button>
-          </div>
+          </Space>
         </div>
       }
     >
@@ -379,64 +410,107 @@ export default function PriceCompareDrawer({
           justifyContent: "space-between",
           alignItems: "center",
           marginBottom: 12,
-          gap: 12,
+          gap: 10,
+          flexWrap: "wrap",
         }}
       >
-        <Space size={12}>
+        <Space size={10} wrap>
           <Input
             placeholder={language === "en" ? "Search contract code, item name, code..." : "Tìm số HĐ, tên, mã vật tư..."}
-            prefix={<SearchOutlined style={{ color: "#94A3B8", fontSize: 16 }} />}
+            prefix={<SearchOutlined style={{ color: "#94A3B8", fontSize: 15 }} />}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             allowClear
             style={{
-              width: 340,
-              height: 36,
-              borderRadius: 8,
+              width: 280,
+              height: 32,
+              borderRadius: 6,
               borderColor: "#dce5e6",
-              fontSize: 14,
+              fontSize: 13,
               color: "#123443",
             }}
           />
           {searchText.trim() && (
-            <Text type="secondary" style={{ fontSize: 13 }}>
+            <Text type="secondary" style={{ fontSize: 12.5 }}>
               {language === "en" ? "Found " : "Tìm thấy "}
-              <Text strong style={{ color: "#008f89" }}>{filteredItems.length}</Text> / {priceCompareItems.length} {language === "en" ? "materials" : "vật tư"}
+              <Text strong style={{ color: "#008f89" }}>{filteredItems.length}</Text> / {priceCompareItems.length}
             </Text>
           )}
         </Space>
 
-        {groupedData.length > 0 && (
-          <Button
-            size="small"
-            onClick={() => {
-              if (expandedRowKeys.length >= groupedData.length) {
-                setExpandedRowKeys([]);
-              } else {
-                setExpandedRowKeys(groupedData.map((g) => g._rowKey));
-              }
-            }}
-            style={{ borderColor: "#dce5e6", borderRadius: 6, height: 32, color: "#334155" }}
-          >
-            {expandedRowKeys.length >= groupedData.length
-              ? (language === "en" ? "Collapse All" : "Thu gọn tất cả")
-              : (language === "en" ? "Expand All" : "Mở rộng tất cả")}
-          </Button>
-        )}
+        <Space size={8} wrap>
+          {budgetOptions.length > 0 && (
+            <>
+              <Select
+                showSearch
+                allowClear
+                placeholder={
+                  language === "en"
+                    ? "Bulk apply Budget Code (Orgcode)..."
+                    : "Áp nhanh mã ngân sách (Orgcode)..."
+                }
+                value={bulkOrgcode}
+                onChange={setBulkOrgcode}
+                options={budgetOptions}
+                filterOption={(input, option: any) =>
+                  String(option?.searchKey ?? "").includes(input.toLowerCase())
+                }
+                style={{ width: 250, height: 32 }}
+                popupMatchSelectWidth={340}
+                styles={{ popup: { root: { maxHeight: 300, overflowY: "auto" } } }}
+              />
+              <Button
+                onClick={handleApplyBulkOrgcode}
+                disabled={!bulkOrgcode || selectedPriceCompareKeys.length === 0}
+                style={{
+                  ...(bulkOrgcode && selectedPriceCompareKeys.length > 0
+                    ? { borderColor: "#008f89", color: "#008f89" }
+                    : {}),
+                  borderRadius: 6,
+                  height: 32,
+                  fontSize: 12.5,
+                  fontWeight: 500,
+                }}
+              >
+                {language === "en"
+                  ? `Apply (${selectedPriceCompareKeys.length})`
+                  : `Áp dụng (${selectedPriceCompareKeys.length})`}
+              </Button>
+            </>
+          )}
+
+          {groupedData.length > 0 && (
+            <Button
+              size="small"
+              onClick={() => {
+                if (expandedRowKeys.length >= groupedData.length) {
+                  setExpandedRowKeys([]);
+                } else {
+                  setExpandedRowKeys(groupedData.map((g) => g._rowKey));
+                }
+              }}
+              style={{ borderColor: "#dce5e6", borderRadius: 6, height: 32, color: "#334155", padding: "0 10px" }}
+            >
+              {expandedRowKeys.length >= groupedData.length
+                ? (language === "en" ? "Collapse All" : "Thu gọn")
+                : (language === "en" ? "Expand All" : "Mở rộng")}
+            </Button>
+          )}
+        </Space>
       </div>
       <style>{`
-        .price-compare-tree-table .ant-table-cell-with-append {
-          display: flex !important;
-          align-items: center !important;
-        }
         .price-compare-tree-table .ant-table-row-level-0 td {
-          background: #FAF5FF !important;
+          background: #eef8f6 !important;
           font-weight: 600 !important;
-          padding: 5px 8px !important;
+          padding: 6px 8px !important;
           white-space: nowrap !important;
+          vertical-align: middle !important;
         }
         .price-compare-tree-table .ant-table-row-level-0:hover td {
-          background: #F3E8FF !important;
+          background: #e0f2ef !important;
+        }
+        .price-compare-tree-table .ant-input-number-input {
+          text-align: right !important;
         }
         .price-compare-tree-table .ant-table-row-indent,
         .price-compare-tree-table .ant-table-row-expand-icon-spaced {
@@ -454,12 +528,58 @@ export default function PriceCompareDrawer({
         bordered
         components={{ header: { cell: ResizableTitle } }}
         dataSource={groupedData}
-        columns={mergedColumns}
+        columns={mergedColumns as any}
         rowKey={(r: any) => String(r._rowKey ?? r.ContractSubmissionId ?? r.SourceId ?? r.MaterialId ?? r.ItemId)}
         loading={loadingPriceCompare}
         pagination={false}
         size="small"
-        scroll={{ x: totalWidth, y: 420 }}
+        scroll={{ x: scrollX, y: 420 }}
+        summary={() => {
+          if (filteredItems.length === 0) return null;
+          // +1 offset cho cột selection checkbox của AntD
+          const summaryValueKeys = new Set(["OrderQnty", "TotalAmount"]);
+          const firstSummaryIdx = mergedColumns.findIndex((col: any) =>
+            summaryValueKeys.has(String(col.key ?? col.dataIndex ?? ""))
+          );
+          const leadingSpan = (firstSummaryIdx > 0 ? firstSummaryIdx : 1) + 1;
+          const remainingCols = mergedColumns.slice(firstSummaryIdx > 0 ? firstSummaryIdx : 1);
+          const numLocale = language === "en" ? "en-US" : "vi-VN";
+
+          return (
+            <Table.Summary fixed>
+              <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                  <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                    {language === "en" ? "Σ Total (Selected)" : "Σ Tổng cộng (Đã chọn)"}
+                  </Text>
+                </Table.Summary.Cell>
+                {remainingCols.map((col: any, idx: number) => {
+                  const index = leadingSpan + idx;
+                  const key = String(col.key ?? col.dataIndex ?? index);
+                  if (key === "OrderQnty") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right">
+                        <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                          {selectedTotalQty.toLocaleString(numLocale)}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  if (key === "TotalAmount") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right">
+                        <Text strong style={{ color: "#008f89", fontSize: 12.5 }}>
+                          {selectedTotalAmount.toLocaleString(numLocale)}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  return <Table.Summary.Cell key={key} index={index} />;
+                })}
+              </Table.Summary.Row>
+            </Table.Summary>
+          );
+        }}
         expandable={{
           indentSize: 0,
           expandedRowKeys,

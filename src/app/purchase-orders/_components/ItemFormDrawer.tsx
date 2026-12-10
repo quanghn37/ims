@@ -371,13 +371,16 @@ export default function ItemFormDrawer({
                 OrgName: matched ? (matched.Description || matched.ItemName || "").trim() : "",
               });
             }}
-            filterOption={(input, option) =>
-              String(option?.label ?? "").toLowerCase().includes(input.toLowerCase()) ||
-              String(option?.value ?? "").toLowerCase().includes(input.toLowerCase())
-            }
+            filterOption={(input, option: any) => {
+              const q = input.trim().toLowerCase();
+              return (
+                String(option?.searchKey ?? "").toLowerCase().includes(q) ||
+                String(option?.value ?? "").toLowerCase().includes(q)
+              );
+            }}
             style={{ width: "100%", height: 38 }}
             popupMatchSelectWidth={true}
-            dropdownStyle={{ maxHeight: 300, overflowY: "auto" }}
+            styles={{ popup: { root: { maxHeight: 300, overflowY: "auto" } } }}
           />
         </Form.Item>
         <Form.Item name="OrgName" style={{ display: "none" }}>
@@ -390,7 +393,21 @@ export default function ItemFormDrawer({
             name="Qnty"
             label={<span style={{ fontSize: 13, fontWeight: 500, color: "#334155" }}>{t.itemDrawer.quantity} <span style={{ color: "#ff4d4f" }}>*</span></span>}
             style={{ flex: 1, marginBottom: 16 }}
-            rules={[{ required: true, message: t.itemDrawer.qtyRequired }]}
+            rules={[
+              { required: true, message: t.itemDrawer.qtyRequired },
+              {
+                validator: (_, val) =>
+                  val !== undefined && val !== null && Number(val) > 0
+                    ? Promise.resolve()
+                    : Promise.reject(
+                        new Error(
+                          language === "en"
+                            ? "Quantity must be greater than 0"
+                            : "Số lượng phải lớn hơn 0"
+                        )
+                      ),
+              },
+            ]}
           >
             <InputNumber
               disabled={!isEditable}
@@ -401,10 +418,16 @@ export default function ItemFormDrawer({
                 borderColor: "#dce5e6",
                 ...(isEditable ? {} : { color: "#334155", backgroundColor: "#f7fbfa", cursor: "not-allowed" }),
               }}
-              min={1}
+              min={0.0001}
+              step={1}
               placeholder="1"
-              formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
-              parser={(val) => Number(val?.replace(/\$\s?|(,*)/g, "") || 0) as any}
+              formatter={(val) => {
+                if (val === undefined || val === null) return "";
+                const [int, dec] = String(val).split(".");
+                const formattedInt = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+                return dec !== undefined ? `${formattedInt}.${dec}` : formattedInt;
+              }}
+              parser={(val) => (val ? val.replace(/\$\s?|(,*)/g, "") : "") as any}
             />
           </Form.Item>
 

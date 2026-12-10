@@ -94,7 +94,7 @@ export default function WorkflowDrawer({
         width="54vw"
         open={open}
         onClose={onClose}
-        bodyStyle={{ padding: "20px 24px", background: "#fbfcfc" }}
+        styles={{ body: { padding: "20px 24px", background: "#fbfcfc" } }}
       >
         {itemDetail && (
           <div style={{ marginBottom: 20 }}>

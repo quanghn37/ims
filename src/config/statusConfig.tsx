@@ -206,7 +206,10 @@ export function getStatusLabel(rawStatus: any, language: string = "vi"): string 
     clean === "ban nhap" ||
     clean === "nháp" ||
     clean === "đang lập" ||
-    clean === "dang lap"
+    clean === "dang lap" ||
+    clean === "chưa ghi sổ" ||
+    clean === "chua ghi so" ||
+    clean === "unposted"
   ) {
     return isEn ? "Draft" : (clean === "0" || clean.includes("lập") || clean.includes("lap") ? "Đang lập" : "Bản nháp");
   }
@@ -244,6 +247,22 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "hợp lệ" ||
     clean === "hop le" ||
     clean === "valid" ||
+    clean === "đã đóng" ||
+    clean === "da dong" ||
+    clean === "đã đóng kỳ" ||
+    clean === "da dong ky" ||
+    clean === "đã khóa sổ" ||
+    clean === "da khoa so" ||
+    clean === "đã khóa" ||
+    clean === "da khoa" ||
+    clean === "locked" ||
+    clean === "closed" ||
+    clean === "đã ghi sổ" ||
+    clean === "da ghi so" ||
+    clean === "posted" ||
+    clean === "trình" ||
+    clean === "trinh" ||
+    clean === "submitted" ||
     clean === "1" ||
     clean === "3"
   ) {
@@ -267,6 +286,11 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "dang lam" ||
     clean === "đang xử lý" ||
     clean === "dang xu ly" ||
+    clean === "đang mở" ||
+    clean === "dang mo" ||
+    clean === "đang mở kỳ" ||
+    clean === "dang mo ky" ||
+    clean === "open" ||
     clean === "đã sửa" ||
     clean === "da sua" ||
     clean === "edited" ||
@@ -309,7 +333,10 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "ban nhap" ||
     clean === "nháp" ||
     clean === "đang lập" ||
-    clean === "dang lap"
+    clean === "dang lap" ||
+    clean === "chưa ghi sổ" ||
+    clean === "chua ghi so" ||
+    clean === "unposted"
   ) {
     return STATUS_CONFIG_MAP.draft;
   }

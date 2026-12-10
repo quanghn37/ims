@@ -42,23 +42,6 @@ export function useQuotationItemsAndWorkflow(
   const [importing, setImporting] = useState(false);
   const [previewResult, setPreviewResult] = useState<any>(null);
 
-  // --- Workflow Drawer ---
-  const [isWorkflowDrawerOpen, setIsWorkflowDrawerOpen] = useState(false);
-  const [workflowData, setWorkflowData] = useState<any[]>([]);
-  const [loadingWorkflow, setLoadingWorkflow] = useState(false);
-  const [currentSubmissionId, setCurrentSubmissionId] = useState<any>(null);
-
-  // --- Workflow Row Detail ---
-  const [selectedWorkflowRow, setSelectedWorkflowRow] = useState<any>(null);
-  const [isRowDetailOpen, setIsRowDetailOpen] = useState(false);
-  const [processingStatusList, setProcessingStatusList] = useState<any[]>([]);
-  const [loadingProcessingStatus, setLoadingProcessingStatus] = useState(false);
-  const [rowDetailDecision, setRowDetailDecision] = useState<string>("");
-  const [rowDetailQnty, setRowDetailQnty] = useState<number>(0);
-  const [rowDetailUnitPrice, setRowDetailUnitPrice] = useState<number>(0);
-  const [rowDetailRemarks, setRowDetailRemarks] = useState<string>("");
-  const [savingRowDetail, setSavingRowDetail] = useState(false);
-
   const fetchAvailableItems = useCallback(async (keyword = "") => {
     setLoadingItems(true);
     try {
@@ -112,7 +95,7 @@ export function useQuotationItemsAndWorkflow(
         LocalId: "",
         Keyword: "",
         PageNum: 1,
-        PageSize: 100,
+        PageSize: 1000,
       });
       const list = extractApiList<SubmissionItem>(data);
       const mapped = list.map((it: any) => ({
@@ -150,6 +133,7 @@ export function useQuotationItemsAndWorkflow(
     itemForm.setFieldsValue({
       MaterialId: undefined,
       ItemId: undefined,
+      ItemCode: "",
       ItemName: "",
       ItemDate: defaultFromDate,
       FromDate: defaultFromDate,
@@ -212,6 +196,7 @@ export function useQuotationItemsAndWorkflow(
     itemForm.setFieldsValue({
       MaterialId: currentMaterialId,
       ItemId: currentMaterialId,
+      ItemCode: record.SystemCode || record.ItemCode || "",
       ItemName: currentItemName,
       ItemDate: parseDateSafe(record.ItemDate) || parsedFromDate,
       FromDate: parsedFromDate,
@@ -319,6 +304,7 @@ export function useQuotationItemsAndWorkflow(
         itemForm.setFieldsValue({
           MaterialId: undefined,
           ItemId: undefined,
+          ItemCode: "",
           ItemName: "",
           ItemDate: defaultFromDate,
           FromDate: defaultFromDate,
@@ -446,6 +432,7 @@ export function useQuotationItemsAndWorkflow(
     } catch (e: any) {
       console.error("Preview Excel Error:", e);
       message.error(e.message || "Tải lên và kiểm tra file Excel thất bại.");
+      setImportFileList([]);
       setPreviewResult(null);
     } finally {
       setPreviewing(false);
@@ -557,83 +544,6 @@ export function useQuotationItemsAndWorkflow(
     }
   };
 
-  // ---------------------------------------------------------------
-  // Workflow Handlers
-  // ---------------------------------------------------------------
-  const fetchWorkflowStatus = async (submissionId: any) => {
-    if (!submissionId) {
-      message.warning("Hạng mục này chưa có SubmissionId!");
-      return;
-    }
-    setCurrentSubmissionId(submissionId);
-    setIsWorkflowDrawerOpen(true);
-    setLoadingWorkflow(true);
-    try {
-      const data = await quotationsApi.getSubmissionStatus({
-        SubmissionId: Number(submissionId),
-        PageNum: 1,
-        PageSize: 20,
-      });
-      setWorkflowData(extractApiList(data));
-    } catch (e: any) {
-      message.error("Không thể tải trạng thái quy trình duyệt.");
-    } finally {
-      setLoadingWorkflow(false);
-    }
-  };
-
-  const openRowDetail = async (record: any) => {
-    setSelectedWorkflowRow(record);
-    setRowDetailQnty(Number(record.Qnty || 0));
-    setRowDetailUnitPrice(Number(record.UnitPrice || 0));
-    setRowDetailRemarks(record.Remarks || "");
-    setRowDetailDecision(record.ApprovalStatus || record.ApprovalDecision || "");
-    setIsRowDetailOpen(true);
-    setLoadingProcessingStatus(true);
-    try {
-      const data = await quotationsApi.getProcessingStatuses({
-        DisplayMode: "official_with_role",
-        Language: language || "vi",
-        WSId: "",
-      });
-      setProcessingStatusList(extractApiList(data));
-    } catch (e: any) {
-      setProcessingStatusList([]);
-    } finally {
-      setLoadingProcessingStatus(false);
-    }
-  };
-
-  const handleSaveRowDetail = async () => {
-    if (!selectedWorkflowRow) return;
-    setSavingRowDetail(true);
-    try {
-      await quotationsApi.updateSubmissionReview(
-        {
-          SubmissionDetail: [
-            {
-              AssignmentId: selectedWorkflowRow.AssignmentId || selectedWorkflowRow.LocalId,
-              WorkType: "quotation",
-              ApprovalDecision: rowDetailDecision,
-              WorkCat: "contracted_quantity",
-              Qnty: rowDetailQnty,
-              UnitPrice: rowDetailUnitPrice,
-              Remarks: rowDetailRemarks,
-            },
-          ],
-        },
-        "update_detail_all_work_type"
-      );
-      message.success("Lưu quyết định thành công!");
-      setIsRowDetailOpen(false);
-      fetchWorkflowStatus(currentSubmissionId);
-    } catch (e: any) {
-      message.error(e.message || "Lưu thất bại.");
-    } finally {
-      setSavingRowDetail(false);
-    }
-  };
-
   return {
     submissions,
     setSubmissions,
@@ -669,27 +579,5 @@ export function useQuotationItemsAndWorkflow(
     handlePreviewExcel,
     handleRevalidateImport,
     handleExecuteImport,
-    isWorkflowDrawerOpen,
-    setIsWorkflowDrawerOpen,
-    workflowData,
-    loadingWorkflow,
-    currentSubmissionId,
-    selectedWorkflowRow,
-    isRowDetailOpen,
-    setIsRowDetailOpen,
-    processingStatusList,
-    loadingProcessingStatus,
-    rowDetailDecision,
-    setRowDetailDecision,
-    rowDetailQnty,
-    setRowDetailQnty,
-    rowDetailUnitPrice,
-    setRowDetailUnitPrice,
-    rowDetailRemarks,
-    setRowDetailRemarks,
-    savingRowDetail,
-    fetchWorkflowStatus,
-    openRowDetail,
-    handleSaveRowDetail,
   };
 }

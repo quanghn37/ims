@@ -24,6 +24,7 @@ import {
   IconTrash,
   IconSend,
   IconArrowBackUp,
+  IconX,
 } from "@tabler/icons-react";
 import ActionIconButton from "@/components/common/ActionIconButton";
 import dayjs from "dayjs";
@@ -303,8 +304,10 @@ export default function StockInEditTab({
   const [editingItem, setEditingItem] = useState<StockItemDetail | null>(null);
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
 
-  // Nếu phiếu nhập đã có chi tiết thì xám thông tin header
+  // Nếu phiếu nhập đã có chi tiết hoặc không còn trạng thái Đang lập thì khóa thông tin header
+  const isHeaderReadOnly = isEditing && !isApprovalStatusZero;
   const isHeaderDisabled = Boolean(
+    isHeaderReadOnly ||
     (items && items.length > 0) ||
     (editingReceipt?.items && editingReceipt.items.length > 0)
   );
@@ -415,6 +418,12 @@ export default function StockInEditTab({
     }
   };
 
+  const normalizeTaxRate = (raw: any) => {
+    const n = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : 0;
+    return n > 1 ? n / 100 : n;
+  };
+  const numLocale = language === "en" ? "en-US" : "vi-VN";
+
   const totalQty = useMemo(
     () => items.reduce((sum, i) => sum + (Number(i.Qnty ?? i.actualQty) || 0), 0),
     [items]
@@ -427,9 +436,9 @@ export default function StockInEditTab({
     () =>
       items.reduce((sum, i) => {
         const rawAmount = Number(i.Amount ?? i.totalPrice ?? (Number(i.UnitPrice || 0) * Number(i.Qnty || 0)));
-        const taxRate = i.TaxRate !== undefined && i.TaxRate !== null ? Number(i.TaxRate) : 0.1;
+        const taxRate = normalizeTaxRate(i.TaxRate);
         const taxVal =
-          i.TaxAmount !== undefined && i.TaxAmount !== null
+          i.TaxAmount !== undefined && i.TaxAmount !== null && String(i.TaxAmount) !== ""
             ? Number(i.TaxAmount)
             : rawAmount * taxRate;
         return sum + taxVal;
@@ -652,8 +661,8 @@ export default function StockInEditTab({
         render: (val, r) => {
           const q = val !== undefined ? val : r.actualQty;
           return (
-            <Text style={{ color: "#262626", fontSize: 12 }}>
-              {Number(q || 0).toLocaleString("vi-VN")}
+            <Text style={{ color: "#123443", fontSize: 12.5 }}>
+              {Number(q || 0).toLocaleString(numLocale)}
             </Text>
           );
         },
@@ -667,8 +676,8 @@ export default function StockInEditTab({
         render: (val, r) => {
           const p = val !== undefined ? val : r.unitPrice;
           return (
-            <Text style={{ color: "#262626", fontSize: 12 }}>
-              {Number(p || 0).toLocaleString("vi-VN")}
+            <Text style={{ color: "#123443", fontSize: 12.5 }}>
+              {Number(p || 0).toLocaleString(numLocale)}
             </Text>
           );
         },
@@ -687,8 +696,8 @@ export default function StockInEditTab({
               ? r.totalPrice
               : Number(r.Qnty ?? r.actualQty ?? 0) * Number(r.UnitPrice ?? r.unitPrice ?? 0);
           return (
-            <Text style={{ color: "#262626", fontSize: 12 }}>
-              {Number(a || 0).toLocaleString("vi-VN")}
+            <Text style={{ color: "#123443", fontSize: 12.5 }}>
+              {Number(a || 0).toLocaleString(numLocale)}
             </Text>
           );
         },
@@ -701,12 +710,12 @@ export default function StockInEditTab({
         align: "right",
         render: (val, r) => {
           const rawAmount = Number(r.Amount ?? r.totalPrice ?? (Number(r.UnitPrice || 0) * Number(r.Qnty || 0)));
-          const taxRate = r.TaxRate !== undefined && r.TaxRate !== null ? Number(r.TaxRate) : 0.1;
+          const taxRate = normalizeTaxRate(r.TaxRate);
           const taxVal =
             val !== undefined && val !== null && val !== ""
               ? Number(val)
               : rawAmount * taxRate;
-          return <Text style={{ color: "#262626", fontSize: 12 }}>{taxVal.toLocaleString("vi-VN")}</Text>;
+          return <Text style={{ color: "#123443", fontSize: 12.5 }}>{taxVal.toLocaleString(numLocale)}</Text>;
         },
       },
       {
@@ -716,16 +725,30 @@ export default function StockInEditTab({
         align: "right",
         render: (_, r) => {
           const rawAmount = Number(r.Amount ?? r.totalPrice ?? (Number(r.UnitPrice || 0) * Number(r.Qnty || 0)));
-          const taxRate = r.TaxRate !== undefined && r.TaxRate !== null ? Number(r.TaxRate) : 0.1;
+          const taxRate = normalizeTaxRate(r.TaxRate);
           const taxVal =
-            r.TaxAmount !== undefined && r.TaxAmount !== null
+            r.TaxAmount !== undefined && r.TaxAmount !== null && String(r.TaxAmount) !== ""
               ? Number(r.TaxAmount)
               : rawAmount * taxRate;
           const totalWithVat = rawAmount + taxVal;
           return (
-            <Text style={{ color: "#262626", fontSize: 12 }}>
-              {totalWithVat.toLocaleString("vi-VN")}
+            <Text style={{ color: "#123443", fontSize: 12.5 }}>
+              {totalWithVat.toLocaleString(numLocale)}
             </Text>
+          );
+        },
+      },
+      {
+        title: t("table.remarks") || "Remarks",
+        dataIndex: "Remarks",
+        key: "Remarks",
+        width: 180,
+        render: (val, record) => {
+          const remarks = val || record.Remarks || record.note || "";
+          return (
+            <span style={{ color: "#123443", fontSize: 12.5 }} title={remarks}>
+              {remarks || "---"}
+            </span>
           );
         },
       },
@@ -929,27 +952,44 @@ export default function StockInEditTab({
           )}
 
           {/* Button Lưu & Xóa: Chỉ hiển thị khi tạo mới hoặc phiếu ở trạng thái Status = 0 */}
-          {(!isEditing || isApprovalStatusZero) && (
-            <Button
-              type="primary"
-              icon={<IconDeviceFloppy size={16} strokeWidth={2} />}
-              loading={submitting}
-              style={{
-                background: "#008f89",
-                borderColor: "#008f89",
-                height: 32,
-                borderRadius: 6,
-                fontWeight: 500,
-                fontSize: 13,
-                boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
-                display: "inline-flex",
-                alignItems: "center",
-              }}
-              onClick={() => form.submit()}
-            >
-              {t.common.save || "Lưu"}
-            </Button>
-          )}
+          {(!isEditing || isApprovalStatusZero) && (() => {
+            const hasSubmitCta = Boolean(isEditing && resolvedTransactionId && items && items.length > 0 && isApprovalStatusZero);
+            return (
+              <Button
+                type={hasSubmitCta ? "default" : "primary"}
+                icon={<IconDeviceFloppy size={16} strokeWidth={2} />}
+                loading={submitting}
+                style={
+                  hasSubmitCta
+                    ? {
+                        background: "#FFFFFF",
+                        borderColor: "#008f89",
+                        color: "#008f89",
+                        height: 32,
+                        borderRadius: 6,
+                        fontWeight: 500,
+                        fontSize: 13,
+                        display: "inline-flex",
+                        alignItems: "center",
+                      }
+                    : {
+                        background: "#008f89",
+                        borderColor: "#008f89",
+                        height: 32,
+                        borderRadius: 6,
+                        fontWeight: 500,
+                        fontSize: 13,
+                        boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                      }
+                }
+                onClick={() => form.submit()}
+              >
+                {t.common.save || "Lưu"}
+              </Button>
+            );
+          })()}
 
           {isEditing && onDeleteReceipt && editingReceipt && isApprovalStatusZero && (
             <Popconfirm
@@ -981,7 +1021,18 @@ export default function StockInEditTab({
               </Button>
             </Popconfirm>
           )}
-          <Button onClick={onClose} style={{ height: 32, borderRadius: 6, borderColor: "#dce5e6", fontSize: 13 }}>
+          <Button
+            icon={<IconX size={15} strokeWidth={1.8} />}
+            onClick={onClose}
+            style={{
+              height: 32,
+              borderRadius: 6,
+              borderColor: "#dce5e6",
+              fontSize: 13,
+              display: "inline-flex",
+              alignItems: "center",
+            }}
+          >
             {t.common.close}
           </Button>
         </Space>
@@ -1009,7 +1060,6 @@ export default function StockInEditTab({
                     style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                     options={[
                       { value: "PO", label: t.receipt.typePO },
-                      { value: "Purchase", label: t.receipt.typePurchase },
                       { value: "TRANSFER", label: t.receipt.typeTransfer },
                       { value: "RETURN", label: t.receipt.typeReturn },
                       { value: "OTHER", label: t.receipt.typeOther },
@@ -1018,7 +1068,7 @@ export default function StockInEditTab({
                 </Form.Item>
               </Col>
 
-              {/* Cột 2: Đơn hàng PO */}
+              {/* Cột 2: CT tham chiếu */}
               <Col span={4} className="erp-info-cell">
                 <span className="erp-info-label">
                   {t.table.poCode}
@@ -1026,7 +1076,7 @@ export default function StockInEditTab({
                 <Form.Item name="poCode" style={{ margin: 0 }}>
                   <Input
                     variant="borderless"
-                    placeholder="Mã đơn hàng PO..."
+                    placeholder={language === "en" ? "Ref. document no..." : "Mã CT tham chiếu..."}
                     disabled={isHeaderDisabled}
                     style={{
                       padding: 0,
@@ -1043,7 +1093,7 @@ export default function StockInEditTab({
               {/* Cột 3: Hợp đồng */}
               <Col span={5} className="erp-info-cell">
                 <span className="erp-info-label">
-                  {t.table.contractCode} <span style={{ color: "#ff4d4f" }}>*</span>
+                  {t.table.contractCode}
                 </span>
                 <Form.Item name="contractCode" style={{ margin: 0 }}>
                   <Input
@@ -1126,6 +1176,7 @@ export default function StockInEditTab({
                     variant="borderless"
                     format="DD/MM/YYYY"
                     placeholder="Chọn ngày"
+                    disabled={isHeaderReadOnly}
                     style={{
                       padding: 0,
                       width: "100%",
@@ -1149,6 +1200,7 @@ export default function StockInEditTab({
                 >
                   <Input
                     variant="borderless"
+                    disabled={isHeaderReadOnly}
                     placeholder="vd: Phiếu nhập kho từ đơn hàng PO..."
                     style={{
                       padding: 0,
@@ -1191,7 +1243,7 @@ export default function StockInEditTab({
                 <span className="erp-info-label">
                   {t.table.status}
                 </span>
-                <div style={{ display: "flex", alignItems: "center", height: 24, paddingLeft: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", height: 24 }}>
                   <ApprovalBadge
                     val={editingReceipt?.Status ?? editingReceipt?.StatusCode ?? 0}
                     record={editingReceipt}
@@ -1210,24 +1262,14 @@ export default function StockInEditTab({
 
       {/* SECTION II: DANH MỤC VẬT TƯ / THIẾT BỊ NHẬP KHO */}
       <div>
-        {/* Scoped CSS for stockin items table */}
-        <style jsx global>{`
-          .stockin-reconcile-table .ant-table-thead > tr > th {
-            background: #f7fbfa !important;
-            color: #123443 !important;
-            font-size: 12px !important;
-            font-weight: 600 !important;
-            border-color: #dce5e6 !important;
-          }
-        `}</style>
-
         <ErpDetailCard
           title={t.section.materialInfo}
           actions={
             <Space size={8}>
               <Button
-                icon={<IconRefresh size={16} strokeWidth={1.8} />}
+                icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
                 onClick={onRefreshItems}
+                loading={loadingItems}
                 style={{ height: 32, borderRadius: 6, borderColor: "#dce5e6", fontSize: 13 }}
               >
                 {t.common.refresh}
@@ -1257,35 +1299,37 @@ export default function StockInEditTab({
         >
           <Table
             className="erp-detail-table"
+            tableLayout="fixed"
+            bordered
             components={{ header: { cell: ResizableTitle } }}
             rowKey="id"
-            size="middle"
+            size="small"
             columns={tableColumns}
             dataSource={items}
             loading={loadingItems}
             pagination={false}
-            scroll={{ x: scrollX }}
+            scroll={{ x: scrollX, y: 400 }}
             summary={() => {
-              const qntyIndex = tableColumns.findIndex(
-                (col: any) => (col.key || col.dataIndex) === "Qnty"
+              if (items.length === 0) return null;
+              const summaryValueKeys = new Set(["Qnty", "Amount", "TaxAmount", "totalWithVat"]);
+              const firstSummaryIdx = tableColumns.findIndex((col: any) =>
+                summaryValueKeys.has(String(col.key ?? col.dataIndex ?? ""))
               );
-              const colSpanBeforeQty = qntyIndex > 0 ? qntyIndex : 1;
+              const colSpanBeforeQty = firstSummaryIdx > 0 ? firstSummaryIdx : 1;
               const remainingColumns = tableColumns.slice(colSpanBeforeQty);
 
               return (
                 <Table.Summary fixed>
-                  <Table.Summary.Row style={{ background: "#eef8f6", fontWeight: "bold" }}>
-                    <Table.Summary.Cell index={0} colSpan={colSpanBeforeQty} align="center">
+                  <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                    <Table.Summary.Cell index={0} colSpan={colSpanBeforeQty} align="left">
                       <span
                         style={{
                           fontWeight: 700,
                           color: "#123443",
-                          fontSize: 13,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.5px",
+                          fontSize: 12.5,
                         }}
                       >
-                        {t.table.total ? t.table.total.replace(/:$/, "") : "TỔNG CỘNG"}
+                        {language === "en" ? "Σ Total" : "Σ Tổng cộng"}
                       </span>
                     </Table.Summary.Cell>
 
@@ -1297,29 +1341,29 @@ export default function StockInEditTab({
                       if (key === "Qnty") {
                         return (
                           <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
-                            <Text strong style={{ color: "#123443" }}>{totalQty.toLocaleString("vi-VN")}</Text>
+                            <Text strong style={{ color: "#123443", fontSize: 12.5 }}>{totalQty.toLocaleString(numLocale)}</Text>
                           </Table.Summary.Cell>
                         );
                       }
                       if (key === "Amount") {
                         return (
                           <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
-                            <Text strong style={{ color: "#123443" }}>{totalAmount.toLocaleString("vi-VN")}</Text>
+                            <Text strong style={{ color: "#123443", fontSize: 12.5 }}>{totalAmount.toLocaleString(numLocale)}</Text>
                           </Table.Summary.Cell>
                         );
                       }
                       if (key === "TaxAmount") {
                         return (
                           <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
-                            <Text strong style={{ color: "#123443" }}>{totalTaxAmount.toLocaleString("vi-VN")}</Text>
+                            <Text strong style={{ color: "#123443", fontSize: 12.5 }}>{totalTaxAmount.toLocaleString(numLocale)}</Text>
                           </Table.Summary.Cell>
                         );
                       }
                       if (key === "totalWithVat") {
                         return (
                           <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
-                            <Text strong style={{ color: "#123443", fontSize: 13 }}>
-                              {(totalAmount + totalTaxAmount).toLocaleString("vi-VN")}
+                            <Text strong style={{ color: "#008f89", fontSize: 12.5 }}>
+                              {(totalAmount + totalTaxAmount).toLocaleString(numLocale)}
                             </Text>
                           </Table.Summary.Cell>
                         );

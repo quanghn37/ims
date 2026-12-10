@@ -12,6 +12,8 @@ import {
   Input,
   InputNumber,
   Tooltip,
+  Popconfirm,
+  Segmented,
 } from "antd";
 import {
   FileExcelOutlined,
@@ -110,12 +112,14 @@ export default function ImportExcelModal({
 
   const [editedRows, setEditedRows] = useState<Record<number, QuotationImportRowPatch>>({});
   const [deletingLocalId, setDeletingLocalId] = useState<number | null>(null);
+  const [filterMode, setFilterMode] = useState<"all" | "error">("all");
 
   useEffect(() => {
     if (!open) {
       setImportFileList([]);
       setEditedRows({});
       setDeletingLocalId(null);
+      setFilterMode("all");
       onResetPreview();
     }
   }, [open]);
@@ -123,7 +127,14 @@ export default function ImportExcelModal({
   // Clear dirty map when CacheId changes (user uploaded a different file)
   useEffect(() => {
     setEditedRows({});
+    setFilterMode("all");
   }, [previewResult?.cacheId]);
+
+  useEffect(() => {
+    if ((previewResult?.invalidCount || 0) === 0 && Object.keys(editedRows).length === 0) {
+      setFilterMode("all");
+    }
+  }, [previewResult?.invalidCount, editedRows]);
 
   const handleSelectFile = (file: any) => {
     setEditedRows({});
@@ -256,9 +267,20 @@ export default function ImportExcelModal({
     });
   }, [previewRows, editedRows]);
 
+  const filteredDisplayRows = useMemo(() => {
+    if (filterMode === "error") {
+      return displayRows.filter((row) => {
+        const isOk = row.IsValid === true || row.IsValid === 1;
+        const isEdited = Boolean(editedRows[Number(row.LocalId)]);
+        return !isOk || isEdited;
+      });
+    }
+    return displayRows;
+  }, [displayRows, filterMode, editedRows]);
+
   const totalQnty = useMemo(
-    () => displayRows.reduce((sum, r) => sum + parseNumericValue(r.Qnty), 0),
-    [displayRows]
+    () => filteredDisplayRows.reduce((sum, r) => sum + parseNumericValue(r.Qnty), 0),
+    [filteredDisplayRows]
   );
 
   const isBusy = previewing || revalidating || importing;
@@ -517,14 +539,22 @@ export default function ImportExcelModal({
         render: (_: any, record: ImportPreviewRow) => {
           const isDeletingThis = deletingLocalId === Number(record.LocalId);
           return (
-            <ActionIconButton
-              action="delete"
-              tooltip={isEn ? "Delete row" : "Xóa dòng"}
-              size="small"
-              loading={isDeletingThis}
-              disabled={isBusy && !isDeletingThis}
-              onClick={() => handleDeleteRow(record)}
-            />
+            <Popconfirm
+              title={isEn ? "Delete this row?" : "Bạn chắc chắn muốn xóa dòng này?"}
+              onConfirm={() => handleDeleteRow(record)}
+              okText={t.common.delete}
+              cancelText={t.common.cancel}
+              okButtonProps={{ danger: true }}
+              disabled={isBusy}
+            >
+              <ActionIconButton
+                action="delete"
+                tooltip={isEn ? "Delete row" : "Xóa dòng"}
+                size="small"
+                loading={isDeletingThis}
+                disabled={isBusy && !isDeletingThis}
+              />
+            </Popconfirm>
           );
         },
       },
@@ -686,7 +716,7 @@ export default function ImportExcelModal({
                     cell: ResizableTitle,
                   },
                 }}
-                dataSource={displayRows}
+                dataSource={filteredDisplayRows}
                 columns={mergedColumns as any}
                 rowKey={(rec, index) =>
                   rec.LocalId !== undefined && rec.LocalId !== null
@@ -704,7 +734,9 @@ export default function ImportExcelModal({
                   <Table.Summary fixed>
                     <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
                       <Table.Summary.Cell index={0} colSpan={4}>
-                        <span style={{ color: "#123443" }}>Σ Tổng cộng</span>
+                        <span style={{ color: "#123443" }}>
+                          {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                        </span>
                       </Table.Summary.Cell>
                       <Table.Summary.Cell index={4} align="right">
                         <span style={{ color: "#123443" }}>
@@ -720,7 +752,7 @@ export default function ImportExcelModal({
           </div>
         )}
 
-        {/* CHÂN CỬA SỔ DUY NHẤT: THỐNG KÊ & NÚT THAO TÁC (CANH PHẢI) */}
+        {/* CHÂN CỬA SỔ DUY NHẤT: LỌC NHANH + THỐNG KÊ & NÚT THAO TÁC (CANH PHẢI) */}
         <div
           style={{
             display: "flex",
@@ -731,6 +763,37 @@ export default function ImportExcelModal({
             flexWrap: "wrap",
           }}
         >
+          {previewResult &&
+            !previewing &&
+            ((previewResult.invalidCount || 0) > 0 || filterMode === "error") && (
+              <Segmented
+                size="middle"
+                value={filterMode}
+                onChange={(val) => setFilterMode(val as "all" | "error")}
+                options={[
+                  {
+                    label: isEn
+                      ? `All (${previewResult.total || 0})`
+                      : `Tất cả (${previewResult.total || 0})`,
+                    value: "all",
+                  },
+                  {
+                    label: (
+                      <span style={{ color: filterMode === "error" ? "#dc2626" : undefined }}>
+                        {isEn
+                          ? `Errors (${previewResult.invalidCount || 0})`
+                          : `Chỉ dòng lỗi (${previewResult.invalidCount || 0})`}
+                      </span>
+                    ),
+                    value: "error",
+                  },
+                ]}
+                style={{
+                  marginRight: "auto",
+                  borderRadius: 6,
+                }}
+              />
+            )}
           {previewResult && !previewing && (
             <div
               title={previewResult.message || undefined}

@@ -51,6 +51,7 @@ export interface ErpAttachmentsModalProps {
   onUploadAttachment?: (options: any, folder: AttachmentFolderKey) => void;
   onDeleteAttachment?: (id: string) => void;
   maxSizeMB?: number;
+  readOnly?: boolean;
 }
 
 export default function ErpAttachmentsModal({
@@ -61,6 +62,7 @@ export default function ErpAttachmentsModal({
   onUploadAttachment,
   onDeleteAttachment,
   maxSizeMB = 50,
+  readOnly = false,
 }: ErpAttachmentsModalProps) {
   const { t, language } = useTranslation();
 
@@ -271,15 +273,17 @@ export default function ErpAttachmentsModal({
               size="small"
             />
           </a>
-          <Popconfirm
-            title={language === "en" ? "Are you sure you want to delete this file?" : "Bạn muốn xóa tệp này?"}
-            onConfirm={() => onDeleteAttachment?.(record.id)}
-            okText={t.common.delete}
-            cancelText={t.common.cancel}
-            okButtonProps={{ danger: true }}
-          >
-            <ActionIconButton action="delete" tooltip={t.common.delete} size="small" />
-          </Popconfirm>
+          {!readOnly && (
+            <Popconfirm
+              title={language === "en" ? "Are you sure you want to delete this file?" : "Bạn muốn xóa tệp này?"}
+              onConfirm={() => onDeleteAttachment?.(record.id)}
+              okText={t.common.delete}
+              cancelText={t.common.cancel}
+              okButtonProps={{ danger: true }}
+            >
+              <ActionIconButton action="delete" tooltip={t.common.delete} size="small" />
+            </Popconfirm>
+          )}
         </div>
       ),
     },
@@ -315,40 +319,42 @@ export default function ErpAttachmentsModal({
 
           {/* Dãy nút tác vụ ở bên phải: Tải tệp lên & Đóng (Đã bỏ Đã chọn và Xóa hàng loạt) */}
           <Space size={8}>
-            <Upload
-              beforeUpload={(file) => {
-                const isLtMax = file.size / 1024 / 1024 <= maxSizeMB;
-                if (!isLtMax) {
-                  message.error(
-                    language === "en"
-                      ? `File must be smaller than ${maxSizeMB}MB!`
-                      : `Kích thước tệp không được vượt quá ${maxSizeMB}MB!`
-                  );
-                  return Upload.LIST_IGNORE;
-                }
-                return true;
-              }}
-              customRequest={(options) => {
-                const targetFolder = selectedFolder === "all" ? "project_docs" : selectedFolder;
-                onUploadAttachment?.(options, targetFolder);
-              }}
-              showUploadList={false}
-            >
-              <Button
-                icon={<IconUpload size={15} strokeWidth={1.8} />}
-                type="primary"
-                style={{
-                  background: "#10B981",
-                  borderColor: "#10B981",
-                  borderRadius: 6,
-                  height: 32,
-                  fontSize: 13,
-                  fontWeight: 600,
+            {!readOnly && (
+              <Upload
+                beforeUpload={(file) => {
+                  const isLtMax = file.size / 1024 / 1024 <= maxSizeMB;
+                  if (!isLtMax) {
+                    message.error(
+                      language === "en"
+                        ? `File must be smaller than ${maxSizeMB}MB!`
+                        : `Kích thước tệp không được vượt quá ${maxSizeMB}MB!`
+                    );
+                    return Upload.LIST_IGNORE;
+                  }
+                  return true;
                 }}
+                customRequest={(options) => {
+                  const targetFolder = selectedFolder === "all" ? "project_docs" : selectedFolder;
+                  onUploadAttachment?.(options, targetFolder);
+                }}
+                showUploadList={false}
               >
-                {language === "en" ? "Upload File" : "Tải tệp lên"}
-              </Button>
-            </Upload>
+                <Button
+                  icon={<IconUpload size={15} strokeWidth={1.8} />}
+                  type="primary"
+                  style={{
+                    background: "#10B981",
+                    borderColor: "#10B981",
+                    borderRadius: 6,
+                    height: 32,
+                    fontSize: 13,
+                    fontWeight: 600,
+                  }}
+                >
+                  {language === "en" ? "Upload File" : "Tải tệp lên"}
+                </Button>
+              </Upload>
+            )}
 
             <Button
               onClick={onCancel}

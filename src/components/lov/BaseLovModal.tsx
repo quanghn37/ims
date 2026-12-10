@@ -140,6 +140,8 @@ export function BaseLovModal<T = any>({
         </div>
 
         <Table
+          className="erp-detail-table"
+          bordered
           size="small"
           tableLayout="fixed"
           components={{ header: { cell: ResizableTitle } }}

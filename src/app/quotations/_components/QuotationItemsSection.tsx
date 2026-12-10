@@ -1,23 +1,24 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useMemo } from "react";
 import {
   Button,
   Table,
-  Tooltip,
   Popconfirm,
   Space,
   Typography,
+  Empty,
 } from "antd";
 import {
-  IconSettings,
   IconPlus,
   IconFileSpreadsheet,
+  IconRefresh,
 } from "@tabler/icons-react";
 import ActionIconButton from "@/components/common/ActionIconButton";
 import { parseDateSafe } from "./types";
 import { SubmissionItem } from "@/types";
 import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import { useTranslation } from "@/locales/LanguageContext";
 import ErpDetailCard from "@/components/common/ErpDetailCard";
 
@@ -25,6 +26,15 @@ const { Text } = Typography;
 
 function ExcelIcon() {
   return <IconFileSpreadsheet size={16} strokeWidth={1.8} style={{ color: "#16A34A" }} />;
+}
+
+function escapeRegExp(str: string) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function normalizeTaxRateDecimal(raw: any): number {
+  const num = Number(raw) || 0;
+  return num > 1 ? num / 100 : num;
 }
 
 interface QuotationItemsSectionProps {
@@ -36,6 +46,7 @@ interface QuotationItemsSectionProps {
   onOpenAddItem?: () => void;
   onOpenEditItem?: (record: any) => void;
   onDeleteSubmission?: (submissionId: any) => void;
+  onRefreshSubmissions?: () => void;
   onOpenImportExcel?: () => void;
 }
 
@@ -48,9 +59,12 @@ export default function QuotationItemsSection({
   onOpenAddItem,
   onOpenEditItem,
   onDeleteSubmission,
+  onRefreshSubmissions,
   onOpenImportExcel,
 }: QuotationItemsSectionProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const isEn = language === "en";
+  const numLocale = isEn ? "en-US" : "vi-VN";
 
   const initialSubmissionColumns = useMemo(
     () => [
@@ -90,9 +104,13 @@ export default function QuotationItemsSection({
         key: "Description",
         width: 240,
         render: (val: string, r: any) => {
-          const desc = val || r.Description || r.ItemName || "";
-          const matchParen = desc.match(/\(([^)]+)\)/);
-          const cleanDesc = matchParen ? desc.replace(/\([^)]+\)/, "").trim() : desc;
+          const desc = String(val || r.Description || r.ItemName || "");
+          const sCode = String(r.SystemCode || r.ItemCode || "")
+            .replace(/^\(|\)$/g, "")
+            .trim();
+          const cleanDesc = sCode
+            ? desc.replace(new RegExp(`\\s*\\(${escapeRegExp(sCode)}\\)`, "gi"), "").trim()
+            : desc.trim();
           return (
             <div
               style={{
@@ -101,7 +119,7 @@ export default function QuotationItemsSection({
                 wordBreak: "break-word",
               }}
             >
-              {cleanDesc || "Vật tư trong bảng giá"}
+              {cleanDesc || (isEn ? "Quotation Item" : "Vật tư trong bảng giá")}
             </div>
           );
         },
@@ -110,10 +128,10 @@ export default function QuotationItemsSection({
         title: t.table.unit,
         dataIndex: "Unit",
         key: "Unit",
-        width: 55,
+        width: 60,
         align: "center" as const,
         render: (val: string) => (
-          <span style={{ color: "#123443", fontSize: 12 }}>{val || "Cái"}</span>
+          <span style={{ color: "#123443", fontSize: 12.5 }}>{val || "---"}</span>
         ),
       },
       {
@@ -121,10 +139,10 @@ export default function QuotationItemsSection({
         dataIndex: "Qnty",
         key: "Qnty",
         align: "right" as const,
-        width: 75,
+        width: 80,
         render: (val: number) => (
-          <span style={{ color: "#123443", fontSize: 12 }}>
-            {Number(val || 0).toLocaleString("vi-VN")}
+          <span style={{ color: "#123443", fontSize: 12.5 }}>
+            {Number(val || 0).toLocaleString(numLocale)}
           </span>
         ),
       },
@@ -133,10 +151,10 @@ export default function QuotationItemsSection({
         dataIndex: "UnitPrice",
         key: "UnitPrice",
         align: "right" as const,
-        width: 95,
+        width: 105,
         render: (val: number) => (
-          <span style={{ color: "#123443", fontSize: 12 }}>
-            {Number(val || 0).toLocaleString("vi-VN")}
+          <span style={{ color: "#123443", fontSize: 12.5 }}>
+            {Number(val || 0).toLocaleString(numLocale)}
           </span>
         ),
       },
@@ -145,14 +163,14 @@ export default function QuotationItemsSection({
         dataIndex: "Amount",
         key: "Amount",
         align: "right" as const,
-        width: 105,
+        width: 115,
         render: (val: number, r: any) => {
           const rawAmount = Number(
             val ?? Number(r.UnitPrice || 0) * Number(r.Qnty || 0)
           );
           return (
-            <span style={{ color: "#123443", fontSize: 12 }}>
-              {rawAmount.toLocaleString("vi-VN")}
+            <span style={{ color: "#123443", fontSize: 12.5 }}>
+              {rawAmount.toLocaleString(numLocale)}
             </span>
           );
         },
@@ -161,20 +179,23 @@ export default function QuotationItemsSection({
         title: t.table.tax,
         dataIndex: "TaxRate",
         key: "TaxRate",
-        width: 60,
+        width: 65,
         align: "center" as const,
-        render: (val: number) => (
-          <span style={{ color: "#475569", fontSize: 12 }}>
-            {`${((Number(val) || 0) * 100).toFixed(0)}%`}
-          </span>
-        ),
+        render: (val: number) => {
+          const rateDecimal = normalizeTaxRateDecimal(val);
+          return (
+            <span style={{ color: "#475569", fontSize: 12.5 }}>
+              {`${(rateDecimal * 100).toFixed(0)}%`}
+            </span>
+          );
+        },
       },
       {
         title: t.table.taxAmount,
         dataIndex: "TaxAmount",
         key: "TaxAmount",
         align: "right" as const,
-        width: 85,
+        width: 95,
         render: (val: any, r: any) => {
           const rawAmount = Number(
             r.Amount ?? Number(r.UnitPrice || 0) * Number(r.Qnty || 0)
@@ -182,10 +203,10 @@ export default function QuotationItemsSection({
           const taxVal =
             val !== undefined && val !== null && val !== ""
               ? Number(val)
-              : rawAmount * (Number(r.TaxRate) || 0);
+              : rawAmount * normalizeTaxRateDecimal(r.TaxRate);
           return (
-            <span style={{ color: "#123443", fontSize: 12 }}>
-              {taxVal.toLocaleString("vi-VN")}
+            <span style={{ color: "#123443", fontSize: 12.5 }}>
+              {taxVal.toLocaleString(numLocale)}
             </span>
           );
         },
@@ -194,7 +215,7 @@ export default function QuotationItemsSection({
         title: t.table.totalVat,
         key: "TotalAmountWithVat",
         align: "right" as const,
-        width: 110,
+        width: 120,
         render: (_: any, r: any) => {
           const rawAmount = Number(
             r.Amount ?? Number(r.UnitPrice || 0) * Number(r.Qnty || 0)
@@ -202,11 +223,11 @@ export default function QuotationItemsSection({
           const taxVal =
             r.TaxAmount !== undefined && r.TaxAmount !== null && r.TaxAmount !== ""
               ? Number(r.TaxAmount)
-              : rawAmount * (Number(r.TaxRate) || 0);
+              : rawAmount * normalizeTaxRateDecimal(r.TaxRate);
           const totalVat = rawAmount + taxVal;
           return (
-            <span style={{ color: "#123443", fontSize: 12 }}>
-              {totalVat.toLocaleString("vi-VN")}
+            <span style={{ color: "#123443", fontSize: 12.5 }}>
+              {totalVat.toLocaleString(numLocale)}
             </span>
           );
         },
@@ -249,15 +270,31 @@ export default function QuotationItemsSection({
         },
       },
       {
-        title: (
-          <Tooltip title={t.table.action}>
-            <IconSettings size={15} strokeWidth={1.8} style={{ color: "#718894" }} />
-          </Tooltip>
-        ),
+        title: isEn ? "Remarks" : "Ghi chú",
+        dataIndex: "Remarks",
+        key: "Remarks",
+        width: 180,
+        align: "left" as const,
+        ellipsis: true,
+        render: (val: string, r: any) => {
+          const remarks = String(val || r.Remarks || r.remarks || "").trim();
+          return (
+            <span
+              title={remarks}
+              style={{ color: remarks ? "#123443" : "#94A3B8", fontSize: 12.5 }}
+            >
+              {remarks || "---"}
+            </span>
+          );
+        },
+      },
+      {
+        title: "",
         key: "action",
         width: 80,
         align: "center" as const,
         fixed: "right" as const,
+        cannotHide: true,
         render: (_: any, record: any) => {
           const rawEditable = record.EditAble ?? record.Editable;
           const isItemReadOnly =
@@ -300,92 +337,15 @@ export default function QuotationItemsSection({
         },
       },
     ],
-    [onOpenEditItem, onDeleteSubmission, isReadOnly, editingContract, t]
+    [onOpenEditItem, onDeleteSubmission, isReadOnly, editingContract, t, isEn, numLocale]
   );
 
-  const STORAGE_KEY_QUOTATION_ITEMS = "QUOTATION_ITEM_COL_WIDTHS";
-  const [itemColumns, setItemColumns] = useState<any[]>(() => {
-    let savedMap: Record<string, number> = {};
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY_QUOTATION_ITEMS);
-        if (saved) savedMap = JSON.parse(saved);
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    return initialSubmissionColumns.map((col) => {
-      const k = String(col.key || col.dataIndex);
-      return {
-        ...col,
-        width: col.key === "action" ? 75 : savedMap[k] || col.width,
-      };
-    });
+  const { tableColumns, scrollX: detailScrollX } = usePersistedTableColumns({
+    tableKey: "QUOTATION_ITEM_COL_WIDTHS_v3",
+    columns: initialSubmissionColumns as any,
+    actionColumnKey: "action",
+    defaultScrollX: 1200,
   });
-
-  useEffect(() => {
-    let savedMap: Record<string, number> = {};
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_QUOTATION_ITEMS);
-      if (saved) savedMap = JSON.parse(saved);
-    } catch (e) {
-      console.error(e);
-    }
-    setItemColumns(
-      initialSubmissionColumns.map((col) => {
-        const k = String(col.key || col.dataIndex);
-        return {
-          ...col,
-          width: col.key === "action" ? 75 : savedMap[k] || col.width,
-        };
-      })
-    );
-  }, [initialSubmissionColumns]);
-
-  const handleResizeItemColumn =
-    (index: number) =>
-    (_: any, { size }: { size: { width: number } }) => {
-      setItemColumns((prev) => {
-        const next = [...prev];
-        next[index] = {
-          ...next[index],
-          width: Math.max(size.width, 50),
-        };
-        try {
-          const widthMap: Record<string, number> = {};
-          next.forEach((c) => {
-            const k = String(c.key || c.dataIndex);
-            if (c.width) widthMap[k] = c.width;
-          });
-          localStorage.setItem(
-            STORAGE_KEY_QUOTATION_ITEMS,
-            JSON.stringify(widthMap)
-          );
-        } catch (e) {
-          console.error("Lỗi lưu kích thước cột:", e);
-        }
-        return next;
-      });
-    };
-
-  const resizableSubmissionColumns = useMemo(
-    () =>
-      itemColumns.map((col, index) => ({
-        ...col,
-        onHeaderCell: (column: any) => ({
-          width: column.width,
-          onResize: handleResizeItemColumn(index),
-        }),
-      })),
-    [itemColumns]
-  );
-
-  const detailScrollX = useMemo(() => {
-    return resizableSubmissionColumns.reduce(
-      (sum: number, col: any) => sum + (Number(col.width) || 100),
-      0
-    );
-  }, [resizableSubmissionColumns]);
 
   if (!isEditing) {
     return (
@@ -410,155 +370,190 @@ export default function QuotationItemsSection({
     <ErpDetailCard
       title={t.section.materialInfo}
       actions={
-        !isReadOnly && (
-          <Space size={8}>
-            {onOpenImportExcel && (
-              <Button
-                icon={<ExcelIcon />}
-                onClick={onOpenImportExcel}
-                style={{
-                  borderColor: "#dce5e6",
-                  background: "#FFFFFF",
-                  color: "#334155",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  height: 32,
-                  borderRadius: 6,
-                }}
-              >
-                {t.common.importExcel}
-              </Button>
-            )}
-            {onOpenAddItem && (
-              <Button
-                icon={<IconPlus size={16} strokeWidth={2} style={{ color: "#008f89" }} />}
-                style={{
-                  borderColor: "#dce5e6",
-                  background: "#FFFFFF",
-                  color: "#334155",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  height: 32,
-                  borderRadius: 6,
-                }}
-                onClick={onOpenAddItem}
-              >
-                {t.quotation.addMaterial}
-              </Button>
-            )}
-          </Space>
-        )
+        <Space size={8}>
+          {onRefreshSubmissions && (
+            <Button
+              icon={<IconRefresh size={15} strokeWidth={1.8} style={{ color: "#008f89" }} />}
+              onClick={onRefreshSubmissions}
+              loading={loadingSubmissions}
+              style={{
+                borderColor: "#dce5e6",
+                background: "#FFFFFF",
+                color: "#334155",
+                fontSize: 13,
+                fontWeight: 500,
+                height: 32,
+                borderRadius: 6,
+              }}
+            >
+              {t.common.refresh}
+            </Button>
+          )}
+          {!isReadOnly && onOpenImportExcel && (
+            <Button
+              icon={<ExcelIcon />}
+              onClick={onOpenImportExcel}
+              style={{
+                borderColor: "#dce5e6",
+                background: "#FFFFFF",
+                color: "#334155",
+                fontSize: 13,
+                fontWeight: 500,
+                height: 32,
+                borderRadius: 6,
+              }}
+            >
+              {t.common.importExcel}
+            </Button>
+          )}
+          {!isReadOnly && onOpenAddItem && (
+            <Button
+              icon={<IconPlus size={16} strokeWidth={2} style={{ color: "#008f89" }} />}
+              style={{
+                borderColor: "#dce5e6",
+                background: "#FFFFFF",
+                color: "#334155",
+                fontSize: 13,
+                fontWeight: 500,
+                height: 32,
+                borderRadius: 6,
+              }}
+              onClick={onOpenAddItem}
+            >
+              {t.quotation.addMaterial}
+            </Button>
+          )}
+        </Space>
       }
     >
+      {submissions.length === 0 && !loadingSubmissions ? (
+        <div style={{ padding: "28px 16px", textAlign: "center" }}>
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              <span style={{ color: "#718894", fontSize: 13 }}>
+                {isEn
+                  ? "No items in this price list yet."
+                  : "Chưa có vật tư nào trong bảng giá này."}
+              </span>
+            }
+          />
+        </div>
+      ) : (
+        <Table
+          className="erp-detail-table"
+          tableLayout="fixed"
+          components={{
+            header: {
+              cell: ResizableTitle,
+            },
+          }}
+          dataSource={submissions}
+          columns={tableColumns as any}
+          rowKey={(r, index) =>
+            r.id ?? r.SubmissionId ?? r.LocalId ?? `quotation_item_${index}`
+          }
+          loading={loadingSubmissions}
+          pagination={false}
+          size="small"
+          bordered
+          scroll={{ x: detailScrollX, y: 450 }}
+          summary={(pageData) => {
+            if (!pageData || pageData.length === 0) return null;
 
-      <Table
-        className="erp-detail-table"
-        tableLayout="fixed"
-        components={{
-          header: {
-            cell: ResizableTitle,
-          },
-        }}
-        dataSource={submissions}
-        columns={resizableSubmissionColumns}
-        rowKey={(r, index) =>
-          r.id ?? r.SubmissionId ?? r.LocalId ?? `quotation_item_${index}`
-        }
-        loading={loadingSubmissions}
-        pagination={false}
-        size="small"
-        bordered
-        scroll={{ x: detailScrollX, y: 450 }}
-        summary={(pageData) => {
-          let totalQnty = 0;
-          let totalAmount = 0;
-          let totalTax = 0;
+            let totalQnty = 0;
+            let totalAmount = 0;
+            let totalTax = 0;
 
-          pageData.forEach((item) => {
-            totalQnty += Number(item.Qnty || 0);
-            const raw = Number(
-              item.Amount ?? Number(item.UnitPrice || 0) * Number(item.Qnty || 0)
+            pageData.forEach((item) => {
+              totalQnty += Number(item.Qnty || 0);
+              const raw = Number(
+                item.Amount ?? Number(item.UnitPrice || 0) * Number(item.Qnty || 0)
+              );
+              const tax =
+                item.TaxAmount !== undefined &&
+                item.TaxAmount !== null &&
+                item.TaxAmount !== ""
+                  ? Number(item.TaxAmount)
+                  : raw * normalizeTaxRateDecimal(item.TaxRate);
+              totalAmount += raw;
+              totalTax += tax;
+            });
+
+            const grandTotal = totalAmount + totalTax;
+
+            const summaryValueKeys = new Set([
+              "Qnty",
+              "Amount",
+              "TaxAmount",
+              "TotalAmountWithVat",
+            ]);
+            const firstSummaryIdx = tableColumns.findIndex((col: any) =>
+              summaryValueKeys.has(String(col.key ?? col.dataIndex ?? ""))
             );
-            const tax =
-              item.TaxAmount !== undefined &&
-              item.TaxAmount !== null &&
-              item.TaxAmount !== ""
-                ? Number(item.TaxAmount)
-                : raw * (Number(item.TaxRate) || 0);
-            totalAmount += raw;
-            totalTax += tax;
-          });
+            const leadingSpan = firstSummaryIdx > 0 ? firstSummaryIdx : 1;
+            const remainingCols = tableColumns.slice(leadingSpan);
 
-          const grandTotal = totalAmount + totalTax;
+            return (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                  <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                    <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                      {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                    </Text>
+                  </Table.Summary.Cell>
 
-          return (
-            <Table.Summary fixed>
-              <Table.Summary.Row style={{ background: "#eef8f6", fontWeight: "bold" }}>
-                {resizableSubmissionColumns.map((col: any, index: number) => {
-                  const key = String(col.key || col.dataIndex || index);
-                  if (key === "ItemName" || key === "Description") {
+                  {remainingCols.map((col: any, idx: number) => {
+                    const index = leadingSpan + idx;
+                    const key = String(col.key ?? col.dataIndex ?? index);
+                    const fixedProps = col.fixed ? { fixed: col.fixed } : {};
+
+                    if (key === "Qnty") {
+                      return (
+                        <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                          <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                            {totalQnty.toLocaleString(numLocale)}
+                          </Text>
+                        </Table.Summary.Cell>
+                      );
+                    }
+                    if (key === "Amount") {
+                      return (
+                        <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                          <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                            {totalAmount.toLocaleString(numLocale)}
+                          </Text>
+                        </Table.Summary.Cell>
+                      );
+                    }
+                    if (key === "TaxAmount") {
+                      return (
+                        <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                          <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                            {totalTax.toLocaleString(numLocale)}
+                          </Text>
+                        </Table.Summary.Cell>
+                      );
+                    }
+                    if (key === "TotalAmountWithVat") {
+                      return (
+                        <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                          <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                            {grandTotal.toLocaleString(numLocale)}
+                          </Text>
+                        </Table.Summary.Cell>
+                      );
+                    }
                     return (
-                      <Table.Summary.Cell key={key} index={index} align="right">
-                        <Text strong style={{ color: "#123443", fontSize: 13.5 }}>
-                          {t.table.total}
-                        </Text>
-                      </Table.Summary.Cell>
+                      <Table.Summary.Cell key={key} index={index} {...fixedProps} />
                     );
-                  }
-                  if (key === "Qnty") {
-                    return (
-                      <Table.Summary.Cell key={key} index={index} align="right">
-                        <Text style={{ color: "#123443", fontSize: 13.5 }}>
-                          {totalQnty.toLocaleString("vi-VN")}
-                        </Text>
-                      </Table.Summary.Cell>
-                    );
-                  }
-                  if (key === "Amount") {
-                    return (
-                      <Table.Summary.Cell key={key} index={index} align="right">
-                        <Text strong style={{ color: "#123443", fontSize: 13.5 }}>
-                          {totalAmount.toLocaleString("vi-VN")}
-                        </Text>
-                      </Table.Summary.Cell>
-                    );
-                  }
-                  if (key === "TaxRate") {
-                    return (
-                      <Table.Summary.Cell key={key} index={index} align="center">
-                        <Text style={{ color: "#475569", fontSize: 13 }}>-</Text>
-                      </Table.Summary.Cell>
-                    );
-                  }
-                  if (key === "TaxAmount") {
-                    return (
-                      <Table.Summary.Cell key={key} index={index} align="right">
-                        <Text style={{ color: "#123443", fontSize: 13.5 }}>
-                          {totalTax.toLocaleString("vi-VN")}
-                        </Text>
-                      </Table.Summary.Cell>
-                    );
-                  }
-                  if (key === "TotalAmountWithVat") {
-                    return (
-                      <Table.Summary.Cell key={key} index={index} align="right">
-                        <Text strong style={{ color: "#123443", fontSize: 13.5 }}>
-                          {grandTotal.toLocaleString("vi-VN")}
-                        </Text>
-                      </Table.Summary.Cell>
-                    );
-                  }
-                  return (
-                    <Table.Summary.Cell key={key} index={index} align="center">
-                      <Text style={{ color: "#94A3B8" }}>-</Text>
-                    </Table.Summary.Cell>
-                  );
-                })}
-              </Table.Summary.Row>
-            </Table.Summary>
-          );
-        }}
-      />
+                  })}
+                </Table.Summary.Row>
+              </Table.Summary>
+            );
+          }}
+        />
+      )}
     </ErpDetailCard>
   );
 }

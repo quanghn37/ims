@@ -77,7 +77,7 @@ export function usePriceCompare({
         ContractId: Number(targetContractId),
         Keyword: "",
         PageNum: 1,
-        PageSize: 50,
+        PageSize: 500,
       });
       const list = extractApiList<any>(data);
       const seenKeys = new Set<string>();
@@ -125,6 +125,11 @@ export function usePriceCompare({
         return String(key) === String(rowKey) ? { ...it, OrderQnty: qnty } : it;
       })
     );
+    if (qnty > 0) {
+      setSelectedPriceCompareKeys((prev) =>
+        prev.some((k) => String(k) === String(rowKey)) ? prev : [...prev, String(rowKey)]
+      );
+    }
   };
 
   const handleChangePriceCompareOrgcode = (rowKey: any, orgCode: string, orgName: string) => {

@@ -8,6 +8,7 @@ import { useTranslation } from "@/locales/LanguageContext";
 export interface OrderAttachmentsModalProps {
   open: boolean;
   onClose: () => void;
+  readOnly?: boolean;
   attachments: AttachmentFile[];
   onUploadAttachment: (options: any, folder?: AttachmentFolderKey) => void;
   onDeleteAttachment: (id: string) => void;
@@ -17,6 +18,7 @@ export interface OrderAttachmentsModalProps {
 export default function OrderAttachmentsModal({
   open,
   onClose,
+  readOnly = false,
   attachments,
   onUploadAttachment,
   onDeleteAttachment,
@@ -32,6 +34,7 @@ export default function OrderAttachmentsModal({
       onUploadAttachment={(opts, folder) => onUploadAttachment(opts, folder)}
       onDeleteAttachment={onDeleteAttachment}
       maxSizeMB={50}
+      readOnly={readOnly}
     />
   );
 }

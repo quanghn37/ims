@@ -22,12 +22,17 @@ import {
   IconTrash,
   IconSend,
   IconArrowBackUp,
+  IconSearch,
+  IconCircleX,
 } from "@tabler/icons-react";
 import { CaretDownOutlined } from "@ant-design/icons";
 import { AttachmentFile } from "./types";
 import OrderAttachmentsModal from "./OrderAttachmentsModal";
+import { AttachmentFolderKey } from "@/components/common/ErpAttachmentsModal";
 import OrderDetailItemsSection from "./OrderDetailItemsSection";
-import OrderExecutionTrackingSection from "./OrderExecutionTrackingSection";
+import OrderExecutionTrackingModal, {
+  TrackingDetailTypeFilter,
+} from "./OrderExecutionTrackingModal";
 import { useTranslation } from "@/locales/LanguageContext";
 import { ApprovalBadge } from "@/components/common/ApprovalBadge";
 import { purchaseOrdersApi } from "../api";
@@ -66,7 +71,7 @@ interface OrderFormDrawerProps {
   onEditItem?: (record: any) => void;
   // Attachments
   attachments: AttachmentFile[];
-  onUploadAttachment: (options: any) => void;
+  onUploadAttachment: (options: any, folder?: AttachmentFolderKey) => void;
   onDeleteAttachment: (id: string) => void;
   onToggleClientDoc: (id: string, checked: boolean) => void;
   onFinish: (values: any) => void;
@@ -87,9 +92,11 @@ export default function OrderFormDrawer({
   deleting,
   selectedClientDisplay,
   onOpenContractLov,
+  onClearContract,
   selectedContractDisplay,
   selectedWarehouseDisplay,
   onOpenWarehouseLov,
+  onClearWarehouse,
   items = [],
   setItems = () => {},
   loadingItems,
@@ -108,12 +115,25 @@ export default function OrderFormDrawer({
 }: OrderFormDrawerProps) {
   const { t, language } = useTranslation();
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
+  const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
+  const [trackingItemCode, setTrackingItemCode] = useState<string>("ALL");
+  const [trackingDetailType, setTrackingDetailType] = useState<TrackingDetailTypeFilter>("ALL");
+  const [localStatusCode, setLocalStatusCode] = useState<number | string | null>(null);
+  const [localStatusName, setLocalStatusName] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLocalStatusCode(editingOrder?.StatusCode ?? editingOrder?.Status ?? null);
+    setLocalStatusName(editingOrder?.StatusName ?? editingOrder?.Status ?? null);
+    setIsTrackingModalOpen(false);
+  }, [editingOrder]);
+
   const hasOrderHeader = Boolean(
     editingOrder && (editingOrder.ContractId || editingOrder.ContractCode)
   );
   const isEditing = Boolean(editingOrder && (editingOrder.ContractId || editingOrder.ContractCode));
 
   const rawStatus =
+    localStatusCode ??
     editingOrder?.StatusCode ??
     editingOrder?.Status ??
     editingOrder?.status ??
@@ -129,8 +149,11 @@ export default function OrderFormDrawer({
   const isStatusCodeZero = isStatusZero;
   const isDraft = isStatusZero;
 
-  const statusCode = Number(editingOrder?.StatusCode ?? editingOrder?.Status);
-  const statusName = String(editingOrder?.StatusName ?? editingOrder?.Status ?? "").trim().toLowerCase();
+  // Khóa toàn bộ Mục I khi không còn Nháp hoặc đã có vật tư
+  const isHeaderLocked = (isEditing && !isDraft) || (hasOrderHeader && items && items.length > 0);
+
+  const statusCode = Number(localStatusCode ?? editingOrder?.StatusCode ?? editingOrder?.Status);
+  const statusName = String(localStatusName ?? editingOrder?.StatusName ?? editingOrder?.Status ?? "").trim().toLowerCase();
   const isApproved =
     statusCode === 3 ||
     statusName === "đã duyệt" ||
@@ -178,13 +201,11 @@ export default function OrderFormDrawer({
         res?.Message || res?.message || "Trình duyệt đơn hàng thành công!"
       );
 
-      // Cập nhật trạng thái hiển thị
-      if (editingOrder) {
-        editingOrder.StatusCode = 2;
-        editingOrder.StatusName = "Chờ duyệt";
-        editingOrder.Status = "Chờ duyệt";
-        editingOrder.TaskAssign = "Y";
-      }
+      // Cập nhật trạng thái hiển thị qua state sạch (không mutate prop trực tiếp)
+      const nextSubmittedStatus = res?.Data?.Status ?? res?.Data?.StatusCode ?? 1;
+      const nextSubmittedName = res?.Data?.StatusName || (language === "en" ? "Pending Approval" : "Chờ duyệt");
+      setLocalStatusCode(nextSubmittedStatus);
+      setLocalStatusName(nextSubmittedName);
 
       // Thông báo cho các tab khác đồng bộ dữ liệu
       try {
@@ -238,14 +259,10 @@ export default function OrderFormDrawer({
             : "Đã gỡ trình duyệt đơn hàng thành công!")
       );
 
-      const nextStatus = res?.Data?.Status ?? 0;
-      const nextStatusName = res?.Data?.StatusName || "Đang lập";
-      if (editingOrder) {
-        editingOrder.StatusCode = nextStatus;
-        editingOrder.StatusName = nextStatusName;
-        editingOrder.Status = nextStatusName;
-        editingOrder.TaskAssign = "N";
-      }
+      const nextStatus = res?.Data?.Status ?? res?.Data?.StatusCode ?? 0;
+      const nextStatusName = res?.Data?.StatusName || (language === "en" ? "Draft" : "Đang lập");
+      setLocalStatusCode(nextStatus);
+      setLocalStatusName(nextStatusName);
 
       try {
         localStorage.setItem("consims_po_updated", String(Date.now()));
@@ -338,38 +355,6 @@ export default function OrderFormDrawer({
         </div>
 
         <Space size={8}>
-          {/* Nút Trình duyệt đơn hàng: chỉ hiển thị khi có chi tiết (items.length > 0) và StatusCode = 0 */}
-          {hasOrderHeader && items && items.length > 0 && isStatusCodeZero && editingOrder?.ContractId && (
-            <Popconfirm
-              title="Xác nhận trình duyệt đơn hàng này?"
-              description="Sau khi trình duyệt, đơn hàng sẽ chuyển sang trạng thái Chờ duyệt."
-              onConfirm={handleSubmitApproval}
-              okText="Trình duyệt"
-              cancelText="Hủy"
-              okButtonProps={{ loading: submittingApproval }}
-            >
-              <Button
-                type="primary"
-                icon={<IconSend size={15} strokeWidth={1.8} />}
-                loading={submittingApproval}
-                style={{
-                  background: "#008f89",
-                  borderColor: "#008f89",
-                  height: 32,
-                  fontSize: 13,
-                  fontWeight: 500,
-                  borderRadius: 6,
-                  color: "#FFFFFF",
-                  boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
-                  display: "inline-flex",
-                  alignItems: "center",
-                }}
-              >
-                {t.contract?.submitApproval || (language === "en" ? "Submit for Approval" : "Trình duyệt")}
-              </Button>
-            </Popconfirm>
-          )}
-
           {isEditing &&
             rawStatus !== undefined &&
             rawStatus !== null &&
@@ -441,6 +426,7 @@ export default function OrderFormDrawer({
               ) : null}
             </Button>
           )}
+
           {/* Chỉ hiển thị button Xóa khi đơn hàng có StatusCode === 0 (Bản nháp) và đã có ContractId */}
           {isEditing && isDraft && onDeleteOrder && editingOrder?.ContractId && (
             <Popconfirm
@@ -474,22 +460,47 @@ export default function OrderFormDrawer({
             </Popconfirm>
           )}
 
-          <Button
-            icon={<IconX size={15} strokeWidth={1.8} style={{ color: "#718894" }} />}
-            onClick={onClose}
-            style={{
-              height: 32,
-              fontSize: 13,
-              fontWeight: 500,
-              borderRadius: 6,
-              borderColor: "#dce5e6",
-              background: "#FFFFFF",
-              color: "#334155",
-            }}
-          >
-            {t.common.close}
-          </Button>
-          {!(hasOrderHeader && items && items.length > 0) && (
+          {/* Nút Trình duyệt đơn hàng: chỉ hiển thị khi có chi tiết (items.length > 0) và StatusCode = 0 */}
+          {hasOrderHeader && items && items.length > 0 && isStatusCodeZero && editingOrder?.ContractId && (
+            <Popconfirm
+              title={
+                language === "en"
+                  ? "Submit this purchase order for approval?"
+                  : "Xác nhận trình duyệt đơn hàng này?"
+              }
+              description={
+                language === "en"
+                  ? "After submission, the purchase order will move to Pending Approval."
+                  : "Sau khi trình duyệt, đơn hàng sẽ chuyển sang trạng thái Chờ duyệt."
+              }
+              onConfirm={handleSubmitApproval}
+              okText={t.contract?.submitApproval || (language === "en" ? "Submit" : "Trình duyệt")}
+              cancelText={t.common.cancel}
+              okButtonProps={{ loading: submittingApproval }}
+            >
+              <Button
+                type="primary"
+                icon={<IconSend size={15} strokeWidth={1.8} />}
+                loading={submittingApproval}
+                style={{
+                  background: "#008f89",
+                  borderColor: "#008f89",
+                  height: 32,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  borderRadius: 6,
+                  color: "#FFFFFF",
+                  boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                }}
+              >
+                {t.contract?.submitApproval || (language === "en" ? "Submit for Approval" : "Trình duyệt")}
+              </Button>
+            </Popconfirm>
+          )}
+
+          {!isHeaderLocked && (
             <Button
               type="primary"
               icon={<IconDeviceFloppy size={16} strokeWidth={2} />}
@@ -509,6 +520,22 @@ export default function OrderFormDrawer({
               {hasOrderHeader ? t.purchaseOrder.updateOrder : t.purchaseOrder.saveOrder}
             </Button>
           )}
+
+          <Button
+            icon={<IconX size={15} strokeWidth={1.8} style={{ color: "#718894" }} />}
+            onClick={onClose}
+            style={{
+              height: 32,
+              fontSize: 13,
+              fontWeight: 500,
+              borderRadius: 6,
+              borderColor: "#dce5e6",
+              background: "#FFFFFF",
+              color: "#334155",
+            }}
+          >
+            {t.common.close}
+          </Button>
         </Space>
       </div>
 
@@ -516,6 +543,7 @@ export default function OrderFormDrawer({
         <Form
           form={form}
           layout="vertical"
+          disabled={isHeaderLocked}
           onFinish={onFinish}
           onFinishFailed={(errorInfo) => {
             const firstErr = errorInfo?.errorFields?.[0]?.errors?.[0];
@@ -548,10 +576,10 @@ export default function OrderFormDrawer({
                   {t.purchaseOrder.mainContract} <span style={{ color: "#ff4d4f" }}>*</span>
                 </span>
                 <div
-                  onClick={() => !editingOrder && onOpenContractLov()}
+                  onClick={() => !editingOrder && !isHeaderLocked && onOpenContractLov()}
                   className="erp-info-value mono"
                   style={{
-                    cursor: editingOrder ? "default" : "pointer",
+                    cursor: editingOrder || isHeaderLocked ? "default" : "pointer",
                     color: selectedContractDisplay ? "#1e293b" : "#94A3B8",
                     justifyContent: "space-between",
                   }}
@@ -560,6 +588,25 @@ export default function OrderFormDrawer({
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {selectedContractDisplay || t.purchaseOrder.selectContract}
                   </span>
+                  {!editingOrder && !isHeaderLocked && (
+                    selectedContractDisplay ? (
+                      <IconCircleX
+                        size={14}
+                        strokeWidth={1.8}
+                        style={{ color: "#94A3B8", cursor: "pointer", marginLeft: 4, flexShrink: 0 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClearContract();
+                        }}
+                      />
+                    ) : (
+                      <IconSearch
+                        size={13}
+                        strokeWidth={1.8}
+                        style={{ color: "#94A3B8", marginLeft: 4, flexShrink: 0 }}
+                      />
+                    )
+                  )}
                 </div>
               </Col>
 
@@ -585,10 +632,10 @@ export default function OrderFormDrawer({
                   {t.purchaseOrder.deliveryWarehouse} <span style={{ color: "#ff4d4f" }}>*</span>
                 </span>
                 <div
-                  onClick={onOpenWarehouseLov}
+                  onClick={() => !isHeaderLocked && onOpenWarehouseLov()}
                   className="erp-info-value"
                   style={{
-                    cursor: "pointer",
+                    cursor: isHeaderLocked ? "default" : "pointer",
                     color: selectedWarehouseDisplay ? "#1e293b" : "#94A3B8",
                     justifyContent: "space-between",
                   }}
@@ -597,6 +644,25 @@ export default function OrderFormDrawer({
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {selectedWarehouseDisplay || t.purchaseOrder.selectWarehouse}
                   </span>
+                  {!isHeaderLocked && (
+                    selectedWarehouseDisplay ? (
+                      <IconCircleX
+                        size={14}
+                        strokeWidth={1.8}
+                        style={{ color: "#94A3B8", cursor: "pointer", marginLeft: 4, flexShrink: 0 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClearWarehouse();
+                        }}
+                      />
+                    ) : (
+                      <IconSearch
+                        size={13}
+                        strokeWidth={1.8}
+                        style={{ color: "#94A3B8", marginLeft: 4, flexShrink: 0 }}
+                      />
+                    )
+                  )}
                 </div>
               </Col>
             </Row>
@@ -716,13 +782,14 @@ export default function OrderFormDrawer({
                 <span className="erp-info-label">
                   {t.table.status}
                 </span>
-                <div style={{ display: "flex", alignItems: "center", height: 24, paddingLeft: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", height: 22 }}>
                   <ApprovalBadge
                     val={
-                      editingOrder?.StatusName ||
-                      editingOrder?.Status ||
-                      (editingOrder?.StatusCode !== undefined && editingOrder?.StatusCode !== null
-                        ? (Number(editingOrder.StatusCode) === 0 ? "Draft" : editingOrder.StatusCode)
+                      localStatusName ??
+                      editingOrder?.StatusName ??
+                      editingOrder?.Status ??
+                      (rawStatus !== undefined && rawStatus !== null
+                        ? (Number(rawStatus) === 0 ? "Draft" : rawStatus)
                         : (editingOrder ? "Chờ duyệt" : "Draft"))
                     }
                     record={editingOrder}
@@ -745,16 +812,25 @@ export default function OrderFormDrawer({
         onOpenPriceCompare={onOpenPriceCompare}
         onFetchWorkflow={onFetchWorkflow}
         onRefreshItems={onRefreshItems}
+        isOrderApproved={isEditing && isApproved}
+        onOpenTrackingDetail={(itemCode = "ALL", detailType = "ALL") => {
+          if (!isApproved) return;
+          setTrackingItemCode(itemCode || "ALL");
+          setTrackingDetailType(detailType || "ALL");
+          setIsTrackingModalOpen(true);
+        }}
         isStatusZero={isStatusZero}
       />
 
-      {/* PHẦN III: THEO DÕI THỰC HIỆN ĐƠN HÀNG (SL ĐÃ NHẬP KHO, SL ĐÃ HỦY) - Chỉ hiển thị khi đã duyệt */}
+      {/* POPUP MODAL CHI TIẾT PHIẾU NHẬP & LỊCH SỬ HỦY (chỉ hiển thị & gọi API khi đơn hàng Đã duyệt) */}
       {isEditing && isApproved && (
-        <OrderExecutionTrackingSection
+        <OrderExecutionTrackingModal
+          open={isTrackingModalOpen}
+          onClose={() => setIsTrackingModalOpen(false)}
           order={editingOrder}
           items={items}
-          onRefresh={onRefreshItems}
-          loading={loadingItems}
+          initialItemCode={trackingItemCode}
+          initialDetailType={trackingDetailType}
         />
       )}
 
@@ -762,6 +838,7 @@ export default function OrderFormDrawer({
       <OrderAttachmentsModal
         open={isAttachmentModalOpen}
         onClose={() => setIsAttachmentModalOpen(false)}
+        readOnly={isEditing && !isDraft}
         attachments={attachments}
         onUploadAttachment={onUploadAttachment}
         onDeleteAttachment={onDeleteAttachment}

@@ -20,6 +20,7 @@ import {
   IconDeviceFloppy,
   IconPaperclip,
   IconX,
+  IconSearch,
 } from "@tabler/icons-react";
 import { CaretDownOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -27,6 +28,8 @@ import { AttachmentFile, parseDateSafe } from "./types";
 import { SubmissionItem } from "@/types";
 import QuotationItemsSection from "./QuotationItemsSection";
 import QuotationAttachmentsModal from "./QuotationAttachmentsModal";
+import { AttachmentFolderKey } from "@/components/common/ErpAttachmentsModal";
+import ApprovalBadge from "@/components/common/ApprovalBadge";
 import { useTranslation } from "@/locales/LanguageContext";
 import PaymentTermSelect from "@/components/common/PaymentTermSelect";
 import { extractRecordPaymentTermValue } from "@/hooks/usePaymentTerms";
@@ -50,10 +53,10 @@ interface ContractFormDrawerProps {
   onOpenAddItem?: () => void;
   onOpenEditItem?: (record: any) => void;
   onDeleteSubmission?: (submissionId: any) => void;
-  onFetchWorkflow?: (submissionId: any) => void;
+  onRefreshSubmissions?: () => void;
   onOpenImportExcel?: () => void;
   attachments: AttachmentFile[];
-  onUploadAttachment: (options: any) => void;
+  onUploadAttachment: (options: any, folder?: AttachmentFolderKey) => void;
   onDeleteAttachment: (id: string) => void;
   onToggleClientDoc: (id: string, checked: boolean) => void;
   onFinish: (values: any) => void;
@@ -77,6 +80,7 @@ export default function ContractFormDrawer({
   onOpenAddItem,
   onOpenEditItem,
   onDeleteSubmission,
+  onRefreshSubmissions,
   onOpenImportExcel,
   attachments,
   onUploadAttachment,
@@ -90,11 +94,24 @@ export default function ContractFormDrawer({
   const isReadOnly = Boolean(
     editingContract && (editingContract.Editable === 0 || editingContract.Editable === "0")
   );
+  // Khóa toàn bộ Mục I khi bảng giá đã khóa hoặc đã có vật tư
+  const isHeaderLocked = isReadOnly || (isEditing && submissions.length > 0);
 
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [clientError, setClientError] = useState(false);
+
+  useEffect(() => {
+    if (selectedClientDisplay) {
+      setClientError(false);
+    }
+  }, [selectedClientDisplay]);
+
+  useEffect(() => {
+    setClientError(false);
+  }, [open, editingContract]);
 
   const handleDelete = async () => {
     if (!editingContract?.ContractId || !onDeleteContract) return;
@@ -173,20 +190,7 @@ export default function ContractFormDrawer({
             {t.section.generalInfoQuotation}
           </Text>
           {isReadOnly && (
-            <span
-              style={{
-                background: "#FFF7ED",
-                border: "1px solid #FED7AA",
-                color: "#F97316",
-                borderRadius: 12,
-                padding: "1px 8px",
-                fontSize: 11,
-                fontWeight: 500,
-                display: "inline-block",
-              }}
-            >
-              {t.quotation.lockedEdit}
-            </span>
+            <ApprovalBadge val={1} customLabel={t.quotation.lockedEdit} />
           )}
         </div>
 
@@ -226,8 +230,8 @@ export default function ContractFormDrawer({
             </Button>
           )}
 
-          {/* Hiển thị button Xóa khi bảng giá đã được lưu (có ContractId) */}
-          {isEditing && onDeleteContract && editingContract?.ContractId && (
+          {/* Hiển thị button Xóa khi bảng giá đã được lưu (có ContractId) và chưa bị khóa */}
+          {isEditing && !isReadOnly && onDeleteContract && editingContract?.ContractId && (
             <Popconfirm
               title={t.quotation.deleteQuotation}
               description={t.common.confirmDelete}
@@ -259,23 +263,7 @@ export default function ContractFormDrawer({
             </Popconfirm>
           )}
 
-          <Button
-            icon={<IconX size={15} strokeWidth={1.8} style={{ color: "#718894" }} />}
-            onClick={onClose}
-            style={{
-              height: 32,
-              fontSize: 13,
-              fontWeight: 500,
-              borderRadius: 6,
-              borderColor: "#dce5e6",
-              background: "#FFFFFF",
-              color: "#334155",
-            }}
-          >
-            {t.common.close}
-          </Button>
-
-          {!isReadOnly && !(isEditing && submissions.length > 0) && (
+          {!isHeaderLocked && (
             <Button
               type="primary"
               icon={<IconDeviceFloppy size={16} strokeWidth={2} />}
@@ -295,6 +283,22 @@ export default function ContractFormDrawer({
               {isEditing ? t.quotation.updateQuotation : t.quotation.saveQuotation}
             </Button>
           )}
+
+          <Button
+            icon={<IconX size={15} strokeWidth={1.8} style={{ color: "#718894" }} />}
+            onClick={onClose}
+            style={{
+              height: 32,
+              fontSize: 13,
+              fontWeight: 500,
+              borderRadius: 6,
+              borderColor: "#dce5e6",
+              background: "#FFFFFF",
+              color: "#334155",
+            }}
+          >
+            {t.common.close}
+          </Button>
         </Space>
       </div>
 
@@ -303,7 +307,32 @@ export default function ContractFormDrawer({
         <Form
           form={form}
           layout="vertical"
-          onFinish={onFinish}
+          onFinish={(values) => {
+            if (!values.ClientId && !editingContract?.ClientID && !editingContract?.ClientId) {
+              setClientError(true);
+              message.warning(
+                language === "en"
+                  ? "Please select a Supplier (Vendor)"
+                  : "Vui lòng chọn Đối tượng (NCC)"
+              );
+              return;
+            }
+            setClientError(false);
+            onFinish(values);
+          }}
+          onFinishFailed={({ errorFields }) => {
+            const hasClientErr = errorFields.some((f) => f.name.includes("ClientId"));
+            if (hasClientErr) {
+              setClientError(true);
+              message.warning(
+                language === "en"
+                  ? "Please select a Supplier (Vendor)"
+                  : "Vui lòng chọn Đối tượng (NCC)"
+              );
+            } else if (errorFields[0]?.errors?.[0]) {
+              message.warning(errorFields[0].errors[0]);
+            }
+          }}
           initialValues={{
             Currency: "VND",
             PaymentTerm: undefined,
@@ -312,7 +341,13 @@ export default function ContractFormDrawer({
             ToDate: null,
           }}
         >
-          <Form.Item name="ClientId" style={{ display: "none" }}><Input /></Form.Item>
+          <Form.Item
+            name="ClientId"
+            style={{ display: "none" }}
+            rules={[{ required: true, message: t.quotation.selectVendor }]}
+          >
+            <Input />
+          </Form.Item>
           <Form.Item name="MainContractId" style={{ display: "none" }}><Input /></Form.Item>
           <Form.Item name="MainContractCode" style={{ display: "none" }}><Input /></Form.Item>
 
@@ -325,10 +360,10 @@ export default function ContractFormDrawer({
                   {t.quotation.mainContract}
                 </span>
                 <div
-                  onClick={() => !isEditing && !isReadOnly && onOpenMainContractLov()}
+                  onClick={() => !isEditing && !isHeaderLocked && onOpenMainContractLov()}
                   className="erp-info-value mono"
                   style={{
-                    cursor: (isEditing || isReadOnly) ? "default" : "pointer",
+                    cursor: (isEditing || isHeaderLocked) ? "default" : "pointer",
                     color: selectedMainContractDisplay ? "#1e293b" : "#94A3B8",
                     justifyContent: "space-between",
                   }}
@@ -337,31 +372,43 @@ export default function ContractFormDrawer({
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {selectedMainContractDisplay || t.quotation.selectMainContract}
                   </span>
-                  {!isEditing && !isReadOnly && selectedMainContractDisplay && (
-                    <IconCircleX
-                      size={14}
-                      strokeWidth={1.8}
-                      style={{ color: "#94A3B8", cursor: "pointer", marginLeft: 4 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onClearMainContract();
-                      }}
-                    />
+                  {!isEditing && !isHeaderLocked && (
+                    selectedMainContractDisplay ? (
+                      <IconCircleX
+                        size={14}
+                        strokeWidth={1.8}
+                        style={{ color: "#94A3B8", cursor: "pointer", marginLeft: 4, flexShrink: 0 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClearMainContract();
+                        }}
+                      />
+                    ) : (
+                      <IconSearch
+                        size={13}
+                        strokeWidth={1.8}
+                        style={{ color: "#94A3B8", marginLeft: 4, flexShrink: 0 }}
+                      />
+                    )
                   )}
                 </div>
               </Col>
 
               {/* Cột 2: Đối tượng (NCC) */}
-              <Col span={6} className="erp-info-cell">
+              <Col
+                span={6}
+                className="erp-info-cell"
+                style={clientError ? { background: "#FEF2F2", boxShadow: "inset 0 0 0 1px #FCA5A5" } : undefined}
+              >
                 <span className="erp-info-label">
                   {t.quotation.vendor} <span style={{ color: "#ff4d4f" }}>*</span>
                 </span>
                 <div
-                  onClick={() => !isEditing && !isReadOnly && onOpenClientLov()}
+                  onClick={() => !isEditing && !isHeaderLocked && onOpenClientLov()}
                   className="erp-info-value"
                   style={{
-                    cursor: (isEditing || isReadOnly) ? "default" : "pointer",
-                    color: selectedClientDisplay ? "#1e293b" : "#94A3B8",
+                    cursor: (isEditing || isHeaderLocked) ? "default" : "pointer",
+                    color: selectedClientDisplay ? "#1e293b" : clientError ? "#DC2626" : "#94A3B8",
                     justifyContent: "space-between",
                   }}
                   title={selectedClientDisplay}
@@ -369,16 +416,24 @@ export default function ContractFormDrawer({
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {selectedClientDisplay || t.quotation.selectVendor}
                   </span>
-                  {!isEditing && !isReadOnly && selectedClientDisplay && (
-                    <IconCircleX
-                      size={14}
-                      strokeWidth={1.8}
-                      style={{ color: "#94A3B8", cursor: "pointer", marginLeft: 4 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onClearClient();
-                      }}
-                    />
+                  {!isEditing && !isHeaderLocked && (
+                    selectedClientDisplay ? (
+                      <IconCircleX
+                        size={14}
+                        strokeWidth={1.8}
+                        style={{ color: "#94A3B8", cursor: "pointer", marginLeft: 4, flexShrink: 0 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClearClient();
+                        }}
+                      />
+                    ) : (
+                      <IconSearch
+                        size={13}
+                        strokeWidth={1.8}
+                        style={{ color: clientError ? "#DC2626" : "#94A3B8", marginLeft: 4, flexShrink: 0 }}
+                      />
+                    )
                   )}
                 </div>
               </Col>
@@ -391,7 +446,7 @@ export default function ContractFormDrawer({
                 <Form.Item name="ContractCode" style={{ margin: 0 }}>
                   <Input
                     variant="borderless"
-                    disabled={isEditing}
+                    disabled={isEditing || isHeaderLocked}
                     placeholder={isEditing ? "" : t.quotation.autoGenerated}
                     style={{
                       padding: 0,
@@ -417,7 +472,7 @@ export default function ContractFormDrawer({
                 >
                   <Input
                     variant="borderless"
-                    disabled={isReadOnly}
+                    disabled={isHeaderLocked}
                     placeholder={t.quotation.namePlaceholder}
                     style={{ padding: 0, fontWeight: 400, fontSize: 12.5, lineHeight: "16px", color: "#1e293b" }}
                   />
@@ -454,7 +509,7 @@ export default function ContractFormDrawer({
                 >
                   <DatePicker
                     variant="borderless"
-                    disabled={isReadOnly}
+                    disabled={isHeaderLocked}
                     format="DD/MM/YYYY"
                     placeholder={t.quotation.selectDate}
                     style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
@@ -504,7 +559,7 @@ export default function ContractFormDrawer({
                 >
                   <DatePicker
                     variant="borderless"
-                    disabled={isReadOnly}
+                    disabled={isHeaderLocked}
                     format="DD/MM/YYYY"
                     placeholder={t.quotation.selectDate}
                     style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
@@ -557,7 +612,7 @@ export default function ContractFormDrawer({
                 >
                   <DatePicker
                     variant="borderless"
-                    disabled={isReadOnly}
+                    disabled={isHeaderLocked}
                     format="DD/MM/YYYY"
                     placeholder={t.quotation.selectDate}
                     style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
@@ -584,7 +639,7 @@ export default function ContractFormDrawer({
                 </span>
                 <Form.Item name="PaymentTerm" style={{ margin: 0 }}>
                   <PaymentTermSelect
-                    disabled={isReadOnly}
+                    disabled={isHeaderLocked}
                     placeholder={t.quotation.selectPaymentTerm}
                   />
                 </Form.Item>
@@ -598,7 +653,7 @@ export default function ContractFormDrawer({
                 <Form.Item name="Currency" style={{ margin: 0 }}>
                   <Select
                     variant="borderless"
-                    disabled={isReadOnly}
+                    disabled={isHeaderLocked}
                     suffixIcon={<CaretDownOutlined style={{ fontSize: 10, color: "#94a3b8" }} />}
                     style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                     options={[
@@ -623,6 +678,7 @@ export default function ContractFormDrawer({
         onOpenAddItem={onOpenAddItem}
         onOpenEditItem={onOpenEditItem}
         onDeleteSubmission={onDeleteSubmission}
+        onRefreshSubmissions={onRefreshSubmissions}
         onOpenImportExcel={onOpenImportExcel}
       />
 

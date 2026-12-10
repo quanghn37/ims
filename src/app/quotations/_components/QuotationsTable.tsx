@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from "react";
-import { Button, Input, Popover, Space, Table } from "antd";
+import { Button, Input, Popconfirm, Popover, Space, Table } from "antd";
 import {
   IconSearch,
   IconCircleX,
@@ -9,8 +9,11 @@ import {
 import { ContractItem } from "@/types";
 import ResizableTitle from "@/components/table/ResizableTitle";
 import ColumnFilterDropdown from "@/components/table/ColumnFilterDropdown";
-import { usePersistedColumnWidths } from "@/lib/table-utils";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
+import ActionIconButton from "@/components/common/ActionIconButton";
+import { usePaymentTerms } from "@/hooks/usePaymentTerms";
 import { quotationColumnFields } from "../_hooks/useQuotations";
+import { parseDateSafe } from "./types";
 import { useTranslation } from "@/locales/LanguageContext";
 
 type PaginationState = { current: number; pageSize: number; total: number };
@@ -46,8 +49,10 @@ export default function QuotationsTable({
   onRefresh,
   onCreate,
   onEdit,
+  onDelete,
 }: QuotationsTableProps) {
   const { t, language } = useTranslation();
+  const { formatTerm } = usePaymentTerms(true);
   const [openFilterKey, setOpenFilterKey] = useState<string | null>(null);
   const [anchorRect, setAnchorRect] = useState<{ bottom: number; left: number; width: number } | null>(null);
 
@@ -58,19 +63,26 @@ export default function QuotationsTable({
       key: "ContractCode",
       width: 160,
       render: (value: any, record: ContractItem) => (
-        <span
-          onClick={() => onEdit(record)}
+        <a
+          href={`/quotations?id=${record.ContractId}`}
+          onClick={(e) => {
+            if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
+              e.preventDefault();
+              onEdit(record);
+            }
+          }}
           style={{
             cursor: "pointer",
             fontWeight: 600,
             color: "#008f89",
             fontFamily: "monospace",
             fontSize: 13,
+            textDecoration: "none",
           }}
-          title="Bấm để xem chi tiết"
+          title={language === "en" ? "Click to view detail (Ctrl+Click for new tab)" : "Bấm để xem chi tiết (Ctrl+Click mở tab mới)"}
         >
           {value || "---"}
-        </span>
+        </a>
       ),
     },
     {
@@ -80,7 +92,7 @@ export default function QuotationsTable({
       width: 260,
       render: (value: string) => (
         <span style={{ color: "#123443", fontSize: 13 }}>
-          {value || "Bảng giá vật tư NCC"}
+          {value || (language === "en" ? "Supplier Price List" : "Bảng giá vật tư NCC")}
         </span>
       ),
     },
@@ -103,7 +115,7 @@ export default function QuotationsTable({
       render: (_: any, record: any) => {
         const text = record.MainContractCode || record.MainContractName || (record.MainContractId ? `#${record.MainContractId}` : "");
         return text ? (
-          <span style={{ color: "#123443", fontSize: 13 }}>{text}</span>
+          <span style={{ color: "#123443", fontSize: 13, fontFamily: "monospace" }}>{text}</span>
         ) : (
           <span style={{ color: "#94A3B8", fontSize: 13 }}>---</span>
         );
@@ -115,7 +127,13 @@ export default function QuotationsTable({
       key: "PayTerms",
       width: 220,
       render: (value: string, record: any) => {
-        const text = value || record.PaymentTerm || "";
+        const raw =
+          value ||
+          record.PaymentTerm ||
+          record.PayTermsId ||
+          record.PaytermId ||
+          "";
+        const text = raw ? formatTerm(raw) || String(raw) : "";
         return text ? (
           <span style={{ color: "#123443", fontSize: 13 }} title={text}>
             {text}
@@ -129,23 +147,32 @@ export default function QuotationsTable({
       title: t.table.effectiveDate,
       dataIndex: "EffectiveDate",
       key: "EffectiveDate",
-      width: 140,
-      render: (_: any, record: ContractItem) => (
-        <span style={{ color: "#718894", fontSize: 13, whiteSpace: "nowrap" }}>
-          {record.StartDate && record.StartDate !== "01-01-1900" ? record.StartDate : "---"}
-        </span>
-      ),
+      width: 135,
+      align: "center" as const,
+      render: (_: any, record: ContractItem) => {
+        const raw = record.StartDate && record.StartDate !== "01-01-1900" ? record.StartDate : "";
+        const d = raw ? parseDateSafe(raw) : null;
+        return (
+          <span style={{ color: "#718894", fontSize: 13, whiteSpace: "nowrap" }}>
+            {d ? d.format("DD/MM/YYYY") : raw || "---"}
+          </span>
+        );
+      },
     },
     {
       title: t.table.createdDate,
       dataIndex: "Contractdate",
       key: "Contractdate",
       width: 130,
-      render: (value: string) => (
-        <span style={{ color: "#718894", fontSize: 13, whiteSpace: "nowrap" }}>
-          {value || "---"}
-        </span>
-      ),
+      align: "center" as const,
+      render: (value: string) => {
+        const d = value ? parseDateSafe(value) : null;
+        return (
+          <span style={{ color: "#718894", fontSize: 13, whiteSpace: "nowrap" }}>
+            {d ? d.format("DD/MM/YYYY") : value || "---"}
+          </span>
+        );
+      },
     },
     {
       title: t.table.creator,
@@ -154,7 +181,7 @@ export default function QuotationsTable({
       width: 140,
       render: (value: string) => (
         <span style={{ color: "#718894", fontSize: 13 }}>
-          {value || "Hệ thống"}
+          {value || (language === "en" ? "System" : "Hệ thống")}
         </span>
       ),
     },
@@ -163,9 +190,41 @@ export default function QuotationsTable({
       key: "_spacer",
       render: () => null,
     },
-  ], [onEdit, t]);
+    {
+      title: t.table.action,
+      key: "action",
+      width: 72,
+      align: "center" as const,
+      fixed: "right" as const,
+      cannotHide: true,
+      render: (_: any, record: ContractItem) => {
+        const isLocked = record.Editable === 0 || record.Editable === "0";
+        return (
+          <Space size={4} wrap={false} onClick={(e) => e.stopPropagation()}>
+            {!isLocked && record.ContractId && (
+              <Popconfirm
+                title={t.quotation.deleteQuotation}
+                description={t.common.confirmDelete}
+                onConfirm={() => onDelete(record.ContractId)}
+                okText={t.common.delete}
+                cancelText={t.common.cancel}
+                okButtonProps={{ danger: true }}
+              >
+                <ActionIconButton action="delete" size="small" />
+              </Popconfirm>
+            )}
+          </Space>
+        );
+      },
+    },
+  ], [onEdit, onDelete, t, language, formatTerm]);
 
-  const { columns, handleResizeColumn } = usePersistedColumnWidths(initialColumns, storageKey);
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: storageKey,
+    columns: initialColumns as any,
+    actionColumnKey: "action",
+    defaultScrollX: 1350,
+  });
 
   const activeColumnMeta = useMemo(() => {
     if (!openFilterKey) return null;
@@ -195,79 +254,68 @@ export default function QuotationsTable({
     return () => window.removeEventListener("scroll", handleScroll, true);
   }, [openFilterKey]);
 
-  const mergedColumns = useMemo(() => columns.map((column, index) => {
-    const key = column.key || column.dataIndex;
-    if (key === "_spacer") {
-      return {
-        key: "_spacer",
-        title: "",
-        width: undefined,
-        render: () => null,
-      };
-    }
-    const initialColumn = initialColumns[index];
-    const searchable = key && quotationColumnFields[key];
-    const onHeaderCell = (headerColumn: any) => ({
-      width: headerColumn.width,
-      onResize: handleResizeColumn(index),
-    });
-    if (!searchable) return { ...column, width: column.width, onHeaderCell };
-    const activeValue = columnFilters[key] || "";
-    const rawTitle = typeof initialColumn?.title === "string" ? initialColumn.title : key;
-    const titleNode = (
-      <span
-        className="column-title-clickable"
-        onClick={(e) => {
-          e.stopPropagation();
-          const rect = e.currentTarget.getBoundingClientRect();
-          setAnchorRect({
-            bottom: rect.bottom,
-            left: rect.left,
-            width: rect.width,
-          });
-          setOpenFilterKey((prev) => (prev === key ? null : key));
-        }}
-        style={{
-          cursor: "pointer",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-          color: activeValue ? "#008f89" : "inherit",
-          fontWeight: activeValue ? 600 : "inherit",
-          userSelect: "none",
-        }}
-        title={language === "en" ? `Click to search by ${rawTitle}` : `Bấm để tìm kiếm / lọc theo ${rawTitle}`}
-      >
-        <span>{rawTitle}</span>
-        {activeValue && (
+  const mergedColumns = useMemo(
+    () =>
+      tableColumns.map((column: any) => {
+        const key = String(column.key ?? column.dataIndex ?? "");
+        if (key === "_spacer" || key === "action") {
+          return column;
+        }
+        const searchable = key && quotationColumnFields[key];
+        if (!searchable) return column;
+        const initialCol = initialColumns.find(
+          (c) => String(c.key || c.dataIndex) === key
+        );
+        const activeValue = columnFilters[key] || "";
+        const rawTitle = typeof initialCol?.title === "string" ? initialCol.title : key;
+        const titleNode = (
           <span
-            style={{
-              display: "inline-block",
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              backgroundColor: "#008f89",
-              flexShrink: 0,
+            className="column-title-clickable"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setAnchorRect({
+                bottom: rect.bottom,
+                left: rect.left,
+                width: rect.width,
+              });
+              setOpenFilterKey((prev) => (prev === key ? null : key));
             }}
-            title={language === "en" ? `Active filter: "${activeValue}"` : `Đang lọc: "${activeValue}"`}
-          />
-        )}
-      </span>
-    );
+            style={{
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              color: activeValue ? "#008f89" : "inherit",
+              fontWeight: activeValue ? 600 : "inherit",
+              userSelect: "none",
+            }}
+            title={language === "en" ? `Click to search by ${rawTitle}` : `Bấm để tìm kiếm / lọc theo ${rawTitle}`}
+          >
+            <span>{rawTitle}</span>
+            {activeValue && (
+              <span
+                style={{
+                  display: "inline-block",
+                  width: 7,
+                  height: 7,
+                  borderRadius: "50%",
+                  backgroundColor: "#008f89",
+                  flexShrink: 0,
+                }}
+                title={language === "en" ? `Active filter: "${activeValue}"` : `Đang lọc: "${activeValue}"`}
+              />
+            )}
+          </span>
+        );
 
-    return {
-      ...column,
-      title: titleNode,
-      onHeaderCell,
-    };
-  }), [columns, initialColumns, columnFilters, handleResizeColumn, language]);
-
-  const scrollX = useMemo(() => {
-    return mergedColumns.reduce((sum, col) => {
-      if (col.key === "_spacer") return sum;
-      return sum + (Number(col.width) || 130);
-    }, 0);
-  }, [mergedColumns]);
+        return {
+          ...column,
+          title: titleNode,
+        };
+      }),
+    [tableColumns, initialColumns, columnFilters, language]
+  );
 
   return (
     <div
@@ -321,12 +369,12 @@ export default function QuotationsTable({
               icon={<IconCircleX size={15} strokeWidth={1.8} style={{ color: "#EF4444" }} />}
               onClick={() => { setSearchKeyword(""); setColumnFilters({}); }}
               style={{
-                height: 32,
-                borderRadius: 6,
+                height: 36,
+                borderRadius: 8,
                 borderColor: "#FED7AA",
                 background: "#FFF7ED",
                 color: "#F97316",
-                fontSize: 12.5,
+                fontSize: 13,
                 fontWeight: 500,
               }}
             >
@@ -374,6 +422,7 @@ export default function QuotationsTable({
       <Table
         className="quotation-main-table erp-full-table"
         size="small"
+        bordered
         tableLayout="fixed"
         components={{ header: { cell: ResizableTitle } }}
         dataSource={filteredQuotations}
@@ -381,11 +430,16 @@ export default function QuotationsTable({
         rowKey={(record, index) => record.ContractId ?? record.ContractCode ?? `quotation_${index}`}
         loading={loading}
         scroll={{ x: scrollX, y: "100%" }}
-        onRow={(record) => ({ onDoubleClick: () => onEdit(record) })}
+        onRow={(record) => ({
+          onDoubleClick: () => onEdit(record),
+          style: { cursor: "pointer" },
+        })}
         pagination={{
           current: pagination.current,
           pageSize: pagination.pageSize,
-          total: pagination.total,
+          total: Object.values(columnFilters).some(Boolean)
+            ? filteredQuotations.length
+            : pagination.total,
           onChange: (page, pageSize) => onRefresh(page, pageSize),
           showSizeChanger: true,
           pageSizeOptions: ["100", "200", "500", "1000"],

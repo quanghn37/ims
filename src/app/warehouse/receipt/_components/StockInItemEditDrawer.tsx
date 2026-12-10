@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Drawer, Form, Button, Input, InputNumber, Select, Checkbox, Divider, message } from "antd";
-import { EditOutlined, CloseOutlined, SaveOutlined } from "@ant-design/icons";
+import { EditOutlined, EyeOutlined, CloseOutlined, SaveOutlined } from "@ant-design/icons";
 import { StockInReceipt, StockItemDetail } from "../../types";
 import { warehouseApi } from "../../api";
 import { extractApiList } from "@/lib/api-client";
@@ -38,24 +38,33 @@ export default function StockInItemEditDrawer({
   const watchedEditQnty = Form.useWatch("Qnty", form);
   const watchedEditUnitPrice = Form.useWatch("UnitPrice", form);
 
+  const rawTaxRate =
+    editingItem?.TaxRate !== undefined && editingItem?.TaxRate !== null && String(editingItem.TaxRate) !== ""
+      ? Number(editingItem.TaxRate)
+      : 0;
+  const taxRateDecimal = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate;
+  const taxPercentLabel = Math.round(taxRateDecimal * 100);
+  const numLocale = language === "en" ? "en-US" : "vi-VN";
+
   const rawEditTotal = (Number(watchedEditQnty) || 0) * (Number(watchedEditUnitPrice) || 0);
-  const grandEditTotal = rawEditTotal;
+  const editTaxAmount = rawEditTotal * taxRateDecimal;
+  const grandEditTotal = rawEditTotal + editTaxAmount;
 
   const isReadOnly = useMemo(() => {
     if (editingReceipt) {
-      const rawApprovalStatus =
-        editingReceipt.ApprovalStatus !== undefined && editingReceipt.ApprovalStatus !== null && editingReceipt.ApprovalStatus !== ""
-          ? editingReceipt.ApprovalStatus
+      const rawStatus =
+        editingReceipt.Status !== undefined && editingReceipt.Status !== null && editingReceipt.Status !== ""
+          ? editingReceipt.Status
           : editingReceipt.StatusCode !== undefined && editingReceipt.StatusCode !== null && editingReceipt.StatusCode !== ""
           ? editingReceipt.StatusCode
+          : editingReceipt.ApprovalStatus !== undefined && editingReceipt.ApprovalStatus !== null && editingReceipt.ApprovalStatus !== ""
+          ? editingReceipt.ApprovalStatus
           : editingReceipt.status;
-      if (rawApprovalStatus !== undefined && rawApprovalStatus !== null && rawApprovalStatus !== "") {
+      if (rawStatus !== undefined && rawStatus !== null && String(rawStatus).trim() !== "") {
         const isZero =
-          String(rawApprovalStatus) === "0" ||
-          Number(rawApprovalStatus) === 0 ||
-          String(rawApprovalStatus).toLowerCase() === "draft" ||
-          String(rawApprovalStatus).toLowerCase() === "đang lập" ||
-          String(rawApprovalStatus).toLowerCase() === "dang lap";
+          !isNaN(Number(rawStatus))
+            ? Number(rawStatus) === 0
+            : ["draft", "đang lập", "dang lap"].includes(String(rawStatus).trim().toLowerCase());
         if (!isZero) return true;
       }
     }
@@ -199,12 +208,12 @@ export default function StockInItemEditDrawer({
         Orgcode: orgCode || undefined,
         OrgName: orgName,
         UnitPrice: unitPrice,
-        TaxRate: 0,
+        TaxRate: rawTaxRate,
         Remarks: remarks,
         StartProcessNow: false,
       });
     }
-  }, [open, editingItem, effectiveBudgetList, form]);
+  }, [open, editingItem, effectiveBudgetList, form, rawTaxRate]);
 
   const handleSaveEditItem = async () => {
     try {
@@ -243,6 +252,7 @@ export default function StockInItemEditDrawer({
       const newQnty = Number(values.Qnty || 0);
       const newUnitPrice = Number(editingItem.UnitPrice ?? values.UnitPrice ?? 0);
       const newAmount = newQnty * newUnitPrice;
+      const newTaxAmount = newAmount * taxRateDecimal;
 
       const updatedPayload: Partial<StockItemDetail> = {
         Qnty: newQnty,
@@ -251,8 +261,8 @@ export default function StockInItemEditDrawer({
         unitPrice: newUnitPrice,
         Amount: newAmount,
         totalPrice: newAmount,
-        TaxRate: 0,
-        TaxAmount: 0,
+        TaxRate: rawTaxRate,
+        TaxAmount: newTaxAmount,
         Orgcode: newOrgcode,
         orgCode: newOrgcode,
         OrgName: newOrgName,
@@ -270,7 +280,7 @@ export default function StockInItemEditDrawer({
             SubmissionId: subId,
             Qnty: newQnty,
             UnitPrice: newUnitPrice,
-            TaxRate: 0,
+            TaxRate: rawTaxRate,
             Orgcode: newOrgcode,
             Orgname: newOrgName,
             OrgName: newOrgName,
@@ -310,8 +320,12 @@ export default function StockInItemEditDrawer({
       closeIcon={<CloseOutlined style={{ fontSize: 16, color: "#718894" }} />}
       title={
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <EditOutlined style={{ color: "#008f89", fontSize: 18 }} />
-          <span style={{ fontSize: 16, fontWeight: 700, color: "#123443" }}>
+          {isReadOnly ? (
+            <EyeOutlined style={{ color: "#008f89", fontSize: 18 }} />
+          ) : (
+            <EditOutlined style={{ color: "#008f89", fontSize: 18 }} />
+          )}
+          <span style={{ fontSize: 15, fontWeight: 700, color: "#123443" }}>
             {isReadOnly
               ? (language === "en" ? "Goods Receipt Item Details" : "Chi tiết Mặt hàng trong Phiếu nhập kho")
               : (language === "en" ? "Edit Goods Receipt Item" : "Chỉnh sửa Mặt hàng trong Phiếu nhập kho")}
@@ -319,19 +333,19 @@ export default function StockInItemEditDrawer({
         </div>
       }
       placement="right"
-      width={460}
+      width={480}
       open={open}
       onClose={onClose}
       footer={
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button
             onClick={onClose}
             style={{
-              height: 38,
-              borderRadius: 8,
+              height: 32,
+              borderRadius: 6,
               borderColor: "#dce5e6",
               color: "#334155",
-              padding: "0 18px",
+              padding: "0 16px",
             }}
           >
             {isReadOnly ? (language === "en" ? "Close" : "Đóng") : t.common.cancel}
@@ -345,11 +359,11 @@ export default function StockInItemEditDrawer({
               style={{
                 background: "#008f89",
                 borderColor: "#008f89",
-                height: 38,
-                borderRadius: 8,
+                height: 32,
+                borderRadius: 6,
                 fontWeight: 500,
-                padding: "0 20px",
-                boxShadow: "0 2px 6px rgba(0, 143, 137, 0.25)",
+                padding: "0 16px",
+                boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
               }}
             >
               {language === "en" ? "Save Changes" : "Lưu thay đổi"}
@@ -369,39 +383,62 @@ export default function StockInItemEditDrawer({
             marginBottom: 16,
           }}
         >
-          {/* Dòng 1: Tên / Mã mặt hàng */}
+          {/* Dòng 1: Mã & Tên mặt hàng */}
           <div style={{ marginBottom: 10 }}>
-            <div style={{ fontSize: 12, color: "#718894", fontWeight: 500, marginBottom: 3, lineHeight: "16px" }}>
-              {language === "en" ? "Item Name / Code" : "Tên / Mã mặt hàng"}
+            <div style={{ fontSize: 11.5, color: "#718894", fontWeight: 600, marginBottom: 3, lineHeight: "16px" }}>
+              {language === "en" ? "Item Code / Name" : "Mã / Tên mặt hàng"}
             </div>
+            {(editingItem?.SystemCode || editingItem?.itemCode) && (
+              <div
+                style={{
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  fontSize: 12.5,
+                  color: "#008f89",
+                  fontWeight: 600,
+                  marginBottom: 2,
+                }}
+              >
+                {editingItem?.SystemCode || editingItem?.itemCode}
+              </div>
+            )}
             <div
               style={{
-                fontWeight: 600,
-                fontSize: 14,
+                fontWeight: 500,
+                fontSize: 13.5,
                 color: "#123443",
                 lineHeight: "20px",
                 wordBreak: "break-word",
               }}
             >
-              {form.getFieldValue("itemDisplayName") ||
-                (editingItem?.SystemCode && editingItem?.Description
-                  ? `${editingItem.SystemCode} - ${editingItem.Description}`
-                  : editingItem?.Description || editingItem?.itemName || "---")}
+              {editingItem?.Description || editingItem?.itemName || "---"}
             </div>
           </div>
 
-          {/* Dòng 2: Đơn vị tính */}
+          {/* Dòng 2: ĐVT & Đơn giá (Read-only) */}
           <div
             style={{
               paddingTop: 10,
               borderTop: "1px solid #dce5e6",
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 12,
             }}
           >
-            <div style={{ fontSize: 12, color: "#718894", fontWeight: 500, marginBottom: 3, lineHeight: "16px" }}>
-              {t.itemDrawer.unit}
+            <div>
+              <div style={{ fontSize: 11.5, color: "#718894", fontWeight: 600, marginBottom: 3, lineHeight: "16px" }}>
+                {t.itemDrawer.unit}
+              </div>
+              <div style={{ fontWeight: 500, fontSize: 13.5, color: "#123443", lineHeight: "20px" }}>
+                {editingItem?.Unit || editingItem?.unit || "---"}
+              </div>
             </div>
-            <div style={{ fontWeight: 600, fontSize: 14, color: "#123443", lineHeight: "20px" }}>
-              {form.getFieldValue("Unit") || editingItem?.Unit || editingItem?.unit || "---"}
+            <div>
+              <div style={{ fontSize: 11.5, color: "#718894", fontWeight: 600, marginBottom: 3, lineHeight: "16px" }}>
+                {t.itemDrawer.unitPrice}
+              </div>
+              <div style={{ fontWeight: 500, fontSize: 13.5, color: "#123443", lineHeight: "20px" }}>
+                {Number(editingItem?.UnitPrice ?? editingItem?.unitPrice ?? 0).toLocaleString(numLocale)}
+              </div>
             </div>
           </div>
 
@@ -421,15 +458,27 @@ export default function StockInItemEditDrawer({
               </span>
             }
             style={{ flex: 1, marginBottom: 16 }}
-            rules={[{ required: true, message: t.itemDrawer.qtyRequired }]}
+            rules={[
+              { required: true, message: t.itemDrawer.qtyRequired },
+              {
+                validator: (_, val) => {
+                  if (val === undefined || val === null || Number(val) <= 0) {
+                    return Promise.reject(
+                      new Error(language === "en" ? "Quantity must be greater than 0" : "Số lượng phải lớn hơn 0")
+                    );
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
           >
             <InputNumber<number>
               style={{
                 width: "100%",
-                height: 38,
-                borderRadius: 8,
+                height: 36,
+                borderRadius: 6,
                 borderColor: "#dce5e6",
-                fontWeight: 600,
+                fontWeight: 500,
               }}
               min={0}
               precision={2}
@@ -459,7 +508,7 @@ export default function StockInItemEditDrawer({
           >
             <Select
               showSearch
-              style={{ width: "100%", height: 38 }}
+              style={{ width: "100%", height: 36 }}
               placeholder={language === "en" ? "Select or search Orgcode / WBS..." : "Chọn hoặc tìm kiếm mã Orgcode / WBS..."}
               loading={loadingBudgetList || internalLoadingBudget}
               options={budgetOptions}
@@ -477,8 +526,8 @@ export default function StockInItemEditDrawer({
                 String((option as any)?.searchKey ?? option?.label ?? "").toLowerCase().includes(input.toLowerCase()) ||
                 String(option?.value ?? "").toLowerCase().includes(input.toLowerCase())
               }
-              popupMatchSelectWidth={true}
-              dropdownStyle={{ maxHeight: 300, overflowY: "auto" }}
+              popupMatchSelectWidth={340}
+              styles={{ popup: { root: { maxHeight: 300, overflowY: "auto" } } }}
             />
           </Form.Item>
           <Form.Item name="OrgName" style={{ display: "none" }}>
@@ -496,9 +545,9 @@ export default function StockInItemEditDrawer({
             rows={3}
             placeholder={language === "en" ? "Reason for adjustment notes..." : "Ghi chú lý do điều chỉnh..."}
             style={{
-              borderRadius: 8,
+              borderRadius: 6,
               borderColor: "#dce5e6",
-              padding: "10px 12px",
+              padding: "8px 12px",
             }}
           />
         </Form.Item>
@@ -513,22 +562,30 @@ export default function StockInItemEditDrawer({
           style={{
             background: "#eef8f6",
             border: "1px solid #dce5e6",
-            borderRadius: 10,
-            padding: "14px 16px",
+            borderRadius: 8,
+            padding: "12px 14px",
             marginBottom: 10,
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
             <span style={{ fontSize: 13, color: "#718894", fontWeight: 500 }}>{t.itemDrawer.subtotal}</span>
             <span style={{ fontSize: 13, fontWeight: 600, color: "#123443" }}>
-              {rawEditTotal.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
+              {rawEditTotal.toLocaleString(numLocale)}
+            </span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+            <span style={{ fontSize: 13, color: "#718894", fontWeight: 500 }}>
+              {language === "en" ? `VAT (${taxPercentLabel}%)` : `Thuế VAT (${taxPercentLabel}%)`}
+            </span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "#123443" }}>
+              {editTaxAmount.toLocaleString(numLocale)}
             </span>
           </div>
           <Divider style={{ margin: "10px 0", borderColor: "#b2ded9" }} />
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: "#475569" }}>{t.itemDrawer.totalAmount}</span>
-            <span style={{ fontSize: 20, fontWeight: 700, color: "#008f89", letterSpacing: 0.2 }}>
-              {grandEditTotal.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: "#334155" }}>{t.itemDrawer.totalAmount}</span>
+            <span style={{ fontSize: 18, fontWeight: 700, color: "#008f89", letterSpacing: 0.2 }}>
+              {grandEditTotal.toLocaleString(numLocale)}
             </span>
           </div>
         </div>

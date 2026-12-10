@@ -8,8 +8,9 @@ import {
   InputNumber,
   Select,
   Checkbox,
-  Tag,
+  Tooltip,
   Space,
+  Typography,
   message,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
@@ -82,6 +83,7 @@ export default function PendingPoReconcileTab({
   const [creatingReceipt, setCreatingReceipt] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState<string | number>("ALL");
+  const [selectedPoFilter, setSelectedPoFilter] = useState<string>("ALL");
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 20,
@@ -200,17 +202,23 @@ export default function PendingPoReconcileTab({
 
   const handleSearch = () => {
     setSelectedRowKeys([]);
+    setSelectedPoFilter("ALL");
     fetchPendingItems(1, pagination.pageSize, selectedWarehouseFilter, searchKeyword);
   };
 
   const handleWarehouseChange = (val: string | number) => {
     setSelectedRowKeys([]);
+    setSelectedPoFilter("ALL");
     setSelectedWarehouseFilter(val);
     fetchPendingItems(1, pagination.pageSize, val, searchKeyword);
   };
 
   const handleRefresh = () => {
-    fetchPendingItems(pagination.current, pagination.pageSize, selectedWarehouseFilter, searchKeyword);
+    setSearchKeyword("");
+    setSelectedWarehouseFilter("ALL");
+    setSelectedPoFilter("ALL");
+    setSelectedRowKeys([]);
+    fetchPendingItems(1, pagination.pageSize, "ALL", "");
   };
 
   // Cập nhật giá trị số lượng gợi ý nhập (ràng buộc <= SL còn lại)
@@ -381,26 +389,68 @@ export default function PendingPoReconcileTab({
   };
 
   // ---------------------------------------------------------------------------
-  // Checkbox Selection Logic (Cột chọn bên phải)
+  // Lọc nhanh theo PO & khóa chọn theo cùng 1 PO
   // ---------------------------------------------------------------------------
-  const isAllCurrentPageSelected = useMemo(() => {
-    if (items.length === 0) return false;
-    return items.every((item) => selectedRowKeys.includes(getPendingPoRowKey(item)));
+  const poOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    items.forEach((it) => {
+      const poKey = String(it.ContractId ?? it.ContractCode ?? "");
+      if (poKey && !map.has(poKey)) {
+        map.set(poKey, it.ContractCode || `PO #${poKey}`);
+      }
+    });
+    return [
+      { value: "ALL", label: isEn ? "All Purchase Orders" : "Tất cả đơn hàng PO" },
+      ...Array.from(map.entries()).map(([val, label]) => ({ value: val, label })),
+    ];
+  }, [items, isEn]);
+
+  const displayedItems = useMemo(() => {
+    if (selectedPoFilter === "ALL") return items;
+    return items.filter((it) => String(it.ContractId ?? it.ContractCode ?? "") === selectedPoFilter);
+  }, [items, selectedPoFilter]);
+
+  const lockedPoKey = useMemo(() => {
+    if (selectedRowKeys.length === 0) return null;
+    const firstSelected = items.find((it) => selectedRowKeys.includes(getPendingPoRowKey(it)));
+    if (!firstSelected) return null;
+    return String(firstSelected.ContractId ?? firstSelected.ContractCode ?? "");
   }, [items, selectedRowKeys]);
+
+  const displayedUniquePoCount = useMemo(() => {
+    return new Set(
+      displayedItems.map((it) => String(it.ContractId ?? it.ContractCode ?? "")).filter(Boolean)
+    ).size;
+  }, [displayedItems]);
+
+  const eligibleForSelectAll = useMemo(() => {
+    if (lockedPoKey) {
+      return displayedItems.filter(
+        (it) => String(it.ContractId ?? it.ContractCode ?? "") === lockedPoKey
+      );
+    }
+    if (displayedUniquePoCount <= 1) return displayedItems;
+    return [];
+  }, [displayedItems, lockedPoKey, displayedUniquePoCount]);
+
+  const isAllCurrentPageSelected = useMemo(() => {
+    if (eligibleForSelectAll.length === 0) return false;
+    return eligibleForSelectAll.every((item) => selectedRowKeys.includes(getPendingPoRowKey(item)));
+  }, [eligibleForSelectAll, selectedRowKeys]);
 
   const isSomeCurrentPageSelected = useMemo(() => {
     return (
-      items.some((item) => selectedRowKeys.includes(getPendingPoRowKey(item))) &&
+      eligibleForSelectAll.some((item) => selectedRowKeys.includes(getPendingPoRowKey(item))) &&
       !isAllCurrentPageSelected
     );
-  }, [items, selectedRowKeys, isAllCurrentPageSelected]);
+  }, [eligibleForSelectAll, selectedRowKeys, isAllCurrentPageSelected]);
 
   const handleToggleSelectAll = (checked: boolean) => {
-    const currentPageKeys = items.map(getPendingPoRowKey);
+    const targetKeys = eligibleForSelectAll.map(getPendingPoRowKey);
     if (checked) {
-      setSelectedRowKeys((prev) => Array.from(new Set([...prev, ...currentPageKeys])));
+      setSelectedRowKeys((prev) => Array.from(new Set([...prev, ...targetKeys])));
     } else {
-      setSelectedRowKeys((prev) => prev.filter((k) => !currentPageKeys.includes(String(k))));
+      setSelectedRowKeys((prev) => prev.filter((k) => !targetKeys.includes(String(k))));
     }
   };
 
@@ -410,9 +460,68 @@ export default function PendingPoReconcileTab({
   const rawColumns: (ColumnType<PendingPoItem> & { cannotHide?: boolean })[] = useMemo(
     () => [
       {
+        title: (
+          <Tooltip
+            title={
+              !lockedPoKey && displayedUniquePoCount > 1
+                ? isEn
+                  ? "Filter by 1 PO or select 1 row first to select all rows of that PO"
+                  : "Lọc theo 1 đơn hàng PO hoặc chọn 1 dòng trước để chọn tất cả dòng của PO đó"
+                : ""
+            }
+          >
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+              <Checkbox
+                disabled={!lockedPoKey && displayedUniquePoCount > 1}
+                checked={isAllCurrentPageSelected}
+                indeterminate={isSomeCurrentPageSelected}
+                onChange={(e) => handleToggleSelectAll(e.target.checked)}
+              />
+            </div>
+          </Tooltip>
+        ),
+        key: "selection",
+        width: 44,
+        align: "center" as const,
+        fixed: "left" as const,
+        cannotHide: true,
+        render: (_val: any, record: PendingPoItem) => {
+          const key = getPendingPoRowKey(record);
+          const isSelected = selectedRowKeys.includes(key);
+          const rowPoKey = String(record.ContractId ?? record.ContractCode ?? "");
+          const isOtherPo = Boolean(lockedPoKey && rowPoKey !== lockedPoKey);
+          const checkbox = (
+            <Checkbox
+              checked={isSelected}
+              disabled={isOtherPo}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setSelectedRowKeys((prev) =>
+                  checked ? [...prev, key] : prev.filter((k) => k !== key)
+                );
+              }}
+            />
+          );
+          if (isOtherPo) {
+            return (
+              <Tooltip
+                title={
+                  isEn
+                    ? "Only items from the same PO can be selected together"
+                    : "Chỉ được chọn các dòng thuộc cùng 1 đơn hàng PO"
+                }
+              >
+                <span>{checkbox}</span>
+              </Tooltip>
+            );
+          }
+          return checkbox;
+        },
+      },
+      {
         title: t.table?.stt || (isEn ? "No." : "STT"),
         key: "stt",
-        width: 60,
+        width: 50,
         align: "center",
         cannotHide: true,
         render: (_val, record, index) =>
@@ -422,13 +531,13 @@ export default function PendingPoReconcileTab({
         title: t.table?.warehouse || (isEn ? "Warehouse" : "Kho nhập"),
         dataIndex: "WarehouseName",
         key: "WarehouseName",
-        width: 220,
+        width: 190,
         render: (text: string, record) => (
           <div>
-            <div>{text || "---"}</div>
+            <div style={{ color: "#123443" }}>{text || "---"}</div>
             {record.WarehouseCode && (
-              <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-                {isEn ? "Code: " : "Mã kho: "}{record.WarehouseCode}
+              <div style={{ fontSize: 11, color: "#718894", fontFamily: "monospace" }}>
+                {record.WarehouseCode}
               </div>
             )}
           </div>
@@ -438,13 +547,15 @@ export default function PendingPoReconcileTab({
         title: t.receipt?.colPoNo || (isEn ? "PO No." : "Số đơn hàng PO"),
         dataIndex: "ContractCode",
         key: "ContractCode",
-        width: 190,
+        width: 170,
         render: (text: string, record) => (
           <div>
-            <div>{text || "---"}</div>
+            <div style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace", color: "#1e293b" }}>
+              {text || "---"}
+            </div>
             {record.ContractDate && (
-              <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-                {isEn ? "Date: " : "Ngày: "}{dayjs(record.ContractDate).format("DD/MM/YYYY")}
+              <div style={{ fontSize: 11, color: "#718894" }}>
+                {dayjs(record.ContractDate).format("DD/MM/YYYY")}
               </div>
             )}
           </div>
@@ -454,12 +565,14 @@ export default function PendingPoReconcileTab({
         title: t.receipt?.colVendorContract || (isEn ? "Vendor Contract" : "HĐ NCC"),
         dataIndex: "SubconCode",
         key: "SubconCode",
-        width: 220,
+        width: 200,
         render: (text: string, record) => (
           <div>
-            <div style={{ color: "#123443" }}>{text || "---"}</div>
+            <div style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace", color: "#1e293b" }}>
+              {text || "---"}
+            </div>
             {record.ClientName && (
-              <div style={{ fontSize: 12, color: "#718894" }}>
+              <div style={{ fontSize: 11, color: "#718894" }}>
                 {record.ClientName}
               </div>
             )}
@@ -467,136 +580,120 @@ export default function PendingPoReconcileTab({
         ),
       },
       {
-        title: "Orgcode",
+        title: isEn ? "Budget Code" : "Mã ngân sách",
         dataIndex: "Orgcode",
-        key: "Orgcode",
-        width: 220,
+        key: "OrgCode",
+        width: 110,
         render: (val: any, record: PendingPoItem) => {
           const raw = String(
             val || record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
           ).trim();
-          let orgName = record.OrgName || record.Orgname || record.BudgetDescription || "";
-          let orgCode = "";
-
-          if (raw.includes(" - ")) {
-            const parts = raw.split(" - ");
-            orgCode = parts[0].trim();
-            if (!orgName) {
-              orgName = parts.slice(1).join(" - ").trim();
-            }
-          } else {
-            orgCode = raw;
-          }
-
-          if (!orgName && !orgCode) {
-            return <span style={{ color: "#94A3B8", fontSize: 13 }}>---</span>;
-          }
-
-          if (!orgName) {
-            return (
-              <span style={{ color: "#123443", fontSize: 13 }}>
-                {orgCode}
-              </span>
-            );
-          }
-
+          const orgCode = raw.includes(" - ") ? raw.split(" - ")[0].trim() : raw;
           return (
-            <div>
-              <div style={{ color: "#123443", fontSize: 13, lineHeight: "17px" }}>
-                {orgName}
-              </div>
-              {orgCode && (
-                <div style={{ fontSize: 11.5, color: "#718894", marginTop: 2 }}>
-                  {orgCode.startsWith("(") ? orgCode : `(${orgCode})`}
-                </div>
-              )}
-            </div>
+            <span
+              style={{
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                color: orgCode ? "#1e293b" : "#94A3B8",
+                fontSize: 12.5,
+              }}
+            >
+              {orgCode || "---"}
+            </span>
           );
         },
+      },
+      {
+        title: isEn ? "Budget Item" : "Hạng mục ngân sách",
+        dataIndex: "OrgName",
+        key: "OrgName",
+        width: 170,
+        render: (val: any, record: PendingPoItem) => {
+          const raw = String(
+            record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
+          ).trim();
+          let orgName = val || record.OrgName || record.Orgname || record.BudgetDescription || "";
+          if (!orgName && raw.includes(" - ")) {
+            orgName = raw.split(" - ").slice(1).join(" - ").trim();
+          }
+          return (
+            <span style={{ color: orgName ? "#123443" : "#94A3B8", fontSize: 12.5 }} title={orgName}>
+              {orgName || "---"}
+            </span>
+          );
+        },
+      },
+      {
+        title: t.table?.itemCode || (isEn ? "Item Code" : "Mã VT"),
+        dataIndex: "ItemCode",
+        key: "ItemCode",
+        width: 135,
+        render: (val: string) => (
+          <span
+            style={{
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+              color: val ? "#1e293b" : "#94A3B8",
+              fontSize: 12.5,
+            }}
+          >
+            {val || "---"}
+          </span>
+        ),
       },
       {
         title: t.table?.itemName || (isEn ? "Item Name" : "Tên vật tư"),
         dataIndex: "ItemName",
         key: "ItemName",
-        width: 280,
-        render: (text: string, record) => (
-          <div>
-            <div style={{ color: "#123443" }}>{text || "---"}</div>
-            {record.ItemCode && (
-              <div style={{ fontSize: 12, color: "#718894" }}>
-                {record.ItemCode}
-              </div>
-            )}
-          </div>
+        width: 240,
+        render: (text: string) => (
+          <span style={{ color: "#123443", fontSize: 12.5 }}>{text || "---"}</span>
         ),
       },
       {
         title: t.table?.unit || (isEn ? "Unit" : "ĐVT"),
         dataIndex: "UomCode",
         key: "UomCode",
-        width: 80,
+        width: 65,
         align: "center",
         render: (text: string) => text || "---",
       },
-      /*
-      {
-        title: "Đơn giá",
-        dataIndex: "UnitPrice",
-        key: "UnitPrice",
-        width: 120,
-        align: "right",
-        render: (val: any) =>
-          val !== undefined && val !== null ? `${Number(val).toLocaleString("vi-VN")}` : "---",
-      },
-      {
-        title: "VAT",
-        dataIndex: "TaxRate",
-        key: "TaxRate",
-        width: 80,
-        align: "center",
-        render: (val: any) =>
-          val !== undefined && val !== null
-            ? `${(Number(val) * 100).toFixed(0)}%`
-            : "---",
-      },
-      */
       {
         title: t.receipt?.colOrderQty || (isEn ? "Order Qty" : "SL đơn hàng"),
         dataIndex: "PO_Qnty",
         key: "PO_Qnty",
-        width: 120,
+        width: 105,
         align: "right",
         render: (val: any) =>
-          Number(val || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          Number(val || 0).toLocaleString(isEn ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }),
       },
       {
         title: t.receipt?.colReceivedQty || (isEn ? "Received Qty" : "SL Nhập kho"),
         dataIndex: "Total_Received_Qnty",
         key: "Total_Received_Qnty",
-        width: 110,
+        width: 105,
         align: "right",
         render: (val: any) =>
-          Number(val || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          Number(val || 0).toLocaleString(isEn ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }),
       },
       {
         title: t.receipt?.colRemainingQty || (isEn ? "Remaining Qty" : "SL còn lại"),
         dataIndex: "Remaining_Qnty",
         key: "Remaining_Qnty",
-        width: 120,
+        width: 105,
         align: "right",
         render: (val: any) =>
-          Number(val || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          Number(val || 0).toLocaleString(isEn ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }),
       },
       {
         title: t.receipt?.colReceiptQty || (isEn ? "Receipt Qty" : "SL Nhập"),
         dataIndex: "Suggested_Qnty",
         key: "Suggested_Qnty",
-        width: 140,
+        width: 120,
         align: "right",
         render: (val: any, record: PendingPoItem) => {
           const key = getPendingPoRowKey(record);
           return (
             <InputNumber
+              size="small"
               min={0}
               max={Math.max(0, Number(record.Remaining_Qnty ?? 0))}
               value={val}
@@ -619,7 +716,7 @@ export default function PendingPoReconcileTab({
         title: t.table?.remarks || (isEn ? "Remarks" : "Ghi chú"),
         dataIndex: "Remarks",
         key: "Remarks",
-        width: 200,
+        width: 180,
         render: (val: string, record: PendingPoItem) => {
           const key = getPendingPoRowKey(record);
           return (
@@ -633,43 +730,13 @@ export default function PendingPoReconcileTab({
           );
         },
       },
-      {
-        title: (
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-            <Checkbox
-              checked={isAllCurrentPageSelected}
-              indeterminate={isSomeCurrentPageSelected}
-              onChange={(e) => handleToggleSelectAll(e.target.checked)}
-            />
-          </div>
-        ),
-        key: "selection",
-        width: 60,
-        align: "center" as const,
-        fixed: "right" as const,
-        cannotHide: true,
-        render: (_val: any, record: PendingPoItem) => {
-          const key = getPendingPoRowKey(record);
-          const isSelected = selectedRowKeys.includes(key);
-          return (
-            <Checkbox
-              checked={isSelected}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                setSelectedRowKeys((prev) =>
-                  checked ? [...prev, key] : prev.filter((k) => k !== key)
-                );
-              }}
-            />
-          );
-        },
-      },
     ],
     [
       pagination.current,
       pagination.pageSize,
-      items,
       selectedRowKeys,
+      lockedPoKey,
+      displayedUniquePoCount,
       isAllCurrentPageSelected,
       isSomeCurrentPageSelected,
       t,
@@ -678,30 +745,63 @@ export default function PendingPoReconcileTab({
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns<PendingPoItem>({
-    tableKey: "warehouse_pending_po_table_v8",
+    tableKey: "warehouse_pending_po_table_v9",
     columns: rawColumns,
-    defaultScrollX: 1800,
+    defaultScrollX: 1950,
   });
 
+  const summaryTotals = useMemo(() => {
+    return displayedItems.reduce(
+      (acc, it) => ({
+        po: acc.po + Number(it.PO_Qnty || 0),
+        received: acc.received + Number(it.Total_Received_Qnty || 0),
+        remaining: acc.remaining + Number(it.Remaining_Qnty || 0),
+        suggested: acc.suggested + Number(it.Suggested_Qnty || 0),
+      }),
+      { po: 0, received: 0, remaining: 0, suggested: 0 }
+    );
+  }, [displayedItems]);
+
   return (
-    <div>
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <style>{`
+        .pending-po-table .ant-input-number-input {
+          text-align: right !important;
+        }
+      `}</style>
       {/* Toolbar: Bộ lọc bên trái, Thao tác tạo phiếu bên phải */}
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          marginBottom: 14,
+          marginBottom: 12,
           gap: 12,
+          flexShrink: 0,
         }}
       >
         {/* Cụm bộ lọc bên trái */}
         <Space size={10} wrap align="center" style={{ flex: 1 }}>
           <Select
+            showSearch
+            optionFilterProp="label"
+            popupMatchSelectWidth={420}
             value={selectedWarehouseFilter}
             onChange={handleWarehouseChange}
-            style={{ width: 220, height: 36 }}
+            style={{ width: 340, height: 36 }}
             options={effectiveWarehouseOptions}
+          />
+
+          <Select
+            showSearch
+            optionFilterProp="label"
+            value={selectedPoFilter}
+            onChange={(val) => {
+              setSelectedPoFilter(val);
+              setSelectedRowKeys([]);
+            }}
+            style={{ width: 200, height: 36 }}
+            options={poOptions}
           />
 
           <Input
@@ -710,7 +810,7 @@ export default function PendingPoReconcileTab({
             value={searchKeyword}
             onChange={(e) => setSearchKeyword(e.target.value)}
             onPressEnter={handleSearch}
-            style={{ width: 260, height: 36, borderRadius: 8, fontSize: 13.5 }}
+            style={{ width: 240, height: 36, borderRadius: 8, fontSize: 13.5 }}
             prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />}
           />
 
@@ -730,24 +830,6 @@ export default function PendingPoReconcileTab({
           >
             {t.common?.refresh || (isEn ? "Refresh" : "Làm mới")}
           </Button>
-
-          {selectedRowKeys.length > 0 && (
-            <Tag
-              style={{
-                background: "#eef8f6",
-                color: "#008f89",
-                border: "1px solid #79c7bf",
-                fontSize: 12,
-                padding: "3px 10px",
-                borderRadius: 12,
-                fontWeight: 600,
-                lineHeight: "18px",
-                margin: 0,
-              }}
-            >
-              {isEn ? `Selected: ${selectedRowKeys.length} items` : `Đã chọn: ${selectedRowKeys.length} dòng`}
-            </Tag>
-          )}
         </Space>
 
         {/* Cụm thao tác đưa sang sát mép bên phải */}
@@ -757,14 +839,18 @@ export default function PendingPoReconcileTab({
             type="primary"
             icon={<PlusOutlined />}
             style={{
-              background: "#008f89",
-              borderColor: "#008f89",
+              ...(selectedRowKeys.length > 0
+                ? {
+                    background: "#008f89",
+                    borderColor: "#008f89",
+                    color: "#FFFFFF",
+                    boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
+                  }
+                : {}),
               height: 36,
               borderRadius: 8,
               fontSize: 13.5,
               fontWeight: 500,
-              color: "#FFFFFF",
-              boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
             }}
             disabled={selectedRowKeys.length === 0}
             loading={creatingReceipt}
@@ -790,17 +876,87 @@ export default function PendingPoReconcileTab({
         }}
       >
         <Table
-          className="stockin-main-table erp-full-table"
+          className="pending-po-table stockin-main-table erp-full-table"
+          tableLayout="fixed"
+          bordered
           components={{ header: { cell: ResizableTitle } }}
           rowKey={getPendingPoRowKey}
-          size="middle"
+          size="small"
           columns={tableColumns}
-          dataSource={items}
+          dataSource={displayedItems}
           loading={loading}
+          summary={() => {
+            if (displayedItems.length === 0) return null;
+            const summaryKeys = new Set([
+              "PO_Qnty",
+              "Total_Received_Qnty",
+              "Remaining_Qnty",
+              "Suggested_Qnty",
+            ]);
+            const firstIdx = tableColumns.findIndex((c: any) =>
+              summaryKeys.has(String(c.key ?? c.dataIndex ?? ""))
+            );
+            const leadingSpan = firstIdx > 0 ? firstIdx : 1;
+            const remaining = tableColumns.slice(leadingSpan);
+            const numLocale = isEn ? "en-US" : "vi-VN";
+            return (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                  <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                    <Typography.Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                      {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                    </Typography.Text>
+                  </Table.Summary.Cell>
+                  {remaining.map((col: any, idx: number) => {
+                    const index = leadingSpan + idx;
+                    const key = String(col.key ?? col.dataIndex ?? index);
+                    const fixedProps = col.fixed ? { fixed: col.fixed } : {};
+                    if (key === "PO_Qnty") {
+                      return (
+                        <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                          <Typography.Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                            {summaryTotals.po.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                          </Typography.Text>
+                        </Table.Summary.Cell>
+                      );
+                    }
+                    if (key === "Total_Received_Qnty") {
+                      return (
+                        <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                          <Typography.Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                            {summaryTotals.received.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                          </Typography.Text>
+                        </Table.Summary.Cell>
+                      );
+                    }
+                    if (key === "Remaining_Qnty") {
+                      return (
+                        <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                          <Typography.Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                            {summaryTotals.remaining.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                          </Typography.Text>
+                        </Table.Summary.Cell>
+                      );
+                    }
+                    if (key === "Suggested_Qnty") {
+                      return (
+                        <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                          <Typography.Text strong style={{ color: "#008f89", fontSize: 12.5 }}>
+                            {summaryTotals.suggested.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                          </Typography.Text>
+                        </Table.Summary.Cell>
+                      );
+                    }
+                    return <Table.Summary.Cell key={key} index={index} {...fixedProps} />;
+                  })}
+                </Table.Summary.Row>
+              </Table.Summary>
+            );
+          }}
           pagination={{
             current: pagination.current,
             pageSize: pagination.pageSize,
-            total: pagination.total,
+            total: selectedPoFilter !== "ALL" ? displayedItems.length : pagination.total,
             showSizeChanger: true,
             pageSizeOptions: ["10", "20", "50", "100"],
             onChange: (page, pageSize) => {

@@ -293,21 +293,9 @@ export function useContractMaterialsAndPriceLists(
     }
 
     try {
-      // 1. Gán các bảng giá cha vào hợp đồng nếu chưa có
+      // 1. Chuẩn bị danh sách bảng giá được đối chiếu
       const currentAssignedIds = new Set(assignedPriceLists.map((a) => String(a.id)));
       const newParentLists = selectedPriceLists.filter((pl) => !currentAssignedIds.has(String(pl.id)));
-      const newParentIds = newParentLists.map((pl) => Number(pl.id));
-
-      if (newParentIds.length > 0) {
-        await contractsApi.updateQuotationInfo(
-          {
-            ContractId: cId,
-            PriceListIds: newParentIds,
-            WSId: "",
-          },
-          "add_pricelist"
-        );
-      }
 
       // 2. Tạo chi tiết vật tư vào database ngay qua api/upsert-matequipsubmission
       const submissionPromises = selectedItems.map(async (it) => {

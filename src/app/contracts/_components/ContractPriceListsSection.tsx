@@ -11,7 +11,6 @@ import {
 import {
   IconScale,
   IconRefresh,
-  IconSettings,
 } from "@tabler/icons-react";
 import ActionIconButton from "@/components/common/ActionIconButton";
 import {
@@ -25,25 +24,17 @@ import ContractMaterialEditDrawer from "./ContractMaterialEditDrawer";
 import ContractPriceListReconcileModal from "./ContractPriceListReconcileModal";
 import PriceListDetailModal from "./PriceListDetailModal";
 import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import { useTranslation } from "@/locales/LanguageContext";
 
-const STORAGE_KEY_CONTRACT_DETAIL = "CONTRACT_DETAIL_COL_WIDTHS";
+function escapeRegExp(str: string) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
-const defaultColWidths: Record<string, number> = {
-  QuotationCode: 220,
-  ItemCode: 130,
-  ItemName: 240,
-  Unit: 65,
-  Qnty: 80,
-  UnitPrice: 105,
-  Amount: 115,
-  TaxRate: 65,
-  TaxAmount: 95,
-  TotalAmountWithVat: 125,
-  FromDate: 105,
-  ToDate: 105,
-  action: 80,
-};
+function normalizeTaxRateDecimal(raw: any): number {
+  const num = Number(raw) || 0;
+  return num > 1 ? num / 100 : num;
+}
 
 interface ContractPriceListsSectionProps {
   isPriceListSectionExpanded: boolean;
@@ -177,30 +168,10 @@ export default function ContractPriceListsSection({
     }
   };
 
-  const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
-    if (typeof window === "undefined") return defaultColWidths;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_CONTRACT_DETAIL);
-      if (saved) {
-        return { ...defaultColWidths, ...JSON.parse(saved) };
-      }
-    } catch (e) {
-      console.error("Lỗi đọc kích thước cột chi tiết vật tư:", e);
-    }
-    return defaultColWidths;
-  });
-
-  const handleResizeColumn = (key: string) => (_: any, { size }: { size: { width: number } }) => {
-    setColWidths((prev) => {
-      const next = { ...prev, [key]: Math.max(50, size.width) };
-      try {
-        localStorage.setItem(STORAGE_KEY_CONTRACT_DETAIL, JSON.stringify(next));
-      } catch (e) {
-        console.error("Lỗi lưu kích thước cột:", e);
-      }
-      return next;
-    });
-  };
+  const assignedSourceIds = useMemo(
+    () => new Set(materialItems.map((m) => m.SourceId).filter(Boolean)),
+    [materialItems]
+  );
 
   // Cột cơ sở bảng Section II (Chi tiết vật tư của Hợp đồng theo Cây Hợp đồng)
   const baseMaterialColumns = useMemo(
@@ -209,7 +180,8 @@ export default function ContractPriceListsSection({
         {
           title: t.table.priceList || (isEn ? "Price List" : "Bảng giá"),
           key: "QuotationCode",
-          width: colWidths.QuotationCode || defaultColWidths.QuotationCode,
+          width: 220,
+          cannotHide: true,
           render: (_: any, r: any) => {
             if (r.isParent) {
               return (
@@ -236,7 +208,7 @@ export default function ContractPriceListsSection({
               );
             }
             return (
-              <span style={{ color: "#123443", fontSize: 13, fontWeight: 500, fontFamily: "monospace" }}>
+              <span style={{ color: "#123443", fontSize: 12.5, fontFamily: "monospace" }}>
                 {r.QuotationCode || r.PriceListCode || "---"}
               </span>
             );
@@ -245,7 +217,7 @@ export default function ContractPriceListsSection({
         {
           title: t.table.itemCode || (isEn ? "Item Code" : "Mã VT"),
           key: "ItemCode",
-          width: colWidths.ItemCode || defaultColWidths.ItemCode,
+          width: 130,
           render: (_: any, r: any) => {
             if (r.isParent) return null;
             const sCode = r.SystemCode || r.ItemCode || (r.MaterialId ? String(r.MaterialId) : "");
@@ -265,12 +237,16 @@ export default function ContractPriceListsSection({
         {
           title: t.table.itemName || (isEn ? "Material Name" : "Tên vật tư"),
           key: "ItemName",
-          width: colWidths.ItemName || defaultColWidths.ItemName,
+          width: 240,
           render: (_: any, r: any) => {
             if (r.isParent) return null;
-            const name = r.Description || r.ItemName || (isEn ? "Material" : "Vật tư");
-            const matchParen = name.match(/\(([^)]+)\)/);
-            const cleanName = matchParen ? name.replace(/\([^)]+\)/, "").trim() : name;
+            const name = String(r.Description || r.ItemName || (isEn ? "Material" : "Vật tư"));
+            const sCode = String(r.SystemCode || r.ItemCode || "")
+              .replace(/^\(|\)$/g, "")
+              .trim();
+            const cleanName = sCode
+              ? name.replace(new RegExp(`\\s*\\(${escapeRegExp(sCode)}\\)`, "gi"), "").trim()
+              : name.trim();
             return (
               <div style={{ lineHeight: "16px", margin: 0, padding: 0 }}>
                 <div style={{ fontWeight: 400, color: "#123443", fontSize: 12.5, wordBreak: "break-word" }}>
@@ -284,7 +260,7 @@ export default function ContractPriceListsSection({
           title: t.table.unit || (isEn ? "Unit" : "ĐVT"),
           dataIndex: "Unit",
           key: "Unit",
-          width: colWidths.Unit || defaultColWidths.Unit,
+          width: 65,
           align: "center" as const,
           render: (val: string, r: any) => (r.isParent ? null : val || (isEn ? "Pcs" : "Cái")),
         },
@@ -292,12 +268,12 @@ export default function ContractPriceListsSection({
           title: t.table.qty || (isEn ? "Quantity" : "Số lượng"),
           dataIndex: "Qnty",
           key: "Qnty",
-          width: colWidths.Qnty || defaultColWidths.Qnty,
+          width: 85,
           align: "right" as const,
           render: (val: number, r: any) =>
             r.isParent ? null : (
-              <span style={{ color: "#123443", fontSize: 13 }}>
-                {Number(val ?? r.Qnty ?? 0).toLocaleString("vi-VN")}
+              <span style={{ color: "#123443", fontSize: 12.5 }}>
+                {Number(val ?? r.Qnty ?? 0).toLocaleString(isEn ? "en-US" : "vi-VN")}
               </span>
             ),
         },
@@ -305,12 +281,12 @@ export default function ContractPriceListsSection({
           title: t.table.unitPrice || (isEn ? "Unit Price" : "Đơn giá"),
           dataIndex: "UnitPrice",
           key: "UnitPrice",
-          width: colWidths.UnitPrice || defaultColWidths.UnitPrice,
+          width: 105,
           align: "right" as const,
           render: (val: number, r: any) =>
             r.isParent ? null : (
-              <span style={{ color: "#123443", fontSize: 13 }}>
-                {Number(val ?? r.UnitPrice ?? 0).toLocaleString("vi-VN")}
+              <span style={{ color: "#123443", fontSize: 12.5 }}>
+                {Number(val ?? r.UnitPrice ?? 0).toLocaleString(isEn ? "en-US" : "vi-VN")}
               </span>
             ),
         },
@@ -318,40 +294,40 @@ export default function ContractPriceListsSection({
           title: t.table.amount || (isEn ? "Amount" : "Thành tiền"),
           dataIndex: "Amount",
           key: "Amount",
-          width: colWidths.Amount || defaultColWidths.Amount,
+          width: 115,
           align: "right" as const,
           render: (val: any, r: any) => {
             if (r.isParent) return null;
             const raw = Number(val ?? r.Amount ?? (Number(r.UnitPrice || 0) * Number(r.Qnty || 0)));
-            return <span style={{ color: "#123443", fontSize: 13 }}>{raw.toLocaleString("vi-VN")}</span>;
+            return <span style={{ color: "#123443", fontSize: 12.5 }}>{raw.toLocaleString(isEn ? "en-US" : "vi-VN")}</span>;
           },
         },
         {
           title: t.table.tax || (isEn ? "VAT Rate" : "Thuế VAT"),
           dataIndex: "TaxRate",
           key: "TaxRate",
-          width: colWidths.TaxRate || defaultColWidths.TaxRate,
+          width: 65,
           align: "center" as const,
-          render: (val: any, r: any) => (r.isParent ? null : `${((Number(val) || 0) * 100).toFixed(0)}%`),
+          render: (val: any, r: any) =>
+            r.isParent ? null : `${(normalizeTaxRateDecimal(val) * 100).toFixed(0)}%`,
         },
         {
           title: t.table.taxAmount || (isEn ? "VAT Amount" : "Tiền thuế"),
           dataIndex: "TaxAmount",
           key: "TaxAmount",
-          width: colWidths.TaxAmount || defaultColWidths.TaxAmount,
+          width: 95,
           align: "right" as const,
           render: (val: any, r: any) => {
             if (r.isParent) return null;
             const rawAmount = Number(r.Amount ?? (Number(r.UnitPrice || 0) * Number(r.Qnty || 0)));
-            const rawTax = Number(r.TaxRate) || 0;
-            const taxRate = rawTax > 1 ? rawTax / 100 : rawTax;
+            const taxRate = normalizeTaxRateDecimal(r.TaxRate);
             const taxVal =
               val !== undefined && val !== null
                 ? Number(val)
                 : rawAmount * taxRate;
             return (
-              <span style={{ color: "#123443", fontSize: 13 }}>
-                {taxVal.toLocaleString("vi-VN")}
+              <span style={{ color: "#123443", fontSize: 12.5 }}>
+                {taxVal.toLocaleString(isEn ? "en-US" : "vi-VN")}
               </span>
             );
           },
@@ -359,21 +335,20 @@ export default function ContractPriceListsSection({
         {
           title: t.table.totalVat || (isEn ? "Total Amount" : "Tổng tiền"),
           key: "TotalAmountWithVat",
-          width: colWidths.TotalAmountWithVat || defaultColWidths.TotalAmountWithVat,
+          width: 125,
           align: "right" as const,
           render: (_: any, r: any) => {
             if (r.isParent) return null;
             const rawAmount = Number(r.Amount ?? (Number(r.UnitPrice || 0) * Number(r.Qnty || 0)));
-            const rawTax = Number(r.TaxRate) || 0;
-            const taxRate = rawTax > 1 ? rawTax / 100 : rawTax;
+            const taxRate = normalizeTaxRateDecimal(r.TaxRate);
             const taxVal =
               r.TaxAmount !== undefined && r.TaxAmount !== null
                 ? Number(r.TaxAmount)
                 : rawAmount * taxRate;
             const totalVat = rawAmount + taxVal;
             return (
-              <span style={{ color: "#123443", fontSize: 13 }}>
-                {totalVat.toLocaleString("vi-VN")}
+              <span style={{ color: "#123443", fontSize: 12.5 }}>
+                {totalVat.toLocaleString(isEn ? "en-US" : "vi-VN")}
               </span>
             );
           },
@@ -381,14 +356,14 @@ export default function ContractPriceListsSection({
         {
           title: t.table.effectiveDate || (isEn ? "Effective Date" : "Ngày hiệu lực"),
           key: "FromDate",
-          width: colWidths.FromDate || defaultColWidths.FromDate,
+          width: 105,
           align: "center" as const,
           render: (_: any, r: any) => {
             if (r.isParent) return null;
             const raw = r.FromDate || r.StartDate || r.signDate || r.ItemDate;
             const d = parseDateSafe(raw);
             return (
-              <span style={{ color: "#334155", fontSize: 13 }}>
+              <span style={{ color: "#334155", fontSize: 12.5 }}>
                 {d ? d.format("DD/MM/YYYY") : "---"}
               </span>
             );
@@ -397,14 +372,14 @@ export default function ContractPriceListsSection({
         {
           title: t.table.expiryDate || (isEn ? "Expiry Date" : "Ngày hết hạn"),
           key: "ToDate",
-          width: colWidths.ToDate || defaultColWidths.ToDate,
+          width: 105,
           align: "center" as const,
           render: (_: any, r: any) => {
             if (r.isParent) return null;
             const raw = r.Enddate || r.EndDate;
             const d = parseDateSafe(raw);
             return (
-              <span style={{ color: "#334155", fontSize: 13 }}>
+              <span style={{ color: "#334155", fontSize: 12.5 }}>
                 {d ? d.format("DD/MM/YYYY") : "---"}
               </span>
             );
@@ -413,24 +388,27 @@ export default function ContractPriceListsSection({
         ...(onDeleteMaterialItem || onUpdateMaterialItem
           ? [
               {
-                title: (
-                  <Tooltip title={t.table.action}>
-                    <IconSettings size={15} strokeWidth={1.8} style={{ color: "#718894" }} />
-                  </Tooltip>
-                ),
+                title: "",
                 key: "action",
                 width: 80,
                 fixed: "right" as const,
                 align: "center" as const,
+                cannotHide: true,
                 render: (_: any, r: any) => {
                   if (r.isParent) return null;
                   return (
                     <Space size={6}>
                       {onUpdateMaterialItem && (
                         <ActionIconButton
-                          action="edit"
+                          action={isTaskAssigned ? "view" : "edit"}
                           size="small"
-                          tooltip={t.common.edit || (isEn ? "Edit item details" : "Chỉnh sửa chi tiết")}
+                          tooltip={
+                            isTaskAssigned
+                              ? isEn
+                                ? "View details"
+                                : "Xem chi tiết"
+                              : t.common.edit || (isEn ? "Edit item details" : "Chỉnh sửa chi tiết")
+                          }
                           onClick={() => handleOpenEditDrawer(r)}
                         />
                       )}
@@ -463,59 +441,42 @@ export default function ContractPriceListsSection({
 
       return cols;
     },
-    [onDeleteMaterialItem, onUpdateMaterialItem, isTaskAssigned, t, isEn, colWidths]
+    [onDeleteMaterialItem, onUpdateMaterialItem, isTaskAssigned, t, isEn]
   );
 
-  // Gộp thông tin resize và dynamic colSpan cho các cột
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "CONTRACT_DETAIL_COL_WIDTHS_v2",
+    columns: baseMaterialColumns,
+    actionColumnKey: "action",
+    defaultScrollX: 1400,
+  });
+
+  // Gộp dynamic colSpan cho dòng nhóm cha
   const mergedMaterialColumns = useMemo(() => {
-    const totalCols = baseMaterialColumns.length;
-    return baseMaterialColumns.map((col: any, index: number) => {
-      const colKey = String(col.key || col.dataIndex || index);
-      const isFixedAction = colKey === "action";
-      const currentWidth = isFixedAction ? 80 : (colWidths[colKey] || col.width || 100);
-
-      return {
-        ...col,
-        width: currentWidth,
-        onHeaderCell: (column: any) => ({
-          width: column.width,
-          onResize: isFixedAction ? undefined : handleResizeColumn(colKey),
-        }),
-        onCell: (r: any) => ({
-          colSpan: r.isParent ? (index === 0 ? totalCols : 0) : 1,
-        }),
-      };
-    });
-  }, [baseMaterialColumns, colWidths]);
-
-  const scrollX = useMemo(() => {
-    return mergedMaterialColumns.reduce(
-      (sum: number, col: any) => sum + (Number(col.width) || 100),
-      0
-    );
-  }, [mergedMaterialColumns]);
+    const totalCols = tableColumns.length;
+    return tableColumns.map((col: any, index: number) => ({
+      ...col,
+      onCell: (r: any) => ({
+        colSpan: r.isParent ? (index === 0 ? totalCols : 0) : 1,
+      }),
+    }));
+  }, [tableColumns]);
 
   return (
     <>
       <style>{`
-        .reconcile-tree-table .ant-table-cell-with-append {
-          display: flex !important;
-          align-items: center !important;
-        }
         .contract-detail-table .ant-table-row-level-0 td {
-          background: #FAF5FF !important;
+          background: #eef8f6 !important;
           font-weight: 600 !important;
           padding: 6px 12px !important;
           white-space: nowrap !important;
+          vertical-align: middle !important;
         }
-        .contract-detail-table .ant-table-row-level-0:hover td,
-        .reconcile-tree-table .ant-table-row-level-0:hover td {
-          background: #F3E8FF !important;
+        .contract-detail-table .ant-table-row-level-0:hover td {
+          background: #e0f2ef !important;
         }
         .contract-detail-table .ant-table-row-indent,
-        .contract-detail-table .ant-table-row-expand-icon-spaced,
-        .reconcile-tree-table .ant-table-row-indent,
-        .reconcile-tree-table .ant-table-row-expand-icon-spaced {
+        .contract-detail-table .ant-table-row-expand-icon-spaced {
           display: none !important;
           width: 0 !important;
           min-width: 0 !important;
@@ -523,8 +484,7 @@ export default function ContractPriceListsSection({
           margin: 0 !important;
           padding: 0 !important;
         }
-        .contract-detail-table .ant-table-row-expand-icon,
-        .reconcile-tree-table .ant-table-row-expand-icon {
+        .contract-detail-table .ant-table-row-expand-icon {
           margin-right: 8px !important;
           width: 18px !important;
           height: 18px !important;
@@ -586,7 +546,7 @@ export default function ContractPriceListsSection({
           {hasContractId && (
             <Space size={8}>
               <Button
-                icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#718894" }} />}
+                icon={<IconRefresh size={15} strokeWidth={1.8} style={{ color: "#008f89" }} />}
                 onClick={onRefreshMaterials}
                 loading={loadingMaterials}
                 style={{
@@ -595,7 +555,7 @@ export default function ContractPriceListsSection({
                   fontSize: 13,
                   fontWeight: 500,
                   color: "#334155",
-                  borderColor: "#CBD5E1",
+                  borderColor: "#dce5e6",
                   background: "#FFFFFF",
                 }}
               >
@@ -619,13 +579,17 @@ export default function ContractPriceListsSection({
                       onClick={() => setIsReconcileModalOpen(true)}
                       disabled={!isEditing || !effectiveClientId || !effectiveSubconOf}
                       style={{
-                        background: "#008f89",
-                        borderColor: "#008f89",
+                        ...(isEditing && effectiveClientId && effectiveSubconOf
+                          ? {
+                              background: "#008f89",
+                              borderColor: "#008f89",
+                              boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
+                            }
+                          : {}),
                         height: 32,
                         borderRadius: 6,
                         fontSize: 13,
                         fontWeight: 500,
-                        boxShadow: "0 2px 4px rgba(0, 143, 137, 0.2)",
                       }}
                     >
                       {t.contract.reconcilePriceList}
@@ -703,8 +667,7 @@ export default function ContractPriceListsSection({
                     const q = Number(r.Qnty || 0);
                     const p = Number(r.UnitPrice || 0);
                     const amt = Number(r.Amount ?? q * p);
-                    const rawTax = Number(r.TaxRate) || 0;
-                    const taxRate = rawTax > 1 ? rawTax / 100 : rawTax;
+                    const taxRate = normalizeTaxRateDecimal(r.TaxRate);
                     const taxVal =
                       r.TaxAmount !== undefined && r.TaxAmount !== null
                         ? Number(r.TaxAmount)
@@ -715,63 +678,73 @@ export default function ContractPriceListsSection({
                     totalVat += amt + taxVal;
                   });
 
+                  const numLocale = isEn ? "en-US" : "vi-VN";
+                  const summaryValueKeys = new Set([
+                    "Qnty",
+                    "Amount",
+                    "TaxAmount",
+                    "TotalAmountWithVat",
+                  ]);
+                  const firstSummaryIdx = mergedMaterialColumns.findIndex((col: any) =>
+                    summaryValueKeys.has(String(col.key || col.dataIndex || ""))
+                  );
+                  const leadingSpan = firstSummaryIdx > 0 ? firstSummaryIdx : 1;
+                  const remainingCols = mergedMaterialColumns.slice(leadingSpan);
+
                   return (
-                    <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
-                      {mergedMaterialColumns.map((col: any, index: number) => {
-                        const key = String(col.key || col.dataIndex || index);
-                        const fixedProps = col.fixed ? { fixed: col.fixed } : {};
-                        if (key === "QuotationCode" || index === 0) {
+                    <Table.Summary fixed>
+                      <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                        <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                          <span style={{ color: "#123443", fontWeight: 700, fontSize: 12.5 }}>
+                            {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                          </span>
+                        </Table.Summary.Cell>
+                        {remainingCols.map((col: any, idx: number) => {
+                          const index = leadingSpan + idx;
+                          const key = String(col.key || col.dataIndex || index);
+                          const fixedProps = col.fixed ? { fixed: col.fixed } : {};
+                          if (key === "Qnty") {
+                            return (
+                              <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                                <span style={{ color: "#123443", fontWeight: 700, fontSize: 12.5 }}>
+                                  {totalQnty.toLocaleString(numLocale)}
+                                </span>
+                              </Table.Summary.Cell>
+                            );
+                          }
+                          if (key === "Amount") {
+                            return (
+                              <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                                <span style={{ color: "#123443", fontWeight: 700, fontSize: 12.5 }}>
+                                  {totalAmount.toLocaleString(numLocale)}
+                                </span>
+                              </Table.Summary.Cell>
+                            );
+                          }
+                          if (key === "TaxAmount") {
+                            return (
+                              <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                                <span style={{ color: "#123443", fontWeight: 700, fontSize: 12.5 }}>
+                                  {totalTax.toLocaleString(numLocale)}
+                                </span>
+                              </Table.Summary.Cell>
+                            );
+                          }
+                          if (key === "TotalAmountWithVat") {
+                            return (
+                              <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                                <span style={{ color: "#008f89", fontWeight: 700, fontSize: 12.5 }}>
+                                  {totalVat.toLocaleString(numLocale)}
+                                </span>
+                              </Table.Summary.Cell>
+                            );
+                          }
                           return (
-                            <Table.Summary.Cell key={key} index={index} align="left" {...fixedProps}>
-                              <span style={{ color: "#123443", fontWeight: 700 }}>
-                                {t.common.total || (isEn ? "Total" : "Tổng cộng")}
-                              </span>
-                            </Table.Summary.Cell>
+                            <Table.Summary.Cell key={key} index={index} {...fixedProps} />
                           );
-                        }
-                        if (key === "Qnty") {
-                          return (
-                            <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
-                              <span style={{ color: "#123443", fontWeight: 700 }}>
-                                {totalQnty.toLocaleString("vi-VN")}
-                              </span>
-                            </Table.Summary.Cell>
-                          );
-                        }
-                        if (key === "Amount") {
-                          return (
-                            <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
-                              <span style={{ color: "#123443", fontWeight: 700 }}>
-                                {totalAmount.toLocaleString("vi-VN")}
-                              </span>
-                            </Table.Summary.Cell>
-                          );
-                        }
-                        if (key === "TaxAmount") {
-                          return (
-                            <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
-                              <span style={{ color: "#123443", fontWeight: 700 }}>
-                                {totalTax.toLocaleString("vi-VN")}
-                              </span>
-                            </Table.Summary.Cell>
-                          );
-                        }
-                        if (key === "TotalAmountWithVat") {
-                          return (
-                            <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
-                              <span style={{ color: "#008f89", fontWeight: 700 }}>
-                                {totalVat.toLocaleString("vi-VN")}
-                              </span>
-                            </Table.Summary.Cell>
-                          );
-                        }
-                        return (
-                          <Table.Summary.Cell key={key} index={index} align="center" {...fixedProps}>
-                            -
-                          </Table.Summary.Cell>
-                        );
-                      })}
-                    </Table.Summary.Row>
+                        })}
+                      </Table.Summary.Row>
+                    </Table.Summary>
                   );
                 }}
               />
@@ -797,35 +770,6 @@ export default function ContractPriceListsSection({
                         : 'Chưa có chi tiết vật tư nào cho hợp đồng. Bấm "Đối chiếu bảng giá" ở trên để chọn vật tư đưa vào hợp đồng.'))}
               </div>
             )}
-
-            {/* Dòng trạng thái footer */}
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginTop: 8,
-                fontSize: 12,
-                color: "#8c8c8c",
-              }}
-            >
-              <span>
-                {materialItems.length > 0
-                  ? (t.contract.showingItems || (isEn ? "Showing: {count} items" : "Đang hiển thị: {count} mặt hàng")).replace(
-                      "{count}",
-                      String(materialItems.length)
-                    )
-                  : t.contract.noMaterialItems || (isEn ? "No material items" : "Chưa có chi tiết vật tư")}
-              </span>
-              {hasContractId && (!effectiveClientId || !effectiveSubconOf) ? (
-                <span style={{ color: "#faad14" }}>
-                  {t.contract.selectClientAndVendorNotice ||
-                    (isEn
-                      ? "* Please select Client Contract and Vendor in Section I to load price lists"
-                      : "* Vui lòng chọn HĐ chủ đầu tư và Đối tượng ở phần I để tải danh sách bảng giá")}
-                </span>
-              ) : null}
-            </div>
           </div>
         )}
       </div>
@@ -837,7 +781,7 @@ export default function ContractPriceListsSection({
         effectiveClientId={effectiveClientId}
         effectiveSubconOf={effectiveSubconOf}
         effectiveContractId={effectiveContractId}
-        assignedSourceIds={useMemo(() => new Set(materialItems.map((m) => m.SourceId).filter(Boolean)), [materialItems])}
+        assignedSourceIds={assignedSourceIds}
         availablePriceLists={availablePriceLists}
         onConfirmReconcile={handleConfirmReconcile}
         submitting={submittingReconcile}

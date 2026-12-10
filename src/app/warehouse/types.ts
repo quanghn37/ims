@@ -20,6 +20,7 @@ export interface StockItemDetail {
   UnitPrice?: number;
   Qnty?: number;
   Amount?: number;
+  Remarks?: string | null;
   TaxRate?: number;
   TaxAmount?: number;
   SubmissionId?: number;
@@ -84,6 +85,8 @@ export interface StockInReceipt {
   Status?: string | number;
   ApprovalStatus?: string | number;
   ApprovalStatusName?: string;
+  CreatedBy?: string | number;
+  CreatedDate?: string;
   [key: string]: any;
 }
 
@@ -253,6 +256,8 @@ export interface MaterialRequisitionItem {
   note?: string;
   orgCode?: string;     // Mã hạng mục / Orgcode
   status?: string;      // Trạng thái từng dòng
+  Qnty?: number;
+  ApprovedQnty?: number | null;
   [key: string]: any;
 }
 

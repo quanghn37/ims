@@ -268,7 +268,9 @@ export default function ContractCostFormModal({
           editingItem.taxRate !== null &&
           editingItem.taxRate !== undefined &&
           editingItem.taxRate !== ""
-            ? Number(editingItem.taxRate)
+            ? Number(editingItem.taxRate) > 0 && Number(editingItem.taxRate) <= 1
+              ? Math.round(Number(editingItem.taxRate) * 100)
+              : Number(editingItem.taxRate)
             : undefined,
         taxAmount: editingItem.taxAmount ?? 0,
         notes: editingItem.notes || "",
@@ -663,16 +665,16 @@ export default function ContractCostFormModal({
               </Col>
             </Row>
 
-            {/* HÀNG 2: OrgCode | OrgName */}
+            {/* HÀNG 2: Mã ngân sách | Hạng mục ngân sách */}
             <Row gutter={16}>
               <Col span={9}>
                 <Form.Item
                   name="orgCode"
-                  label="OrgCode"
+                  label={isEn ? "Budget Code" : "Mã ngân sách"}
                   rules={[
                     {
                       required: true,
-                      message: isEn ? "Select OrgCode" : "Vui lòng chọn OrgCode",
+                      message: isEn ? "Select Budget Code" : "Vui lòng chọn Mã ngân sách",
                     },
                   ]}
                 >
@@ -680,7 +682,7 @@ export default function ContractCostFormModal({
                     showSearch
                     allowClear
                     loading={loadingOrgs}
-                    placeholder={isEn ? "Select OrgCode..." : "Chọn OrgCode..."}
+                    placeholder={isEn ? "Select Budget Code..." : "Chọn Mã ngân sách..."}
                     onChange={handleOrgCodeChange}
                     optionLabelProp="label"
                     popupMatchSelectWidth={false}
@@ -721,11 +723,11 @@ export default function ContractCostFormModal({
               </Col>
 
               <Col span={15}>
-                <Form.Item name="orgName" label="OrgName">
+                <Form.Item name="orgName" label={isEn ? "Budget Item" : "Hạng mục ngân sách"}>
                   <Input
                     readOnly
                     className="erp-readonly-box"
-                    placeholder={isEn ? "Auto-filled by OrgCode" : "Tự động hiển thị theo OrgCode"}
+                    placeholder={isEn ? "Auto-filled by Budget Code" : "Tự động hiển thị theo Mã ngân sách"}
                   />
                 </Form.Item>
               </Col>

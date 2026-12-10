@@ -36,14 +36,13 @@ export const contractsApi = {
       WSId: "",
       ...params,
     }, mode),
-  getContractStatus: <T = any>(params: { ContractId: number | string; PageNum?: number; PageSize?: number; WorkType?: string; [key: string]: any }) => {
-    const workType = params.WorkType || params["@WorkType"] || "mat_equip";
+  getContractStatus: <T = any>(params: { ContractId: number | string; WorkType?: string; WSId?: string }) => {
+    const workType = params.WorkType || "mat_equip";
+    const contractId = !isNaN(Number(params.ContractId)) ? Number(params.ContractId) : params.ContractId;
     return getFeatureData<T>("api/get-contract-status", {
-      PageNum: 1,
-      PageSize: 20,
+      WSId: params.WSId ?? "",
+      ContractId: contractId,
       WorkType: workType,
-      "@WorkType": workType,
-      ...params,
     });
   },
   getProcessingStatuses: <T = any>(params: BaseApiParams) =>

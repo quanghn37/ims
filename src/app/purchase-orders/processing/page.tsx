@@ -9,7 +9,7 @@ import {
   Space,
   Select,
   Checkbox,
-  Tag,
+  Tooltip,
   Modal,
   message,
 } from "antd";
@@ -200,8 +200,29 @@ export default function OrderProcessingPage() {
     fetchPendingItems(1, pagination.pageSize, val, searchKeyword);
   };
 
+  const getPoGroupId = (record: PendingPoCancelItem): string => {
+    return String(record.ContractId ?? record.ContractCode ?? "");
+  };
+
+  const handleAutoSelectCancelItem = (record: PendingPoCancelItem) => {
+    const key = getPoRowKey(record);
+    const targetPoId = getPoGroupId(record);
+
+    setSelectedRowKeys((prev) => {
+      const selectedItem = items.find((item) => prev.includes(getPoRowKey(item)));
+      const selectedPoId = selectedItem ? getPoGroupId(selectedItem) : "";
+
+      if (selectedPoId && targetPoId && selectedPoId !== targetPoId) {
+        return [key];
+      }
+
+      return prev.includes(key) ? prev : [...prev, key];
+    });
+  };
+
   // Cập nhật SL Hủy (ràng buộc <= SL còn lại)
-  const handleCancelQntyChange = (key: string, val: number | null) => {
+  const handleCancelQntyChange = (record: PendingPoCancelItem, val: number | null) => {
+    const key = getPoRowKey(record);
     const targetItem = items.find((item) => getPoRowKey(item) === key);
     const remaining = Math.max(0, Number(targetItem?.Remaining_Qnty ?? 0));
     let nextVal = val !== null && val !== undefined ? Number(val) : 0;
@@ -220,25 +241,24 @@ export default function OrderProcessingPage() {
         getPoRowKey(item) === key ? { ...item, Cancel_Qnty: nextVal } : item
       )
     );
+    handleAutoSelectCancelItem(targetItem || record);
   };
 
   // Cập nhật Lý do Hủy
-  const handleCancelReasonChange = (key: string, val: string) => {
+  const handleCancelReasonChange = (record: PendingPoCancelItem, val: string) => {
+    const key = getPoRowKey(record);
     setItems((prev) =>
       prev.map((item) =>
         getPoRowKey(item) === key ? { ...item, CancelReason: val } : item
       )
     );
+    handleAutoSelectCancelItem(record);
   };
 
   const selectedItems = useMemo(
     () => items.filter((item) => selectedRowKeys.includes(getPoRowKey(item))),
     [items, selectedRowKeys]
   );
-
-  const getPoGroupId = (record: PendingPoCancelItem): string => {
-    return String(record.ContractId ?? record.ContractCode ?? "");
-  };
 
   // Mở popup Xác nhận Hủy
   const handleOpenConfirmCancel = () => {
@@ -384,17 +404,53 @@ export default function OrderProcessingPage() {
     }
   };
 
+  const [selectedPoFilter, setSelectedPoFilter] = useState<string | undefined>(undefined);
+
+  const poFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    items.forEach((it) => {
+      const poId = getPoGroupId(it);
+      if (poId && !map.has(poId)) {
+        map.set(poId, it.ContractCode || poId);
+      }
+    });
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [items]);
+
+  const displayedItems = useMemo(() => {
+    if (!selectedPoFilter) return items;
+    return items.filter((it) => getPoGroupId(it) === selectedPoFilter);
+  }, [items, selectedPoFilter]);
+
+  const activeSelectedPoId = useMemo(() => {
+    if (selectedItems.length === 0) return null;
+    return getPoGroupId(selectedItems[0]) || null;
+  }, [selectedItems]);
+
+  const activeSelectedPoLabel = useMemo(() => {
+    if (selectedItems.length === 0) return "";
+    return selectedItems[0].ContractCode || activeSelectedPoId || "";
+  }, [selectedItems, activeSelectedPoId]);
+
+  const selectableDisplayedItems = useMemo(() => {
+    if (activeSelectedPoId) {
+      return displayedItems.filter((it) => getPoGroupId(it) === activeSelectedPoId);
+    }
+    const uniquePos = Array.from(new Set(displayedItems.map((it) => getPoGroupId(it)).filter(Boolean)));
+    return uniquePos.length === 1 ? displayedItems : [];
+  }, [displayedItems, activeSelectedPoId]);
+
   const isAllCurrentPageSelected = useMemo(() => {
-    if (items.length === 0) return false;
-    return items.every((item) => selectedRowKeys.includes(getPoRowKey(item)));
-  }, [items, selectedRowKeys]);
+    if (selectableDisplayedItems.length === 0) return false;
+    return selectableDisplayedItems.every((item) => selectedRowKeys.includes(getPoRowKey(item)));
+  }, [selectableDisplayedItems, selectedRowKeys]);
 
   const isSomeCurrentPageSelected = useMemo(() => {
     return (
-      items.some((item) => selectedRowKeys.includes(getPoRowKey(item))) &&
+      selectableDisplayedItems.some((item) => selectedRowKeys.includes(getPoRowKey(item))) &&
       !isAllCurrentPageSelected
     );
-  }, [items, selectedRowKeys, isAllCurrentPageSelected]);
+  }, [selectableDisplayedItems, selectedRowKeys, isAllCurrentPageSelected]);
 
   const handleToggleSelectRow = (record: PendingPoCancelItem, checked: boolean) => {
     const key = getPoRowKey(record);
@@ -403,15 +459,13 @@ export default function OrderProcessingPage() {
       return;
     }
 
-    if (selectedItems.length > 0) {
-      const activePoId = getPoGroupId(selectedItems[0]);
+    if (activeSelectedPoId) {
       const rowPoId = getPoGroupId(record);
-      if (activePoId && rowPoId && activePoId !== rowPoId) {
-        const activePoLabel = selectedItems[0].ContractCode || activePoId;
+      if (rowPoId && activeSelectedPoId !== rowPoId) {
         message.warning(
           isEn
-            ? `You can only select items from the same purchase order (${activePoLabel})!`
-            : `Chỉ được chọn hủy các dòng vật tư trong cùng 1 đơn hàng (${activePoLabel})!`
+            ? `You can only select items from the same purchase order (${activeSelectedPoLabel})!`
+            : `Chỉ được chọn hủy các dòng vật tư trong cùng 1 đơn hàng (${activeSelectedPoLabel})!`
         );
         return;
       }
@@ -421,46 +475,68 @@ export default function OrderProcessingPage() {
   };
 
   const handleToggleSelectAll = (checked: boolean) => {
-    const currentPageKeys = items.map(getPoRowKey);
+    const targetKeys = selectableDisplayedItems.map(getPoRowKey);
     if (!checked) {
-      setSelectedRowKeys((prev) => prev.filter((k) => !currentPageKeys.includes(k)));
+      setSelectedRowKeys((prev) => prev.filter((k) => !targetKeys.includes(k)));
       return;
     }
-
-    const uniquePagePos = Array.from(
-      new Set(items.map((it) => getPoGroupId(it)).filter(Boolean))
-    );
-    if (uniquePagePos.length > 1) {
+    if (targetKeys.length === 0) {
       message.warning(
         isEn
-          ? "Current list contains multiple purchase orders. Please filter by 1 PO or select items from the same PO!"
-          : "Danh sách đang có nhiều đơn hàng khác nhau. Vui lòng lọc theo 1 đơn hàng hoặc chọn các dòng trong cùng 1 đơn hàng!"
+          ? "Please filter by 1 PO or select 1 item first to select all items of that PO!"
+          : "Vui lòng lọc theo 1 đơn hàng PO hoặc chọn trước 1 dòng để chọn tất cả dòng của PO đó!"
       );
       return;
     }
-
-    if (selectedItems.length > 0 && uniquePagePos.length === 1) {
-      const activePoId = getPoGroupId(selectedItems[0]);
-      if (activePoId && activePoId !== uniquePagePos[0]) {
-        const activePoLabel = selectedItems[0].ContractCode || activePoId;
-        message.warning(
-          isEn
-            ? `You can only select items from the same purchase order (${activePoLabel})!`
-            : `Chỉ được chọn hủy các dòng vật tư trong cùng 1 đơn hàng (${activePoLabel})!`
-        );
-        return;
-      }
-    }
-
-    setSelectedRowKeys((prev) => Array.from(new Set([...prev, ...currentPageKeys])));
+    setSelectedRowKeys((prev) => Array.from(new Set([...prev, ...targetKeys])));
   };
 
   const rawColumns: (ColumnType<PendingPoCancelItem> & { cannotHide?: boolean })[] = useMemo(
     () => [
       {
+        title: (
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+            <Checkbox
+              checked={isAllCurrentPageSelected}
+              indeterminate={isSomeCurrentPageSelected}
+              disabled={selectableDisplayedItems.length === 0}
+              onChange={(e) => handleToggleSelectAll(e.target.checked)}
+            />
+          </div>
+        ),
+        key: "selection",
+        width: 46,
+        align: "center" as const,
+        fixed: "left" as const,
+        cannotHide: true,
+        render: (_val: any, record: PendingPoCancelItem) => {
+          const key = getPoRowKey(record);
+          const isSelected = selectedRowKeys.includes(key);
+          const rowPoId = getPoGroupId(record);
+          const isOtherPo = Boolean(activeSelectedPoId && rowPoId && activeSelectedPoId !== rowPoId);
+          return (
+            <Tooltip
+              title={
+                isOtherPo
+                  ? isEn
+                    ? `Only items from PO ${activeSelectedPoLabel} can be cancelled together`
+                    : `Chỉ được chọn hủy các dòng cùng đơn hàng ${activeSelectedPoLabel}`
+                  : undefined
+              }
+            >
+              <Checkbox
+                checked={isSelected}
+                disabled={isOtherPo}
+                onChange={(e) => handleToggleSelectRow(record, e.target.checked)}
+              />
+            </Tooltip>
+          );
+        },
+      },
+      {
         title: t.table?.stt || (isEn ? "No." : "STT"),
         key: "stt",
-        width: 60,
+        width: 54,
         align: "center",
         cannotHide: true,
         render: (_val, record, index) =>
@@ -470,13 +546,12 @@ export default function OrderProcessingPage() {
         title: t.table?.warehouse || (isEn ? "Warehouse" : "Kho nhập"),
         dataIndex: "WarehouseName",
         key: "WarehouseName",
-        width: 220,
+        width: 210,
         render: (text: string, record) => (
           <div>
             <div>{text || "---"}</div>
             {record.WarehouseCode && (
-              <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-                {isEn ? "Code: " : "Mã kho: "}
+              <div style={{ fontSize: 11.5, color: "#718894", fontFamily: "monospace" }}>
                 {record.WarehouseCode}
               </div>
             )}
@@ -487,13 +562,12 @@ export default function OrderProcessingPage() {
         title: t.receipt?.colPoNo || (isEn ? "PO No." : "Số đơn hàng PO"),
         dataIndex: "ContractCode",
         key: "ContractCode",
-        width: 190,
+        width: 180,
         render: (text: string, record) => (
           <div>
-            <div>{text || "---"}</div>
+            <div style={{ fontFamily: "monospace", color: "#1e293b" }}>{text || "---"}</div>
             {record.ContractDate && (
-              <div style={{ fontSize: 12, color: "#8c8c8c" }}>
-                {isEn ? "Date: " : "Ngày: "}
+              <div style={{ fontSize: 11.5, color: "#718894" }}>
                 {dayjs(record.ContractDate).format("DD/MM/YYYY")}
               </div>
             )}
@@ -504,77 +578,79 @@ export default function OrderProcessingPage() {
         title: t.receipt?.colVendorContract || (isEn ? "Vendor Contract" : "HĐ NCC"),
         dataIndex: "SubconCode",
         key: "SubconCode",
-        width: 220,
+        width: 210,
         render: (text: string, record) => (
           <div>
-            <div style={{ color: "#123443" }}>{text || "---"}</div>
+            <div style={{ color: "#123443", fontFamily: "monospace" }}>{text || "---"}</div>
             {record.ClientName && (
-              <div style={{ fontSize: 12, color: "#718894" }}>{record.ClientName}</div>
+              <div style={{ fontSize: 11.5, color: "#718894" }}>{record.ClientName}</div>
             )}
           </div>
         ),
       },
       {
-        title: "Orgcode",
-        dataIndex: "Orgcode",
-        key: "Orgcode",
-        width: 220,
-        render: (val: any, record: PendingPoCancelItem) => {
+        title: isEn ? "Budget Code / Item" : "Mã ngân sách / Hạng mục",
+        dataIndex: "OrgName",
+        key: "OrgName",
+        width: 285,
+        render: (_: any, record: PendingPoCancelItem) => {
           const raw = String(
-            val || record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
+            record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
           ).trim();
+          const orgCode = raw.includes(" - ") ? raw.split(" - ")[0].trim() : raw;
           let orgName = record.OrgName || record.Orgname || record.BudgetDescription || "";
-          let orgCode = "";
-
-          if (raw.includes(" - ")) {
-            const parts = raw.split(" - ");
-            orgCode = parts[0].trim();
-            if (!orgName) {
-              orgName = parts.slice(1).join(" - ").trim();
-            }
-          } else {
-            orgCode = raw;
+          if (!orgName && raw.includes(" - ")) {
+            orgName = raw.split(" - ").slice(1).join(" - ").trim();
           }
-
-          if (!orgName && !orgCode) {
-            return <span style={{ color: "#94A3B8", fontSize: 13 }}>---</span>;
-          }
-
-          if (!orgName) {
-            return <span style={{ color: "#123443", fontSize: 13 }}>{orgCode}</span>;
-          }
-
           return (
-            <div>
-              <div style={{ color: "#123443", fontSize: 13, lineHeight: "17px" }}>{orgName}</div>
-              {orgCode && (
-                <div style={{ fontSize: 11.5, color: "#718894", marginTop: 2 }}>
-                  {orgCode.startsWith("(") ? orgCode : `(${orgCode})`}
-                </div>
-              )}
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span
+                style={{
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  color: orgCode ? "#1e293b" : "#94A3B8",
+                  fontSize: 12.5,
+                }}
+              >
+                {orgCode || "---"}
+              </span>
+              <span style={{ color: orgName ? "#718894" : "#94A3B8", fontSize: 11.5 }}>
+                {orgName || "---"}
+              </span>
             </div>
           );
         },
       },
       {
+        title: t.table?.itemCode || (isEn ? "Item Code" : "Mã VT"),
+        dataIndex: "ItemCode",
+        key: "ItemCode",
+        width: 145,
+        render: (val: string) => (
+          <span
+            style={{
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+              color: val ? "#1e293b" : "#94A3B8",
+              fontSize: 12.5,
+            }}
+          >
+            {val || "---"}
+          </span>
+        ),
+      },
+      {
         title: t.table?.itemName || (isEn ? "Item Name" : "Tên vật tư"),
         dataIndex: "ItemName",
         key: "ItemName",
-        width: 280,
-        render: (text: string, record) => (
-          <div>
-            <div style={{ color: "#123443" }}>{text || "---"}</div>
-            {record.ItemCode && (
-              <div style={{ fontSize: 12, color: "#718894" }}>{record.ItemCode}</div>
-            )}
-          </div>
+        width: 240,
+        render: (text: string) => (
+          <span style={{ color: "#123443", fontSize: 12.5 }}>{text || "---"}</span>
         ),
       },
       {
         title: t.table?.unit || (isEn ? "Unit" : "ĐVT"),
         dataIndex: "UomCode",
         key: "UomCode",
-        width: 80,
+        width: 70,
         align: "center",
         render: (text: string) => text || "---",
       },
@@ -582,13 +658,10 @@ export default function OrderProcessingPage() {
         title: t.receipt?.colOrderQty || (isEn ? "Order Qty" : "SL đơn hàng"),
         dataIndex: "PO_Qnty",
         key: "PO_Qnty",
-        width: 120,
+        width: 110,
         align: "right",
         render: (val: any) =>
-          Number(val || 0).toLocaleString("en-US", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }),
+          Number(val || 0).toLocaleString(isEn ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }),
       },
       {
         title: t.receipt?.colReceivedQty || (isEn ? "Received Qty" : "SL Nhập kho"),
@@ -597,37 +670,33 @@ export default function OrderProcessingPage() {
         width: 110,
         align: "right",
         render: (val: any) =>
-          Number(val || 0).toLocaleString("en-US", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }),
+          Number(val || 0).toLocaleString(isEn ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }),
       },
       {
         title: t.receipt?.colRemainingQty || (isEn ? "Remaining Qty" : "SL còn lại"),
         dataIndex: "Remaining_Qnty",
         key: "Remaining_Qnty",
-        width: 120,
+        width: 110,
         align: "right",
         render: (val: any) =>
-          Number(val || 0).toLocaleString("en-US", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }),
+          Number(val || 0).toLocaleString(isEn ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }),
       },
       {
         title: isEn ? "Cancel Qty" : "SL Hủy",
         dataIndex: "Cancel_Qnty",
         key: "Cancel_Qnty",
-        width: 140,
+        width: 125,
         align: "right",
         render: (val: any, record: PendingPoCancelItem) => {
           const key = getPoRowKey(record);
           return (
             <InputNumber
+              size="small"
               min={0}
               max={Math.max(0, Number(record.Remaining_Qnty ?? 0))}
               value={val}
-              onChange={(newVal) => handleCancelQntyChange(key, newVal)}
+              onFocus={() => handleAutoSelectCancelItem(record)}
+              onChange={(newVal) => handleCancelQntyChange(record, newVal)}
               style={{ width: "100%" }}
               precision={2}
               step={1}
@@ -646,42 +715,17 @@ export default function OrderProcessingPage() {
         title: isEn ? "Cancel Reason" : "Lý do Hủy",
         dataIndex: "CancelReason",
         key: "CancelReason",
-        width: 220,
+        width: 210,
         render: (val: string, record: PendingPoCancelItem) => {
           const key = getPoRowKey(record);
           return (
             <Input
               placeholder={isEn ? "Cancel reason..." : "Lý do hủy..."}
               value={val || ""}
-              onChange={(e) => handleCancelReasonChange(key, e.target.value)}
+              onFocus={() => handleAutoSelectCancelItem(record)}
+              onChange={(e) => handleCancelReasonChange(record, e.target.value)}
               size="small"
               style={{ borderRadius: 4 }}
-            />
-          );
-        },
-      },
-      {
-        title: (
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-            <Checkbox
-              checked={isAllCurrentPageSelected}
-              indeterminate={isSomeCurrentPageSelected}
-              onChange={(e) => handleToggleSelectAll(e.target.checked)}
-            />
-          </div>
-        ),
-        key: "selection",
-        width: 60,
-        align: "center" as const,
-        fixed: "right" as const,
-        cannotHide: true,
-        render: (_val: any, record: PendingPoCancelItem) => {
-          const key = getPoRowKey(record);
-          const isSelected = selectedRowKeys.includes(key);
-          return (
-            <Checkbox
-              checked={isSelected}
-              onChange={(e) => handleToggleSelectRow(record, e.target.checked)}
             />
           );
         },
@@ -690,19 +734,21 @@ export default function OrderProcessingPage() {
     [
       pagination.current,
       pagination.pageSize,
-      items,
       selectedRowKeys,
       isAllCurrentPageSelected,
       isSomeCurrentPageSelected,
+      selectableDisplayedItems.length,
+      activeSelectedPoId,
+      activeSelectedPoLabel,
       t,
       isEn,
     ]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns<PendingPoCancelItem>({
-    tableKey: "purchase_order_processing_table_v1",
+    tableKey: "purchase_order_processing_table_v2",
     columns: rawColumns,
-    defaultScrollX: 1820,
+    defaultScrollX: 2040,
   });
 
   return (
@@ -720,10 +766,23 @@ export default function OrderProcessingPage() {
           >
             <Space size={10} wrap align="center" style={{ flex: 1 }}>
               <Select
+                showSearch
+                optionFilterProp="label"
                 value={selectedWarehouseFilter}
                 onChange={handleWarehouseChange}
-                style={{ width: 220, height: 36 }}
+                style={{ width: 210, height: 36 }}
                 options={effectiveWarehouseOptions}
+              />
+
+              <Select
+                showSearch
+                allowClear
+                optionFilterProp="label"
+                placeholder={isEn ? "Filter by PO No..." : "Lọc theo số PO..."}
+                value={selectedPoFilter}
+                onChange={(val) => setSelectedPoFilter(val)}
+                style={{ width: 190, height: 36 }}
+                options={poFilterOptions}
               />
 
               <Input
@@ -737,21 +796,16 @@ export default function OrderProcessingPage() {
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 onPressEnter={handleSearch}
-                style={{ width: 260, height: 36, borderRadius: 8, fontSize: 13.5 }}
+                style={{ width: 250, height: 36, borderRadius: 8, fontSize: 13.5 }}
                 prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />}
               />
 
               <Button
-                icon={<SearchOutlined />}
-                onClick={handleSearch}
-                style={{ height: 36, borderRadius: 8, borderColor: "#dce5e6", fontSize: 13.5 }}
-              >
-                {t.common?.search || (isEn ? "Search" : "Tìm kiếm")}
-              </Button>
-
-              <Button
                 icon={<ReloadOutlined style={{ color: "#008f89" }} />}
-                onClick={handleRefresh}
+                onClick={() => {
+                  setSelectedPoFilter(undefined);
+                  handleRefresh();
+                }}
                 loading={loading}
                 style={{
                   height: 36,
@@ -763,26 +817,6 @@ export default function OrderProcessingPage() {
               >
                 {t.common?.refresh || (isEn ? "Refresh" : "Làm mới")}
               </Button>
-
-              {selectedRowKeys.length > 0 && (
-                <Tag
-                  style={{
-                    background: "#eef8f6",
-                    color: "#008f89",
-                    border: "1px solid #79c7bf",
-                    fontSize: 12,
-                    padding: "3px 10px",
-                    borderRadius: 12,
-                    fontWeight: 600,
-                    lineHeight: "18px",
-                    margin: 0,
-                  }}
-                >
-                  {isEn
-                    ? `Selected: ${selectedRowKeys.length} items`
-                    : `Đã chọn: ${selectedRowKeys.length} dòng`}
-                </Tag>
-              )}
             </Space>
 
             <Space size={10} align="center">
@@ -806,42 +840,89 @@ export default function OrderProcessingPage() {
           </div>
 
           {/* Main Table (Full Canvas) */}
-          <div
-            style={{
-              background: "#FFFFFF",
-              border: "1px solid #dce5e6",
-              borderRadius: 8,
-              overflow: "hidden",
-              flex: 1,
-              minHeight: 0,
-              display: "flex",
-              flexDirection: "column",
+          <Table
+            className="erp-full-table"
+            bordered
+            tableLayout="fixed"
+            components={{ header: { cell: ResizableTitle } }}
+            rowKey={getPoRowKey}
+            size="small"
+            columns={tableColumns}
+            dataSource={displayedItems}
+            loading={loading}
+            summary={(pageData) => {
+              if (!pageData || pageData.length === 0) return null;
+              const sumPo = pageData.reduce((s, r) => s + Number(r.PO_Qnty || 0), 0);
+              const sumRec = pageData.reduce((s, r) => s + Number(r.Total_Received_Qnty || 0), 0);
+              const sumRem = pageData.reduce((s, r) => s + Number(r.Remaining_Qnty || 0), 0);
+              const sumCan = pageData.reduce((s, r) => s + Number(r.Cancel_Qnty || 0), 0);
+              const numLocale = isEn ? "en-US" : "vi-VN";
+              const summaryKeys = new Set(["PO_Qnty", "Total_Received_Qnty", "Remaining_Qnty", "Cancel_Qnty"]);
+              const firstIdx = tableColumns.findIndex((c: any) =>
+                summaryKeys.has(String(c.key ?? c.dataIndex ?? ""))
+              );
+              const leadingSpan = firstIdx > 0 ? firstIdx : 1;
+              const remaining = tableColumns.slice(leadingSpan);
+              return (
+                <Table.Summary fixed>
+                  <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                    <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                      {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                    </Table.Summary.Cell>
+                    {remaining.map((col: any, idx: number) => {
+                      const index = leadingSpan + idx;
+                      const key = String(col.key ?? col.dataIndex ?? index);
+                      if (key === "PO_Qnty") {
+                        return (
+                          <Table.Summary.Cell key={key} index={index} align="right">
+                            {sumPo.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                          </Table.Summary.Cell>
+                        );
+                      }
+                      if (key === "Total_Received_Qnty") {
+                        return (
+                          <Table.Summary.Cell key={key} index={index} align="right">
+                            {sumRec.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                          </Table.Summary.Cell>
+                        );
+                      }
+                      if (key === "Remaining_Qnty") {
+                        return (
+                          <Table.Summary.Cell key={key} index={index} align="right">
+                            {sumRem.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                          </Table.Summary.Cell>
+                        );
+                      }
+                      if (key === "Cancel_Qnty") {
+                        return (
+                          <Table.Summary.Cell key={key} index={index} align="right">
+                            <span style={{ color: "#dc2626" }}>
+                              {sumCan.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                            </span>
+                          </Table.Summary.Cell>
+                        );
+                      }
+                      return <Table.Summary.Cell key={key} index={index} />;
+                    })}
+                  </Table.Summary.Row>
+                </Table.Summary>
+              );
             }}
-          >
-            <Table
-              className="erp-full-table"
-              components={{ header: { cell: ResizableTitle } }}
-              rowKey={getPoRowKey}
-              size="middle"
-              columns={tableColumns}
-              dataSource={items}
-              loading={loading}
-              pagination={{
-                current: pagination.current,
-                pageSize: pagination.pageSize,
-                total: pagination.total,
-                showSizeChanger: true,
-                pageSizeOptions: ["10", "20", "50", "100"],
-                onChange: (page, pageSize) => {
-                  setSelectedRowKeys([]);
-                  fetchPendingItems(page, pageSize, selectedWarehouseFilter, searchKeyword);
-                },
-                showTotal: (total, range) =>
-                  `${range[0]}–${range[1]} / ${total} ${isEn ? "items" : "dòng vật tư"}`,
-              }}
-              scroll={{ x: scrollX, y: "100%" }}
-            />
-          </div>
+            pagination={{
+              current: pagination.current,
+              pageSize: pagination.pageSize,
+              total: selectedPoFilter ? displayedItems.length : pagination.total,
+              showSizeChanger: true,
+              pageSizeOptions: ["10", "20", "50", "100"],
+              onChange: (page, pageSize) => {
+                setSelectedRowKeys([]);
+                fetchPendingItems(page, pageSize, selectedWarehouseFilter, searchKeyword);
+              },
+              showTotal: (total, range) =>
+                `${range[0]}–${range[1]} / ${total} ${isEn ? "items" : "dòng vật tư"}`,
+            }}
+            scroll={{ x: scrollX, y: "100%" }}
+          />
         </div>
 
       {/* Modal Xác nhận Hủy */}
@@ -856,11 +937,11 @@ export default function OrderProcessingPage() {
               : `Xác nhận Hủy phần còn lại đơn hàng (${selectedItems.length} dòng)`}
           </span>
         }
-        width={820}
+        width={920}
         centered
         footer={[
           <Button key="close" onClick={() => setConfirmModalOpen(false)}>
-            {t.common?.cancel || (isEn ? "Cancel" : "Đóng")}
+            {isEn ? "Close" : "Đóng"}
           </Button>,
           <Button
             key="confirm"
@@ -892,29 +973,61 @@ export default function OrderProcessingPage() {
         </div>
 
         <Table
+          className="erp-detail-table"
           size="small"
           bordered
           pagination={false}
           rowKey={getPoRowKey}
           dataSource={selectedItems}
           scroll={{ y: 260 }}
+          summary={() => {
+            if (selectedItems.length === 0) return null;
+            const totalRem = selectedItems.reduce((s, r) => s + Number(r.Remaining_Qnty || 0), 0);
+            const totalCan = selectedItems.reduce((s, r) => s + Number(r.Cancel_Qnty || 0), 0);
+            const numLocale = isEn ? "en-US" : "vi-VN";
+            return (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                  <Table.Summary.Cell index={0} colSpan={3} align="left">
+                    {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={3} align="right">
+                    {totalRem.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} align="right">
+                    <span style={{ color: "#dc2626" }}>
+                      {totalCan.toLocaleString(numLocale, { maximumFractionDigits: 2 })}
+                    </span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={5} />
+                </Table.Summary.Row>
+              </Table.Summary>
+            );
+          }}
           columns={[
             {
               title: isEn ? "PO No." : "Số PO",
               dataIndex: "ContractCode",
-              width: 150,
+              width: 145,
+              render: (v) => <span style={{ fontFamily: "monospace", color: "#1e293b" }}>{v || "---"}</span>,
             },
             {
-              title: isEn ? "Item" : "Vật tư",
+              title: t.table?.itemCode || (isEn ? "Item Code" : "Mã VT"),
+              dataIndex: "ItemCode",
+              width: 135,
+              render: (v) => <span style={{ fontFamily: "monospace", color: "#1e293b" }}>{v || "---"}</span>,
+            },
+            {
+              title: t.table?.itemName || (isEn ? "Item Name" : "Tên vật tư"),
               dataIndex: "ItemName",
-              render: (text, r) => `${text || ""} (${r.ItemCode || ""})`,
+              render: (text) => <span style={{ color: "#123443" }}>{text || "---"}</span>,
             },
             {
               title: isEn ? "Remaining" : "SL còn lại",
               dataIndex: "Remaining_Qnty",
               width: 95,
               align: "right",
-              render: (v) => Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2 }),
+              render: (v) => Number(v || 0).toLocaleString(isEn ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }),
             },
             {
               title: isEn ? "Cancel Qty" : "SL Hủy",
@@ -923,14 +1036,14 @@ export default function OrderProcessingPage() {
               align: "right",
               render: (v) => (
                 <span style={{ color: "#dc2626", fontWeight: 600 }}>
-                  {Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  {Number(v || 0).toLocaleString(isEn ? "en-US" : "vi-VN", { maximumFractionDigits: 2 })}
                 </span>
               ),
             },
             {
               title: isEn ? "Reason" : "Lý do Hủy",
               dataIndex: "CancelReason",
-              width: 180,
+              width: 170,
               render: (v) =>
                 (v || "").trim() ||
                 commonCancelReason.trim() || (

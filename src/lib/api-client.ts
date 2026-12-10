@@ -1,6 +1,16 @@
 import axios from "axios";
 import { UserSession } from "@/types";
 
+declare module "axios" {
+  export interface AxiosRequestConfig<D = any> {
+    preserveSessionOnUnauthorized?: boolean;
+  }
+
+  export interface InternalAxiosRequestConfig<D = any> {
+    preserveSessionOnUnauthorized?: boolean;
+  }
+}
+
 const IS_BROWSER = typeof window !== "undefined";
 
 // Sử dụng Proxy nội bộ Next.js để loại bỏ triệt để lỗi CORS khi Backend khác cổng
@@ -24,7 +34,17 @@ apiClient.interceptors.response.use(
   (error) => {
     const status = error?.response?.status;
     if (status === 401) {
-      redirectToLoginIfNeeded();
+      const errData = error?.response?.data;
+      const errMsg =
+        errData?.Message ||
+        errData?.message ||
+        errData?.error ||
+        (Array.isArray(errData?.Errors)
+          ? errData.Errors.map((e: any) => e?.Explanation || e?.Message).filter(Boolean).join(" ")
+          : "");
+      if (!error.config?.preserveSessionOnUnauthorized) {
+        redirectToLoginIfNeeded();
+      }
       return Promise.reject(error);
     }
     const errData = error?.response?.data;
@@ -36,7 +56,9 @@ apiClient.interceptors.response.use(
         ? errData.Errors.map((e: any) => e?.Explanation || e?.Message).filter(Boolean).join(" ")
         : "");
     if (errMsg) {
-      handleSessionError(errMsg);
+      if (!error.config?.preserveSessionOnUnauthorized) {
+        handleSessionError(errMsg);
+      }
     }
     return Promise.reject(error);
   }
@@ -437,7 +459,12 @@ function handleSessionError(msg?: string) {
 export async function erpGet<T = any>(
   endpoint: string,
   params: Record<string, any> = {},
-  options?: { skipCache?: boolean; ttlMs?: number; timeoutMs?: number }
+  options?: {
+    skipCache?: boolean;
+    ttlMs?: number;
+    timeoutMs?: number;
+    preserveSessionOnUnauthorized?: boolean;
+  }
 ): Promise<T> {
   const session = getStoredSession();
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint.substring(1) : endpoint;
@@ -509,11 +536,14 @@ export async function erpGet<T = any>(
       const response = await apiClient.get<any>(url, {
         headers: getSessionHeaders(cleanEndpoint, session),
         timeout: options?.timeoutMs ?? 60000,
+        preserveSessionOnUnauthorized: options?.preserveSessionOnUnauthorized,
       });
       const data = response.data;
       if (data?.Success === "false" || data?.success === false) {
         const errMsg = data?.Message || data?.message || "Lỗi tải dữ liệu từ máy chủ";
-        handleSessionError(errMsg);
+        if (!options?.preserveSessionOnUnauthorized) {
+          handleSessionError(errMsg);
+        }
         throw new Error(errMsg);
       }
 

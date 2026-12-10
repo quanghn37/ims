@@ -288,7 +288,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
   // Gọi API get-ipc-detail khi mở xem chi tiết hoặc khi chuyển đổi ngôn ngữ
   const fetchDetail = useCallback(async () => {
     if (!ipc) return;
-    const paymentId = ipc.PaymentId || (!isNaN(Number(ipc.IpcId)) ? Number(ipc.IpcId) : undefined);
+    const paymentId = ipc.PaymentId;
     if (!paymentId) {
       setDetailItems([]);
       return;
@@ -305,6 +305,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
     } catch (err) {
       console.warn("Lỗi tải chi tiết IPC từ API get-ipc-detail:", err);
       setDetailItems([]);
+      message.warning(language === "en" ? "Unable to load IPC details." : "Không thể tải chi tiết IPC.");
     } finally {
       setLoadingDetail(false);
     }
@@ -313,7 +314,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
   // Gọi API get-vat-invoice khi chọn tab IPC TAX
   const fetchIpcTax = useCallback(async () => {
     if (!ipc) return;
-    const paymentId = ipc.PaymentId || (!isNaN(Number(ipc.IpcId)) ? Number(ipc.IpcId) : undefined);
+    const paymentId = ipc.PaymentId;
     if (!paymentId) {
       setTaxData([]);
       return;
@@ -339,6 +340,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
     } catch (err) {
       console.warn("Lỗi tải IPC Tax từ API get-vat-invoice:", err);
       setTaxData([]);
+      message.warning(language === "en" ? "Unable to load IPC tax information." : "Không thể tải thông tin thuế IPC.");
     } finally {
       setLoadingTax(false);
     }
@@ -347,7 +349,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
   // Gọi API get-file-list để lấy danh sách tệp đính kèm theo IPC (PaymentId)
   const fetchAttachments = useCallback(async () => {
     if (!ipc) return;
-    const paymentId = ipc.PaymentId || (!isNaN(Number(ipc.IpcId)) ? Number(ipc.IpcId) : undefined);
+    const paymentId = ipc.PaymentId;
     if (!paymentId) {
       setIpcAttachments([]);
       return;
@@ -363,6 +365,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
     } catch (err) {
       console.warn("Lỗi tải tệp đính kèm IPC từ API get-file-list:", err);
       setIpcAttachments([]);
+      message.warning(language === "en" ? "Unable to load IPC attachments." : "Không thể tải tệp đính kèm IPC.");
     }
   }, [ipc, language]);
 

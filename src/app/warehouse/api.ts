@@ -1,4 +1,4 @@
-import { getFeatureData, postFeatureData } from "@/lib/feature-api";
+import { getFeatureData, postFeatureData, postFeatureForm } from "@/lib/feature-api";
 
 export const warehouseApi = {
   getInventoryTransactions: <T = any>(params: Record<string, any>) =>
@@ -328,6 +328,395 @@ export const warehouseApi = {
       PageNum: 1,
       PageSize: 50,
       ...params,
+    }),
+
+  getInventoryPeriodControl: <T = any>(
+    params?: {
+      WSId?: string;
+      WarehouseId?: number | string | null;
+      WarehouseIds?: (number | string)[];
+      Year?: number | string | null;
+      Period?: string | null;
+      FromPeriod?: string | null;
+      ToPeriod?: string | null;
+      Status?: "All" | "Open" | "Closed" | string;
+      Keyword?: string;
+      PageNum?: number;
+      PageSize?: number;
+      [key: string]: any;
+    },
+    options?: { skipCache?: boolean; ttlMs?: number }
+  ) =>
+    getFeatureData<T>(
+      "api/get-inventory-period-control",
+      {
+        WSId: "",
+        Status: "All",
+        Keyword: "",
+        PageNum: 1,
+        PageSize: 50,
+        ...params,
+      },
+      options
+    ),
+
+  upsertInventoryPeriod: <T = any>(
+    params: {
+      WSId?: string;
+      Period: string;
+      WarehouseIds: (number | string)[];
+      Remarks?: string;
+      [key: string]: any;
+    },
+    mode: "CLOSE" | "REOPEN"
+  ) =>
+    postFeatureData<T>(
+      "api/upser-inventory-period",
+      {
+        WSId: "",
+        Remarks: "",
+        ...params,
+        WarehouseIds: (params.WarehouseIds || []).map((id) =>
+          !isNaN(Number(id)) ? Number(id) : id
+        ),
+      },
+      mode
+    ),
+
+  getInventoryStocktake: <T = any>(
+    params?: {
+      DisplayMode?: string;
+      WarehouseId?: number | string | null;
+      WarehouseIds?: (number | string)[] | null;
+      Status?: number | string | null;
+      PostingStatus?: number | string | null;
+      FromDate?: string | null;
+      ToDate?: string | null;
+      Keyword?: string;
+      PageNum?: number;
+      PageSize?: number;
+      WSId?: string;
+      [key: string]: any;
+    },
+    options?: { skipCache?: boolean; ttlMs?: number }
+  ) =>
+    getFeatureData<T>(
+      "api/get-inventory-stocktake",
+      {
+        DisplayMode: "stocktake_list",
+        WarehouseId: null,
+        WarehouseIds: null,
+        Status: null,
+        PostingStatus: null,
+        FromDate: null,
+        ToDate: null,
+        Keyword: "",
+        PageNum: 1,
+        PageSize: 50,
+        WSId: "",
+        ...params,
+      },
+      options
+    ),
+
+  createInventoryStocktake: <T = any>(params: {
+    WarehouseId: number | string;
+    StocktakeDate: string;
+    Description: string;
+    WSId?: string;
+    [key: string]: any;
+  }) =>
+    postFeatureData<T>(
+      "api/upsert-inventory-stocktake",
+      {
+        WSId: "",
+        ...params,
+        WarehouseId: !isNaN(Number(params.WarehouseId))
+          ? Number(params.WarehouseId)
+          : params.WarehouseId,
+      },
+      "create"
+    ),
+
+  updateInventoryStocktakeHeader: <T = any>(params: {
+    StocktakeId: number | string;
+    StocktakeDate: string;
+    Description: string;
+    WSId?: string;
+    [key: string]: any;
+  }) =>
+    postFeatureData<T>(
+      "api/upsert-inventory-stocktake",
+      {
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+      },
+      "update_header"
+    ),
+
+  getStocktakeAvailableItems: <T = any>(
+    params: {
+      StocktakeId: number | string;
+      Keyword?: string;
+      PageNum?: number;
+      PageSize?: number;
+      WSId?: string;
+      [key: string]: any;
+    },
+    options?: { skipCache?: boolean; ttlMs?: number }
+  ) =>
+    getFeatureData<T>(
+      "api/get-inventory-stocktake",
+      {
+        DisplayMode: "available_items",
+        Keyword: "",
+        PageNum: 1,
+        PageSize: 50,
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+      },
+      options
+    ),
+
+  addStocktakeItems: <T = any>(params: {
+    StocktakeId: number | string;
+    Items: Array<{ MaterialId: number | string; Qnty?: number }>;
+    WSId?: string;
+    [key: string]: any;
+  }) =>
+    postFeatureData<T>(
+      "api/upsert-inventory-stocktake",
+      {
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+        Items: (params.Items || []).map((it) => ({
+          MaterialId: !isNaN(Number(it.MaterialId)) ? Number(it.MaterialId) : it.MaterialId,
+          ...(it.Qnty !== undefined && it.Qnty !== null ? { Qnty: Number(it.Qnty) } : {}),
+        })),
+      },
+      "ADD_ITEM"
+    ),
+
+  getStocktakeDetail: <T = any>(
+    params: {
+      StocktakeId: number | string;
+      FilterDiff?: string;
+      Keyword?: string;
+      PageNum?: number;
+      PageSize?: number;
+      WSId?: string;
+      [key: string]: any;
+    },
+    options?: { skipCache?: boolean; ttlMs?: number }
+  ) =>
+    getFeatureData<T>(
+      "api/get-inventory-stocktake",
+      {
+        DisplayMode: "stocktake_detail",
+        FilterDiff: "ALL",
+        Keyword: "",
+        PageNum: 1,
+        PageSize: 50,
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+      },
+      options
+    ),
+
+  saveStocktakeCounts: <T = any>(params: {
+    StocktakeId: number | string;
+    Items: Array<{
+      SubmissionId: number | string;
+      Qnty: number;
+      Remarks?: string;
+    }>;
+    WSId?: string;
+    [key: string]: any;
+  }) =>
+    postFeatureData<T>(
+      "api/upsert-inventory-stocktake",
+      {
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+        Items: (params.Items || []).map((it) => ({
+          SubmissionId: !isNaN(Number(it.SubmissionId))
+            ? Number(it.SubmissionId)
+            : it.SubmissionId,
+          Qnty: Number(it.Qnty),
+          Remarks: it.Remarks ?? "",
+        })),
+      },
+      "SAVE_COUNTS"
+    ),
+
+  deleteStocktakeItem: <T = any>(params: {
+    StocktakeId: number | string;
+    SubmissionId: number | string;
+    WSId?: string;
+    [key: string]: any;
+  }) =>
+    postFeatureData<T>(
+      "api/upsert-inventory-stocktake",
+      {
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+        SubmissionId: !isNaN(Number(params.SubmissionId))
+          ? Number(params.SubmissionId)
+          : params.SubmissionId,
+      },
+      "DELETE_ITEM"
+    ),
+
+  refreshStocktakeSnapshot: <T = any>(params: {
+    StocktakeId: number | string;
+    IncludeNewItems?: number;
+    WSId?: string;
+    [key: string]: any;
+  }) =>
+    postFeatureData<T>(
+      "api/upsert-inventory-stocktake",
+      {
+        WSId: "",
+        IncludeNewItems: 1,
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+      },
+      "REFRESH_SNAPSHOT"
+    ),
+
+  submitStocktakeApproval: <T = any>(
+    params: {
+      StocktakeId: number | string;
+      WSId?: string;
+      [key: string]: any;
+    },
+    mode: "submit" | "cancel_approval" = "submit"
+  ) =>
+    postFeatureData<T>(
+      "api/submit-stocktake-approval",
+      {
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+      },
+      mode
+    ),
+
+  getStocktakeApprovalStatus: <T = any>(
+    params: {
+      StocktakeId: number | string;
+      PageNum?: number;
+      PageSize?: number;
+      WSId?: string;
+      [key: string]: any;
+    },
+    options?: { skipCache?: boolean; ttlMs?: number }
+  ) =>
+    getFeatureData<T>(
+      "api/get-inventory-stocktake",
+      {
+        DisplayMode: "approval_status",
+        PageNum: 1,
+        PageSize: 50,
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+      },
+      options
+    ),
+
+  processStocktakeAdjustment: <T = any>(
+    params: {
+      StocktakeId: number | string;
+      WSId?: string;
+      [key: string]: any;
+    },
+    mode: "create" | "reverse"
+  ) =>
+    postFeatureData<T>(
+      "api/process-stocktake-adjustment",
+      {
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+      },
+      mode
+    ),
+
+  uploadImportData: <T = any>(formData: FormData) =>
+    postFeatureForm<T>("api/import-data", formData),
+
+  importStocktakePreview: <T = any>(params: {
+    CacheId: string;
+    StocktakeId: number | string;
+    Mode?: string;
+    Rows?: Array<{
+      LocalId: number;
+      ItemCode?: string;
+      Qnty?: number | null;
+      Remarks?: string;
+      IsDeleted?: boolean;
+    }>;
+    WSId?: string;
+    [key: string]: any;
+  }) =>
+    postFeatureData<T>("api/stocktake/import-preview", {
+      Mode: "VALIDATE",
+      WSId: "",
+      Rows: [],
+      ...params,
+      StocktakeId: !isNaN(Number(params.StocktakeId))
+        ? Number(params.StocktakeId)
+        : params.StocktakeId,
+    }),
+
+  importStocktakeExecute: <T = any>(params: {
+    CacheId: string;
+    StocktakeId: number | string;
+    Mode?: string;
+    Rows?: Array<{
+      LocalId: number;
+      ItemCode?: string;
+      Qnty?: number | null;
+      Remarks?: string;
+      IsDeleted?: boolean;
+    }>;
+    WSId?: string;
+    [key: string]: any;
+  }) =>
+    postFeatureData<T>("api/stocktake/import-execute", {
+      Mode: "EXECUTE",
+      WSId: "",
+      ...params,
+      StocktakeId: !isNaN(Number(params.StocktakeId))
+        ? Number(params.StocktakeId)
+        : params.StocktakeId,
     }),
 
   getInventoryStockCardReport: <T = any>(params: {

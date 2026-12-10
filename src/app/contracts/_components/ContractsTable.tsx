@@ -1,11 +1,10 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { Button, Input, Popover, Space, Table, Tooltip, Typography } from "antd";
+import { Button, Input, Popconfirm, Popover, Space, Table, Typography } from "antd";
 import {
   IconCircleX,
   IconPlus,
   IconRefresh,
   IconSearch,
-  IconSettings,
 } from "@tabler/icons-react";
 import ActionIconButton from "@/components/common/ActionIconButton";
 import { ContractItem } from "@/types";
@@ -13,7 +12,7 @@ import ResizableTitle from "@/components/table/ResizableTitle";
 import { parseDateSafe } from "./types";
 import { contractColumnFields } from "../_hooks/useContracts";
 import ColumnFilterDropdown from "@/components/table/ColumnFilterDropdown";
-import { usePersistedColumnWidths } from "@/lib/table-utils";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import { useTranslation } from "@/locales/LanguageContext";
 import { ApprovalBadge } from "@/components/common/ApprovalBadge";
 import { usePaymentTerms } from "@/hooks/usePaymentTerms";
@@ -39,8 +38,25 @@ interface ContractsTableProps {
   onDelete?: (record: ContractItem) => void;
 }
 
-export default function ContractsTable({ filteredContracts, loading, searchKeyword, setSearchKeyword, columnFilters, setColumnFilters, pagination, isFiltering, columnSuggestions, storageKey, onRefresh, onCreate, onEdit, onCreateAddendum }: ContractsTableProps) {
-  const { t } = useTranslation();
+export default function ContractsTable({
+  filteredContracts,
+  loading,
+  searchKeyword,
+  setSearchKeyword,
+  columnFilters,
+  setColumnFilters,
+  pagination,
+  isFiltering,
+  columnSuggestions,
+  storageKey,
+  onRefresh,
+  onCreate,
+  onEdit,
+  onCreateAddendum,
+  onDelete,
+}: ContractsTableProps) {
+  const { t, language } = useTranslation();
+  const isEn = language === "en";
   const { formatTerm } = usePaymentTerms(true);
   const initialMainColumns = useMemo(
     () => [
@@ -56,17 +72,20 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
             <a
               href={`/contracts?id=${r.ContractId}`}
               onClick={(e) => {
-                e.preventDefault();
-                onEdit(r);
+                if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
+                  e.preventDefault();
+                  onEdit(r);
+                }
               }}
               style={{
                 cursor: "pointer",
                 fontWeight: 600,
                 color: "#008f89",
+                fontFamily: "monospace",
                 fontSize: 13,
                 textDecoration: "none",
               }}
-              title="Xem chi tiết hợp đồng"
+              title={isEn ? "View contract detail (Ctrl+Click for new tab)" : "Xem chi tiết hợp đồng (Ctrl+Click mở tab mới)"}
             >
               {code}
             </a>
@@ -93,7 +112,11 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
         ellipsis: true,
         render: (val: string, r: any) => {
           const text = val || r.MainContractCode || r.MainContractName || "---";
-          return <span title={text}>{text}</span>;
+          return (
+            <span title={text} style={{ fontFamily: "monospace", color: "#1e293b" }}>
+              {text}
+            </span>
+          );
         },
       },
       {
@@ -122,12 +145,13 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
         title: t.contract.signDate,
         key: "ContractDate",
         width: 130,
+        align: "center" as const,
         render: (_: any, record: any) => {
           const raw = record.ContractDate || record.Contractdate || record.SignDate || record.Signdate;
           const d = parseDateSafe(raw);
           return (
             <Text type="secondary">
-              {d ? d.format("DD-MM-YYYY") : raw || "---"}
+              {d ? d.format("DD/MM/YYYY") : raw || "---"}
             </Text>
           );
         },
@@ -140,7 +164,7 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
         align: "right" as const,
         render: (val: number | null | undefined, r: any) => (
           <Text style={{ color: "#262626" }}>
-            {Number(val ?? r.Amount ?? r.ContractedAmount ?? r.TotalAmount ?? 0).toLocaleString("vi-VN")}
+            {Number(val ?? r.Amount ?? r.ContractedAmount ?? r.TotalAmount ?? 0).toLocaleString(isEn ? "en-US" : "vi-VN")}
           </Text>
         ),
       },
@@ -209,11 +233,12 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
         dataIndex: "CreatedDate",
         key: "CreatedDate",
         width: 120,
+        align: "center" as const,
         render: (val: string, r: any) => {
           const raw = val || r.Contractdate || r.SignDate || r.CreatedDate;
           if (!raw) return "---";
           const d = parseDateSafe(raw);
-          return d ? d.format("DD-MM-YYYY") : String(raw).substring(0, 10);
+          return d ? d.format("DD/MM/YYYY") : String(raw).substring(0, 10);
         },
       },
       {
@@ -230,40 +255,64 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
         render: () => null,
       },
       {
-        title: (
-          <Tooltip title={t.table.action}>
-            <IconSettings size={15} strokeWidth={1.8} style={{ color: "#718894" }} />
-          </Tooltip>
-        ),
+        title: t.table.action,
         key: "action",
-        width: 55,
+        width: 76,
         align: "center" as const,
         fixed: "right" as const,
+        cannotHide: true,
         onCell: () => ({ style: { padding: "4px 2px", whiteSpace: "nowrap" } }),
         render: (_: any, record: ContractItem) => {
           const statusCode = (record as any).StatusCode ?? (record as any).Status;
-          const isApproved =
+          const hasStatus =
             statusCode !== undefined &&
             statusCode !== null &&
-            String(statusCode).trim() !== "" &&
-            Number(statusCode) === 3;
+            String(statusCode).trim() !== "";
+          const isApproved = hasStatus && Number(statusCode) === 3;
+          const isDraftRow = hasStatus && Number(statusCode) === 0;
           const isNotAddendum =
             String((record as any).IsAddendum ?? "").trim().toUpperCase() === "N";
-          if (!isApproved || !isNotAddendum) return null;
+
           return (
-            <ActionIconButton
-              action="add"
-              tooltip={t.contract.createAddendumTooltip}
-              size="small"
-              onClick={() => onCreateAddendum(record)}
-            />
+            <Space size={4} wrap={false} onClick={(e) => e.stopPropagation()}>
+              {isApproved && isNotAddendum && (
+                <ActionIconButton
+                  action="add"
+                  tooltip={t.contract.createAddendumTooltip}
+                  size="small"
+                  onClick={() => onCreateAddendum(record)}
+                />
+              )}
+              {isDraftRow && onDelete && (
+                <Popconfirm
+                  title={t.contract.deleteContract}
+                  description={t.common.confirmDelete}
+                  onConfirm={() => onDelete(record)}
+                  okText={t.common.delete}
+                  cancelText={t.common.cancel}
+                  okButtonProps={{ danger: true }}
+                >
+                  <ActionIconButton
+                    action="delete"
+                    tooltip={t.common.delete}
+                    size="small"
+                  />
+                </Popconfirm>
+              )}
+            </Space>
           );
         },
       },
     ],
-    [onEdit, onCreateAddendum, t, formatTerm]
+    [onEdit, onCreateAddendum, onDelete, t, formatTerm, isEn]
   );
-  const { columns: mainColumns, handleResizeColumn } = usePersistedColumnWidths(initialMainColumns, storageKey);
+
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: storageKey,
+    columns: initialMainColumns as any,
+    actionColumnKey: "action",
+    defaultScrollX: 1650,
+  });
 
   const [openFilterKey, setOpenFilterKey] = useState<string | null>(null);
   const [anchorRect, setAnchorRect] = useState<{ bottom: number; left: number; width: number } | null>(null);
@@ -294,83 +343,68 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
     return () => window.removeEventListener("scroll", handleScroll, true);
   }, [openFilterKey]);
 
-  const mergedColumns = useMemo(() => mainColumns.map((column, index) => {
-    const key = column.key || column.dataIndex;
-    if (key === "_spacer") {
-      return {
-        key: "_spacer",
-        title: "",
-        width: undefined,
-        render: () => null,
-      };
-    }
-    const initialColumn = initialMainColumns[index];
-    const searchable = key && contractColumnFields[key];
-    const isFixedAction = key === "action";
-    const onHeaderCell = (headerColumn: any) => ({
-      width: isFixedAction ? 80 : headerColumn.width,
-      onResize: isFixedAction ? undefined : handleResizeColumn(index),
-      style: isFixedAction ? ({ padding: "4px 2px", textAlign: "center" } as React.CSSProperties) : undefined,
-    });
-    const colWidth = isFixedAction ? 80 : column.width;
-    if (!searchable) return { ...column, width: colWidth, onHeaderCell };
-    const activeValue = columnFilters[key] || "";
-    const rawTitle = typeof initialColumn?.title === "string" ? initialColumn.title : key;
-    const titleNode = (
-      <span
-        className="column-title-clickable"
-        onClick={(e) => {
-          e.stopPropagation();
-          const rect = e.currentTarget.getBoundingClientRect();
-          setAnchorRect({
-            bottom: rect.bottom,
-            left: rect.left,
-            width: rect.width,
-          });
-          setOpenFilterKey((prev) => (prev === key ? null : key));
-        }}
-        style={{
-          cursor: "pointer",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-          color: activeValue ? "#008f89" : "inherit",
-          fontWeight: activeValue ? 600 : "inherit",
-          userSelect: "none",
-        }}
-        title={`Bấm để tìm kiếm / lọc theo ${rawTitle}`}
-      >
-        <span>{rawTitle}</span>
-        {activeValue && (
+  const mergedColumns = useMemo(
+    () =>
+      tableColumns.map((column: any) => {
+        const key = String(column.key ?? column.dataIndex ?? "");
+        if (key === "_spacer" || key === "action") {
+          return column;
+        }
+        const searchable = key && contractColumnFields[key];
+        if (!searchable) return column;
+        const initialColumn = initialMainColumns.find(
+          (c) => String(c.key || c.dataIndex) === key
+        );
+        const activeValue = columnFilters[key] || "";
+        const rawTitle = typeof initialColumn?.title === "string" ? initialColumn.title : key;
+        const titleNode = (
           <span
-            style={{
-              display: "inline-block",
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              backgroundColor: "#008f89",
-              flexShrink: 0,
+            className="column-title-clickable"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setAnchorRect({
+                bottom: rect.bottom,
+                left: rect.left,
+                width: rect.width,
+              });
+              setOpenFilterKey((prev) => (prev === key ? null : key));
             }}
-            title={`Đang lọc: "${activeValue}"`}
-          />
-        )}
-      </span>
-    );
+            style={{
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              color: activeValue ? "#008f89" : "inherit",
+              fontWeight: activeValue ? 600 : "inherit",
+              userSelect: "none",
+            }}
+            title={`Bấm để tìm kiếm / lọc theo ${rawTitle}`}
+          >
+            <span>{rawTitle}</span>
+            {activeValue && (
+              <span
+                style={{
+                  display: "inline-block",
+                  width: 7,
+                  height: 7,
+                  borderRadius: "50%",
+                  backgroundColor: "#008f89",
+                  flexShrink: 0,
+                }}
+                title={`Đang lọc: "${activeValue}"`}
+              />
+            )}
+          </span>
+        );
 
-    return {
-      ...column,
-      width: colWidth,
-      title: titleNode,
-      onHeaderCell,
-    };
-  }), [mainColumns, initialMainColumns, columnFilters, handleResizeColumn]);
-
-  const scrollX = useMemo(() => {
-    return mergedColumns.reduce((sum, col) => {
-      if (col.key === "_spacer") return sum;
-      return sum + (Number(col.width) || 130);
-    }, 0);
-  }, [mergedColumns]);
+        return {
+          ...column,
+          title: titleNode,
+        };
+      }),
+    [tableColumns, initialMainColumns, columnFilters]
+  );
 
   return (
     <div
@@ -424,12 +458,12 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
               icon={<IconCircleX size={15} strokeWidth={1.8} style={{ color: "#EF4444" }} />}
               onClick={() => { setSearchKeyword(""); setColumnFilters({}); }}
               style={{
-                height: 32,
-                borderRadius: 6,
+                height: 36,
+                borderRadius: 8,
                 borderColor: "#FED7AA",
                 background: "#FFF7ED",
                 color: "#F97316",
-                fontSize: 12.5,
+                fontSize: 13,
                 fontWeight: 500,
               }}
             >
@@ -477,6 +511,7 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
       <Table
         className="contract-main-table erp-full-table"
         size="small"
+        bordered
         tableLayout="fixed"
         components={{ header: { cell: ResizableTitle } }}
         dataSource={filteredContracts}
@@ -486,11 +521,53 @@ export default function ContractsTable({ filteredContracts, loading, searchKeywo
         scroll={{ x: scrollX, y: "100%" }}
         onRow={(record) => ({
           onDoubleClick: () => onEdit(record),
+          style: { cursor: "pointer" },
         })}
+        summary={(pageData) => {
+          if (!pageData || pageData.length === 0) return null;
+          const totalAmount = pageData.reduce(
+            (sum, r: any) => sum + Number(r.ContractedAmount ?? r.Amount ?? r.TotalAmount ?? 0),
+            0
+          );
+          const amountIdx = mergedColumns.findIndex(
+            (col: any) => String(col.key ?? col.dataIndex ?? "") === "ContractedAmount"
+          );
+          const leadingSpan = amountIdx > 0 ? amountIdx : 1;
+          const remainingCols = mergedColumns.slice(leadingSpan);
+
+          return (
+            <Table.Summary fixed>
+              <Table.Summary.Row style={{ background: "#f7fbfa", fontWeight: 700 }}>
+                <Table.Summary.Cell index={0} colSpan={leadingSpan} align="left">
+                  <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                    {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                  </Text>
+                </Table.Summary.Cell>
+                {remainingCols.map((col: any, idx: number) => {
+                  const index = leadingSpan + idx;
+                  const key = String(col.key ?? col.dataIndex ?? index);
+                  const fixedProps = col.fixed ? { fixed: col.fixed } : {};
+                  if (key === "ContractedAmount") {
+                    return (
+                      <Table.Summary.Cell key={key} index={index} align="right" {...fixedProps}>
+                        <Text strong style={{ color: "#008f89", fontSize: 12.5 }}>
+                          {totalAmount.toLocaleString(isEn ? "en-US" : "vi-VN")}
+                        </Text>
+                      </Table.Summary.Cell>
+                    );
+                  }
+                  return <Table.Summary.Cell key={key} index={index} {...fixedProps} />;
+                })}
+              </Table.Summary.Row>
+            </Table.Summary>
+          );
+        }}
         pagination={{
           current: pagination.current,
           pageSize: pagination.pageSize,
-          total: pagination.total,
+          total: Object.values(columnFilters).some(Boolean)
+            ? filteredContracts.length
+            : pagination.total,
           onChange: (page, pageSize) => onRefresh(page, pageSize),
           showSizeChanger: true,
           pageSizeOptions: ["100", "200", "500", "1000"],
