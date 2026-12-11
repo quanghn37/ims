@@ -99,10 +99,10 @@ export const ContractLovModal: React.FC<ContractLovModalProps> = ({
     setCurrentPage(1);
   };
 
-  const handleSelect = (record: any) => {
+  const handleSelect = useCallback((record: any) => {
     onSelectContract(record);
     onClose();
-  };
+  }, [onSelectContract, onClose]);
 
   const baseColumns: ColumnsType<any> = useMemo(
     () => [
@@ -204,7 +204,7 @@ export const ContractLovModal: React.FC<ContractLovModalProps> = ({
         ),
       },
     ],
-    [language, currentPage, pageSize, t]
+    [language, currentPage, pageSize, t, handleSelect]
   );
 
   // Hợp nhất độ rộng cột đã lưu & gắn sự kiện kéo resize
@@ -238,7 +238,7 @@ export const ContractLovModal: React.FC<ContractLovModalProps> = ({
       onCancel={onClose}
       width={1050}
       centered
-      destroyOnClose
+      destroyOnHidden
       footer={
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <Pagination
@@ -328,7 +328,7 @@ export const ContractLovModal: React.FC<ContractLovModalProps> = ({
           dataSource={pagedContracts}
           columns={mergedColumns}
           components={{ header: { cell: ResizableTitle } }}
-          rowKey={(r, index) => r.ContractId ?? `contract_${index}`}
+          rowKey={(r) => r.ContractId ?? r.ContractCode ?? JSON.stringify(r)}
           pagination={false}
           scroll={{ x: totalScrollX, y: 360 }}
           onRow={(record) => ({

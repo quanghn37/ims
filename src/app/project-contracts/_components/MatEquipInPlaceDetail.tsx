@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { Form, message, Spin } from "antd";
 import dayjs from "dayjs";
@@ -42,6 +42,7 @@ export default function MatEquipInPlaceDetail({
   const currentUserId = user?.LogIn || "";
 
   const [contractForm] = Form.useForm();
+  const [contractFormValues, setContractFormValues] = useState<Record<string, any> | null>(null);
   const [editingContract, setEditingContract] = useState<ContractItem | null>(null);
   const [submittingContract, setSubmittingContract] = useState(false);
   const [loadingSingleContract, setLoadingSingleContract] = useState(false);
@@ -141,7 +142,6 @@ export default function MatEquipInPlaceDetail({
   // Áp dụng dữ liệu hợp đồng vào Form
   const applyContractToForm = useCallback((record: ContractItem) => {
     setEditingContract(record);
-    contractForm.resetFields();
 
     const clientId = record.ClientID ?? record.ClientId ?? undefined;
     const clientName = record.Venname || record.ClientName || (clientId ? `NCC #${clientId}` : "");
@@ -167,7 +167,7 @@ export default function MatEquipInPlaceDetail({
       (record as any).ContractCategory ??
       undefined;
 
-    contractForm.setFieldsValue({
+    setContractFormValues({
       ClientId: clientId,
       MainContractId: mainContractId,
       ContractCode: record.ContractCode || "",
@@ -187,14 +187,13 @@ export default function MatEquipInPlaceDetail({
     });
 
     setAttachments([]);
-  }, [contractForm]);
+  }, []);
 
   // Tải dữ liệu ban đầu
   useEffect(() => {
     if (action === "addendum" && (parentId || parentRecord)) {
       const applyParent = (parent: any) => {
         setEditingContract(null);
-        contractForm.resetFields();
         const clientId = parent.ClientID ?? parent.ClientId ?? undefined;
         const clientName = parent.Venname || parent.ClientName || (clientId ? `NCC #${clientId}` : "");
         setSelectedClientDisplay(clientName);
@@ -205,7 +204,7 @@ export default function MatEquipInPlaceDetail({
 
         const sTypeVal = parent.S_Type ?? (parent as any).s_type ?? (parent as any).ContractCategory ?? undefined;
 
-        contractForm.setFieldsValue({
+        setContractFormValues({
           ClientId: clientId,
           MainContractId: mainContractId,
           ContractCode: "",
@@ -282,7 +281,7 @@ export default function MatEquipInPlaceDetail({
       };
       loadSingle();
     }
-  }, [action, contractId, parentId, applyContractToForm, contractForm]);
+  }, [action, contractId, parentId, parentRecord, applyContractToForm]);
 
   // Xử lý lưu hợp đồng / phụ lục
   const handleSubmitContract = async (values: any) => {
@@ -503,6 +502,7 @@ export default function MatEquipInPlaceDetail({
         onClose={onClose}
         editingContract={editingContract}
         form={contractForm}
+        formInitialValues={contractFormValues}
         submitting={submittingContract}
         selectedClientDisplay={selectedClientDisplay}
         onOpenClientLov={() => {

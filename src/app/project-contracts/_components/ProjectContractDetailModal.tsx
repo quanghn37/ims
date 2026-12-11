@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { Modal, Button, Tag } from "antd";
 import dayjs from "dayjs";
 import { ProjectContractItem } from "../types";

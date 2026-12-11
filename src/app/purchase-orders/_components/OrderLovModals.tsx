@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import dynamic from "next/dynamic";
 
 const WarehouseLovModal = dynamic(() => import("@/components/lov/WarehouseLovModal"), { ssr: false });
@@ -50,8 +49,10 @@ export default function OrderLovModals({ lov, orderForm }: OrderLovModalsProps) 
           loadingContracts={lov.loadingContractRef}
           contractSearchInput={lov.contractSearchInput}
           setContractSearchInput={lov.setContractSearchInput}
-          onSearchContracts={(kw: string) =>
-            lov.fetchContractRefList(kw.trim(), orderForm.getFieldValue("ClientId"))
+          onSearchContracts={(kw: string) => lov.fetchContractRefList(kw.trim())}
+          pagination={lov.contractPagination}
+          onPageChange={(page: number) =>
+            lov.fetchContractRefList(lov.contractSearchInput.trim(), page)
           }
           onSelectContract={lov.handleSelectContract}
         />

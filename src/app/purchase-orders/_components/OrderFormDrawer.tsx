@@ -13,7 +13,7 @@ import {
   Row,
   Col,
   Popconfirm,
-  message,
+  App,
 } from "antd";
 import {
   IconDeviceFloppy,
@@ -43,6 +43,7 @@ interface OrderFormDrawerProps {
   open: boolean;
   onClose: () => void;
   editingOrder: any | null;
+  formInitialValues: Record<string, any> | null;
   form: any;
   submitting: boolean;
   // Client LOV
@@ -79,6 +80,7 @@ interface OrderFormDrawerProps {
   onFetchWorkflow?: (submissionId: any, item?: any) => void;
   onRefreshItems?: () => void;
   onDeleteOrder?: (contractId: any) => void;
+  onUpdateEditingOrder?: (updated: any) => void;
   deleting?: boolean;
   onRefreshOrder?: () => Promise<void> | void;
 }
@@ -87,6 +89,7 @@ export default function OrderFormDrawer({
   open,
   onClose,
   editingOrder,
+  formInitialValues,
   form,
   submitting,
   deleting,
@@ -111,9 +114,18 @@ export default function OrderFormDrawer({
   onFetchWorkflow,
   onRefreshItems,
   onDeleteOrder,
+  onUpdateEditingOrder,
   onRefreshOrder,
 }: OrderFormDrawerProps) {
+  const { message } = App.useApp();
   const { t, language } = useTranslation();
+
+  useEffect(() => {
+    if (!open || !formInitialValues) return;
+    form.resetFields();
+    form.setFieldsValue(formInitialValues);
+  }, [form, formInitialValues, open]);
+
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
   const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
   const [trackingItemCode, setTrackingItemCode] = useState<string>("ALL");
@@ -316,14 +328,15 @@ export default function OrderFormDrawer({
         const roundedTotal = Math.round(sumTotalVat);
         if (currentFormAmount !== roundedTotal) {
           form.setFieldsValue({ Amount: roundedTotal });
-          if (editingOrder) {
-            editingOrder.Amount = roundedTotal;
-            editingOrder.ContractedAmount = roundedTotal;
-          }
+          onUpdateEditingOrder?.({
+            ...editingOrder,
+            Amount: roundedTotal,
+            ContractedAmount: roundedTotal,
+          });
         }
       }
     }
-  }, [items, isTaskAssigned, open, form, editingOrder]);
+  }, [items, isTaskAssigned, open, form, editingOrder, onUpdateEditingOrder]);
 
   if (!open) return null;
 

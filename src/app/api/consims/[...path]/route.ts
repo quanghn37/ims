@@ -4,9 +4,9 @@ const TARGET_BASE = process.env.CONSIMS_API_URL || "http://localhost:3000";
 
 async function proxyRequest(
   req: NextRequest,
-  context: { params: { path?: string[] } | Promise<{ path?: string[] }> }
+  context: { params: Promise<{ path?: string[] }> }
 ) {
-  const params = await Promise.resolve(context?.params);
+  const params = await context.params;
   const pathSegments = params?.path || [];
   const subpath = pathSegments.join("/");
   const search = req.nextUrl.search;

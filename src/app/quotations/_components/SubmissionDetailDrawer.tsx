@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Drawer,
   Table,
@@ -371,7 +371,7 @@ export default function SubmissionDetailDrawer({
         }}
         dataSource={submissions}
         columns={resizableSubmissionColumns}
-        rowKey={(r, index) => r.SubmissionId ?? r.LocalId ?? `sub_detail_${index}`}
+        rowKey={(r) => r.SubmissionId ?? r.LocalId ?? r.id ?? JSON.stringify(r)}
         loading={loadingSubmissions}
         pagination={false}
         size="small"

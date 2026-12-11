@@ -1,7 +1,6 @@
 ﻿"use client";
 
-import React, { useMemo } from "react";
-import { Button } from "antd";
+import { useMemo } from "react";
 import { FileTextOutlined } from "@ant-design/icons";
 import BaseLovModal from "@/components/lov/BaseLovModal";
 import { parseDateSafe } from "./types";
@@ -15,6 +14,12 @@ interface ContractLovModalProps {
   contractSearchInput: string;
   setContractSearchInput: (v: string) => void;
   onSearchContracts: (keyword: string) => void;
+  pagination: {
+    current: number;
+    pageSize: number;
+    total: number;
+  };
+  onPageChange: (page: number, pageSize: number) => void;
   onSelectContract: (record: any) => void;
 }
 
@@ -26,6 +31,8 @@ export default function ContractLovModal({
   contractSearchInput,
   setContractSearchInput,
   onSearchContracts,
+  pagination,
+  onPageChange,
   onSelectContract,
 }: ContractLovModalProps) {
   const { t, language } = useTranslation();
@@ -33,10 +40,38 @@ export default function ContractLovModal({
   const columns = useMemo(
     () => [
       {
+        title: t.contract.mainContract,
+        dataIndex: "MainCode",
+        key: "MainCode",
+        width: 250,
+        render: (val: any) => (
+          <span
+            style={{
+              color: "#262626",
+              fontWeight: 400,
+              fontSize: 12.5,
+            }}
+          >
+            {val || "---"}
+          </span>
+        ),
+      },
+      {
+        title: t.table.vendorName,
+        dataIndex: "CompanyName",
+        key: "CompanyName",
+        width: 250,
+        render: (val: any, r: any) => (
+          <span style={{ color: "#262626", fontWeight: 400 }}>
+            {val || r.Venname || r.ClientName || r.VendorName || "---"}
+          </span>
+        ),
+      },
+      {
         title: t.table.contractCode,
         dataIndex: "ContractCode",
         key: "ContractCode",
-        width: 150,
+        width: 200,
         render: (val: any, r: any) => (
           <span
             style={{
@@ -54,6 +89,7 @@ export default function ContractLovModal({
         title: t.table.description,
         dataIndex: "Description",
         key: "Description",
+        width: 250,
         render: (val: any) => (
           <span style={{ color: "#262626", fontWeight: 400 }}>
             {val || "---"}
@@ -61,20 +97,10 @@ export default function ContractLovModal({
         ),
       },
       {
-        title: t.table.vendorName,
-        key: "Venname",
-        width: 180,
-        render: (_: any, r: any) => (
-          <span style={{ color: "#262626", fontWeight: 400 }}>
-            {r.Venname || r.ClientName || r.VendorName || r.CompanyName || (r.ClientID || r.ClientId ? `${t.table.vendorName} #${r.ClientID || r.ClientId}` : "---")}
-          </span>
-        ),
-      },
-      {
         title: language === "en" ? "Contract Date" : "Ngày HĐ",
         dataIndex: "ContractDate",
         key: "ContractDate",
-        width: 120,
+        width: 130,
         align: "center" as const,
         render: (val: any, r: any) => {
           const raw = val || r.Contractdate || r.StartDate;
@@ -86,44 +112,8 @@ export default function ContractLovModal({
           );
         },
       },
-      {
-        title: language === "en" ? "Contract Value" : "Giá trị HĐ",
-        dataIndex: "TotalAmount",
-        key: "TotalAmount",
-        width: 140,
-        align: "right" as const,
-        render: (val: any, r: any) => {
-          const amt = Number(val ?? r.Amount ?? r.ContractedAmount ?? 0);
-          return amt ? (
-            <span style={{ color: "#262626", fontWeight: 400 }}>
-              {amt.toLocaleString(language === "en" ? "en-US" : "vi-VN")}
-            </span>
-          ) : (
-            <span style={{ color: "#262626", fontWeight: 400 }}>---</span>
-          );
-        },
-      },
-      {
-        title: t.table.action,
-        key: "action",
-        width: 80,
-        align: "center" as const,
-        render: (_: any, record: any) => (
-          <Button
-            type="primary"
-            size="small"
-            style={{ background: "#008f89", borderColor: "#008f89", borderRadius: 6 }}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectContract(record);
-            }}
-          >
-            {t.lov.select}
-          </Button>
-        ),
-      },
     ],
-    [onSelectContract, t, language]
+    [t, language]
   );
 
   return (
@@ -140,9 +130,18 @@ export default function ContractLovModal({
       dataSource={contractList}
       loading={loadingContracts}
       columns={columns}
-      rowKey={(r, index) => r.ContractId ?? r.Id ?? `contract_${index}`}
-      width={900}
+      rowKey={(r) => r.ContractId ?? r.Id ?? r.ContractCode ?? JSON.stringify(r)}
+      width={1100}
       primaryColor="#008f89"
+      pagination={
+        pagination.total > pagination.pageSize
+          ? {
+              ...pagination,
+              showSizeChanger: false,
+              onChange: (page: number, pageSize: number) => onPageChange(page, pageSize),
+            }
+          : false
+      }
     />
   );
 }

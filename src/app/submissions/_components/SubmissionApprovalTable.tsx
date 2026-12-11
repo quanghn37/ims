@@ -310,7 +310,9 @@ export default function SubmissionApprovalTable({
   const isEn = language === "en";
 
   const dataSourceRef = useRef(dataSource);
-  dataSourceRef.current = dataSource;
+  useEffect(() => {
+    dataSourceRef.current = dataSource;
+  }, [dataSource]);
 
   // Danh mục quyết định duyệt từ API get-processing-status-list (bỏ mục "All")
   const decisionOptions = useMemo(() => {

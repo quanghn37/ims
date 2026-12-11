@@ -10,7 +10,7 @@ import {
   Select,
   Typography,
   Space,
-  message,
+  App,
 } from "antd";
 import { AuditOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import ResizableTitle from "@/components/table/ResizableTitle";
@@ -54,6 +54,7 @@ export default function PriceCompareDrawer({
   existingItemIds,
   budgetList = [],
 }: PriceCompareDrawerProps) {
+  const { message } = App.useApp();
   const { t, language } = useTranslation();
   const budgetOptions = useMemo(() => {
     return (budgetList || []).map((b: any) => {
@@ -235,7 +236,7 @@ export default function PriceCompareDrawer({
           r._isGroup ? null : Number(val || 0).toLocaleString(language === "en" ? "en-US" : "vi-VN"),
       },
       {
-        title: language === "en" ? "Budget Code *" : "Mã ngân sách *",
+        title: "OrgCode *",
         dataIndex: "Orgcode",
         key: "Orgcode",
         width: 205,
@@ -357,8 +358,8 @@ export default function PriceCompareDrawer({
       onCancel={onClose}
       width={1280}
       centered
-      wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
       style={{ maxWidth: "calc(100vw - 100px)" }}
+      styles={{ wrapper: { paddingLeft: 60, boxSizing: "border-box" } }}
       footer={
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <Space size="middle">
@@ -446,8 +447,8 @@ export default function PriceCompareDrawer({
                 allowClear
                 placeholder={
                   language === "en"
-                    ? "Bulk apply Budget Code (Orgcode)..."
-                    : "Áp nhanh mã ngân sách (Orgcode)..."
+                    ? "Bulk apply OrgCode..."
+                    : "Áp nhanh OrgCode..."
                 }
                 value={bulkOrgcode}
                 onChange={setBulkOrgcode}

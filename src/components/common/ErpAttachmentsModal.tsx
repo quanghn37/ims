@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
   Modal,
   Button,
@@ -303,9 +303,9 @@ export default function ErpAttachmentsModal({
       onCancel={onCancel}
       width={1280}
       centered
-      wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
       style={{ maxWidth: "calc(100vw - 100px)" }}
       styles={{
+        wrapper: { paddingLeft: 60, boxSizing: "border-box" },
         body: { padding: "0" },
       }}
       footer={

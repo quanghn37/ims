@@ -20,13 +20,13 @@ export default function RootLayout({
     <html lang="vi">
       <body style={{ margin: 0, padding: 0, background: "#f2f6f5", color: "#123443", fontFamily: "Segoe UI, -apple-system, Roboto, sans-serif" }}>
         <AntdRegistry>
-          <AuthProvider>
-            <LanguageProvider>
-              <AntdLocaleProvider>
+          <LanguageProvider>
+            <AntdLocaleProvider>
+              <AuthProvider>
                 <ErpLayout>{children}</ErpLayout>
-              </AntdLocaleProvider>
-            </LanguageProvider>
-          </AuthProvider>
+              </AuthProvider>
+            </AntdLocaleProvider>
+          </LanguageProvider>
         </AntdRegistry>
       </body>
     </html>

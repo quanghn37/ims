@@ -20,11 +20,13 @@ export interface ColumnSettingItem {
   visible: boolean;
   fixed?: boolean | "left" | "right";
   cannotHide?: boolean;
+  cannotPin?: boolean;
 }
 
 interface ColumnSettingsPopoverProps {
   columnConfigs: ColumnSettingItem[];
   onToggleVisibility: (key: string) => void;
+  onTogglePin?: (key: string) => void;
   onMoveUp: (index: number) => void;
   onMoveDown: (index: number) => void;
   onReset: () => void;
@@ -35,6 +37,7 @@ interface ColumnSettingsPopoverProps {
 export const ColumnSettingsPopover: React.FC<ColumnSettingsPopoverProps> = ({
   columnConfigs,
   onToggleVisibility,
+  onTogglePin,
   onMoveUp,
   onMoveDown,
   onReset,
@@ -81,8 +84,8 @@ export const ColumnSettingsPopover: React.FC<ColumnSettingsPopoverProps> = ({
       <div style={{ padding: "6px 0 8px 0" }}>
         <Text type="secondary" style={{ fontSize: 11, lineHeight: "14px", display: "block" }}>
           {language === "en"
-            ? "Click ↑ ↓ to reorder columns, uncheck to hide. Settings are saved automatically."
-            : "Nhấn ↑ ↓ để đổi thứ tự cột, bỏ chọn để ẩn. Cấu hình được lưu tự động trên máy này."}
+            ? `Click ↑ ↓ to reorder, ${onTogglePin ? "pin columns left or unpin" : "uncheck to hide"}. Settings are saved automatically.`
+            : `Nhấn ↑ ↓ để đổi thứ tự, ${onTogglePin ? "ghim cột sang trái hoặc bỏ ghim" : "bỏ chọn để ẩn"}. Cấu hình được lưu tự động trên máy này.`}
         </Text>
       </div>
 
@@ -100,6 +103,26 @@ export const ColumnSettingsPopover: React.FC<ColumnSettingsPopoverProps> = ({
         {columnConfigs.map((item, index) => {
           const isFirst = index === 0;
           const isLast = index === columnConfigs.length - 1;
+          const previousItem = columnConfigs[index - 1];
+          const nextItem = columnConfigs[index + 1];
+          const isPinnedLeft = item.fixed === "left" || item.fixed === true;
+          const cannotMoveUp =
+            isFirst ||
+            Boolean(
+              onTogglePin &&
+                (item.cannotPin ||
+                  previousItem?.cannotPin ||
+                  isPinnedLeft !==
+                    (previousItem?.fixed === "left" || previousItem?.fixed === true))
+            );
+          const cannotMoveDown =
+            isLast ||
+            Boolean(
+              onTogglePin &&
+                (item.cannotPin ||
+                  nextItem?.cannotPin ||
+                  isPinnedLeft !== (nextItem?.fixed === "left" || nextItem?.fixed === true))
+            );
 
           return (
             <div
@@ -140,32 +163,102 @@ export const ColumnSettingsPopover: React.FC<ColumnSettingsPopoverProps> = ({
               </Checkbox>
 
               <Space size={4}>
-                <Tooltip title={isFirst ? (language === "en" ? "Already at top" : "Đang ở vị trí đầu") : (language === "en" ? "Move up" : "Di chuyển lên trước")}>
+                {onTogglePin && (
+                  <Tooltip
+                    title={
+                      item.cannotPin
+                        ? language === "en"
+                          ? "The action column stays pinned right"
+                          : "Cột thao tác luôn ghim bên phải"
+                        : item.fixed === "left" || item.fixed === true
+                          ? language === "en"
+                            ? "Unpin from the left"
+                            : "Bỏ ghim bên trái"
+                          : language === "en"
+                            ? "Pin to the left"
+                            : "Ghim sang trái"
+                    }
+                  >
+                    <Button
+                      size="small"
+                      type={item.fixed === "left" || item.fixed === true ? "primary" : "text"}
+                      disabled={item.cannotPin}
+                      onClick={() => onTogglePin(item.key)}
+                      style={{
+                        height: 24,
+                        padding: "0 5px",
+                        fontSize: 11,
+                        color: item.fixed === "left" || item.fixed === true ? "#fff" : "#008f89",
+                      }}
+                    >
+                      {item.cannotPin
+                        ? language === "en"
+                          ? "Pinned right"
+                          : "Ghim phải"
+                        : item.fixed === "left" || item.fixed === true
+                          ? language === "en"
+                            ? "Unpin"
+                            : "Bỏ ghim"
+                          : language === "en"
+                            ? "Pin left"
+                            : "Ghim trái"}
+                    </Button>
+                  </Tooltip>
+                )}
+                <Tooltip
+                  title={
+                    cannotMoveUp
+                      ? isFirst
+                        ? language === "en"
+                          ? "Already at top"
+                          : "Đang ở vị trí đầu"
+                        : language === "en"
+                          ? "Cannot move across pinned columns"
+                          : "Không thể đổi thứ tự qua nhóm cột đã ghim"
+                      : language === "en"
+                        ? "Move up"
+                        : "Di chuyển lên trước"
+                  }
+                >
                   <Button
                     size="small"
                     type="text"
                     icon={<IconArrowUp size={13} strokeWidth={2} />}
-                    disabled={isFirst}
+                    disabled={cannotMoveUp}
                     onClick={() => onMoveUp(index)}
                     style={{
                       width: 24,
                       height: 24,
-                      color: isFirst ? "#d9d9d9" : "#595959",
+                      color: cannotMoveUp ? "#d9d9d9" : "#595959",
                     }}
                   />
                 </Tooltip>
 
-                <Tooltip title={isLast ? (language === "en" ? "Already at bottom" : "Đang ở vị trí cuối") : (language === "en" ? "Move down" : "Di chuyển xuống sau")}>
+                <Tooltip
+                  title={
+                    cannotMoveDown
+                      ? isLast
+                        ? language === "en"
+                          ? "Already at bottom"
+                          : "Đang ở vị trí cuối"
+                        : language === "en"
+                          ? "Cannot move across pinned columns"
+                          : "Không thể đổi thứ tự qua nhóm cột đã ghim"
+                      : language === "en"
+                        ? "Move down"
+                        : "Di chuyển xuống sau"
+                  }
+                >
                   <Button
                     size="small"
                     type="text"
                     icon={<IconArrowDown size={13} strokeWidth={2} />}
-                    disabled={isLast}
+                    disabled={cannotMoveDown}
                     onClick={() => onMoveDown(index)}
                     style={{
                       width: 24,
                       height: 24,
-                      color: isLast ? "#d9d9d9" : "#595959",
+                      color: cannotMoveDown ? "#d9d9d9" : "#595959",
                     }}
                   />
                 </Tooltip>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Button, Input, Select, DatePicker, Space, message } from "antd";
 import dayjs, { Dayjs } from "dayjs";
 import {
@@ -232,8 +232,13 @@ export default function SubmissionsV2Page() {
         setLoading(false);
       }
     },
-    [workType, dateRange, searchKeyword, myRole, language, statusesWithRole, workTypes, isEn]
+    [workType, dateRange, searchKeyword, language, statusesWithRole, workTypes, isEn]
   );
+
+  const fetchSubmissionsRef = useRef(fetchSubmissions);
+  useEffect(() => {
+    fetchSubmissionsRef.current = fetchSubmissions;
+  }, [fetchSubmissions]);
 
   // 1. Map API Loại công việc (api/get-work-type) và Ngày đệ trình mặc định (api/get-default-date)
   useEffect(() => {
@@ -263,7 +268,7 @@ export default function SubmissionsV2Page() {
           }
 
           // Tải toàn bộ đệ trình ban đầu để tính số lượng cho các tab
-          fetchSubmissions("all", newDates);
+          fetchSubmissionsRef.current("all", newDates);
         }
       } catch (err) {
         console.error("Lỗi map API get-work-type:", err);

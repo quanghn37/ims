@@ -75,6 +75,8 @@ export default function WarehousePeriodControlPage() {
   const [loading, setLoading] = useState(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [pagination, setPagination] = useState({ current: 1, pageSize: 50, total: 0 });
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Modal states
   const [closeTargets, setCloseTargets] = useState<WarehousePeriodControlItem[]>([]);
@@ -135,8 +137,8 @@ export default function WarehousePeriodControlPage() {
       const periodVal = overrides && "period" in overrides ? overrides.period : selectedPeriod;
       const statusVal = overrides?.status ?? selectedStatus;
       const keywordVal = overrides?.keyword !== undefined ? overrides.keyword : "";
-      const pageNum = overrides?.pageNum ?? pagination.current;
-      const pageSize = overrides?.pageSize ?? pagination.pageSize;
+      const pageNum = overrides?.pageNum ?? currentPage;
+      const requestedPageSize = overrides?.pageSize ?? pageSize;
 
       setLoading(true);
       try {
@@ -145,7 +147,7 @@ export default function WarehousePeriodControlPage() {
           Status: statusVal || "All",
           Keyword: keywordVal.trim(),
           PageNum: pageNum,
-          PageSize: pageSize,
+          PageSize: requestedPageSize,
         };
 
         if (whIds && whIds.length > 0) {
@@ -207,7 +209,7 @@ export default function WarehousePeriodControlPage() {
         setPagination((prev) => ({
           ...prev,
           current: Number(res?.PageNum ?? pageNum),
-          pageSize: Number(res?.PageSize ?? pageSize),
+          pageSize: Number(res?.PageSize ?? requestedPageSize),
           total,
         }));
 
@@ -254,8 +256,8 @@ export default function WarehousePeriodControlPage() {
       selectedYear,
       selectedPeriod,
       selectedStatus,
-      pagination.current,
-      pagination.pageSize,
+      currentPage,
+      pageSize,
       isEn,
     ]
   );
@@ -422,7 +424,7 @@ export default function WarehousePeriodControlPage() {
     );
   };
 
-  const renderPrecheckCell = (val: number, color: string, tooltip: string) => {
+  const renderPrecheckCell = useCallback((val: number, color: string, tooltip: string) => {
     if (val > 0) {
       return (
         <Tooltip title={tooltip}>
@@ -443,7 +445,7 @@ export default function WarehousePeriodControlPage() {
       );
     }
     return <span style={{ color: "#CBD5E1", fontSize: 12.5 }}>0</span>;
-  };
+  }, [numLocale]);
 
   // 11 cột lá phẳng (truyền vào usePersistedTableColumns để resize/ẩn hiện/lưu localStorage đầy đủ)
   const rawColumns: (ColumnType<WarehousePeriodControlItem> & { cannotHide?: boolean })[] =
@@ -456,7 +458,7 @@ export default function WarehousePeriodControlPage() {
           align: "center",
           cannotHide: true,
           render: (_val, _record, index) =>
-            (pagination.current - 1) * pagination.pageSize + index + 1,
+            (currentPage - 1) * pageSize + index + 1,
         },
         {
           title: isEn ? "Period" : "Kỳ kho",
@@ -751,7 +753,7 @@ export default function WarehousePeriodControlPage() {
           },
         },
       ],
-      [t, isEn, numLocale, pagination.current, pagination.pageSize, findLaterClosedPeriod]
+      [t, isEn, numLocale, currentPage, pageSize, findLaterClosedPeriod, renderPrecheckCell]
     );
 
   const { tableColumns, scrollX } = usePersistedTableColumns<WarehousePeriodControlItem>({

@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { Form, message } from "antd";
+import { App, Form } from "antd";
 import type { FormInstance } from "antd";
 import dayjs from "dayjs";
 import { extractApiList } from "@/lib/api-client";
@@ -13,6 +13,7 @@ export function useQuotationItemsAndWorkflow(
   editingContract: ContractItem | null,
   contractForm: FormInstance
 ) {
+  const { message } = App.useApp();
   const { language } = useTranslation();
   // --- Drawer Detail Submissions ---
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
@@ -22,17 +23,10 @@ export function useQuotationItemsAndWorkflow(
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
   const [editingSubmissionItem, setEditingSubmissionItem] = useState<any | null>(null);
   const [itemForm] = Form.useForm();
+  const [itemFormInitialValues, setItemFormInitialValues] = useState<Record<string, any> | null>(null);
   const [submittingItem, setSubmittingItem] = useState(false);
   const [availableItems, setAvailableItems] = useState<any[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
-
-  // Watch item form
-  const watchedQnty = Form.useWatch("Qnty", itemForm) || 0;
-  const watchedUnitPrice = Form.useWatch("UnitPrice", itemForm) || 0;
-  const watchedTaxRate = Form.useWatch("TaxRate", itemForm) ?? 0.08;
-  const rawItemTotal = (Number(watchedQnty) || 0) * (Number(watchedUnitPrice) || 0);
-  const taxItemTotal = rawItemTotal * (Number(watchedTaxRate) || 0);
-  const grandItemTotal = rawItemTotal + taxItemTotal;
 
   // --- Import Excel ---
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -110,14 +104,13 @@ export function useQuotationItemsAndWorkflow(
     } finally {
       setLoadingSubmissions(false);
     }
-  }, []);
+  }, [message]);
 
   // ---------------------------------------------------------------
   // Submission Item Handlers
   // ---------------------------------------------------------------
   const handleOpenAddItem = () => {
     setEditingSubmissionItem(null);
-    itemForm.resetFields();
     const target = selectedContract || editingContract;
     const defaultFromDate =
       contractForm.getFieldValue("FromDate") ||
@@ -130,7 +123,7 @@ export function useQuotationItemsAndWorkflow(
       ) ||
       null;
 
-    itemForm.setFieldsValue({
+    setItemFormInitialValues({
       MaterialId: undefined,
       ItemId: undefined,
       ItemCode: "",
@@ -151,7 +144,6 @@ export function useQuotationItemsAndWorkflow(
 
   const handleOpenEditItem = (record: any) => {
     setEditingSubmissionItem(record);
-    itemForm.resetFields();
 
     const currentMaterialId =
       record.MaterialId ?? record.ItemId ? Number(record.MaterialId ?? record.ItemId) : undefined;
@@ -193,7 +185,7 @@ export function useQuotationItemsAndWorkflow(
       parseDateSafe(target?.EndDate || target?.ToDate) ||
       null;
 
-    itemForm.setFieldsValue({
+    setItemFormInitialValues({
       MaterialId: currentMaterialId,
       ItemId: currentMaterialId,
       ItemCode: record.SystemCode || record.ItemCode || "",
@@ -553,15 +545,12 @@ export function useQuotationItemsAndWorkflow(
     setIsItemModalOpen,
     editingSubmissionItem,
     itemForm,
+    itemFormInitialValues,
     submittingItem,
     availableItems,
     loadingItems,
     fetchAvailableItems,
     handleSearchItem,
-    watchedTaxRate,
-    rawItemTotal,
-    taxItemTotal,
-    grandItemTotal,
     handleOpenAddItem,
     handleOpenEditItem,
     handleCreateSubmission,

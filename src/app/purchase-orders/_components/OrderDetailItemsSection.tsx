@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo } from "react";
 import {
   Button,
   Progress,
@@ -89,7 +89,7 @@ const extractOrgInfo = (val: any, record: any) => {
 export default function OrderDetailItemsSection({
   hasOrderHeader,
   items = [],
-  setItems = () => {},
+  setItems,
   loadingItems,
   onDeleteItem,
   onEditItem,
@@ -104,16 +104,19 @@ export default function OrderDetailItemsSection({
   const isEn = language === "en";
   const numLocale = isEn ? "en-US" : "vi-VN";
 
-  const handleDeleteItemRow = async (record: any) => {
-    if (onDeleteItem) {
-      await onDeleteItem(record);
-    } else {
-      const targetId = record.id || record.SubmissionId || record.LocalId;
-      setItems((prev) =>
-        prev.filter((it) => (it.id || it.SubmissionId || it.LocalId) !== targetId)
-      );
-    }
-  };
+  const handleDeleteItemRow = useCallback(
+    async (record: any) => {
+      if (onDeleteItem) {
+        await onDeleteItem(record);
+      } else {
+        const targetId = record.id || record.SubmissionId || record.LocalId;
+        setItems?.((prev) =>
+          prev.filter((it) => (it.id || it.SubmissionId || it.LocalId) !== targetId)
+        );
+      }
+    },
+    [onDeleteItem, setItems]
+  );
 
   const totalQty = useMemo(() => {
     return items.reduce((acc, it) => acc + (Number(it.Qnty ?? 0) || 0), 0);
@@ -562,7 +565,18 @@ export default function OrderDetailItemsSection({
         },
       },
     ],
-    [onEditItem, onFetchWorkflow, onOpenTrackingDetail, isOrderApproved, t, isStatusZero, isEn, language, numLocale]
+    [
+      onEditItem,
+      onFetchWorkflow,
+      onOpenTrackingDetail,
+      isOrderApproved,
+      t,
+      isStatusZero,
+      isEn,
+      language,
+      numLocale,
+      handleDeleteItemRow,
+    ]
   );
 
   const { tableColumns: mergedItemColumns, scrollX: detailScrollX } =
@@ -661,8 +675,8 @@ export default function OrderDetailItemsSection({
       <Table
         className="erp-detail-table"
         tableLayout="fixed"
-        rowKey={(r, index) =>
-          r.id ?? r.SubmissionId ?? r.LocalId ?? `order_form_item_${index}`
+        rowKey={(r) =>
+          r.id ?? r.SubmissionId ?? r.LocalId ?? r.ItemId ?? r.MaterialId ?? r.ItemCode ?? JSON.stringify(r)
         }
         size="small"
         bordered

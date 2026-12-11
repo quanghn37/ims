@@ -10,14 +10,22 @@ interface UsePersistedTableColumnsProps<T> {
   tableKey: string;
   columns: (ColumnType<T> & { cannotHide?: boolean })[];
   actionColumnKey?: string;
+  allowPinning?: boolean;
   minColumnWidth?: number;
   defaultScrollX?: number;
 }
+
+type PersistedColumnConfig = {
+  key: string;
+  visible: boolean;
+  fixed?: boolean | "left" | "right" | null;
+};
 
 export function usePersistedTableColumns<T extends Record<string, any>>({
   tableKey,
   columns: initialColumns,
   actionColumnKey = "action",
+  allowPinning = false,
   minColumnWidth = 60,
   defaultScrollX = 1200,
 }: UsePersistedTableColumnsProps<T>) {
@@ -49,21 +57,28 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
           title: titleStr,
           visible: true,
           cannotHide: Boolean(col.cannotHide || key === actionColumnKey),
+          cannotPin: key === actionColumnKey,
           fixed: col.fixed,
         };
       });
   }, [initialColumns, actionColumnKey]);
 
   const mergeSavedConfigs = useCallback(
-    (savedConfigs: { key: string; visible: boolean }[], defaults: ColumnSettingItem[]) => {
+    (savedConfigs: PersistedColumnConfig[], defaults: ColumnSettingItem[]) => {
       const reordered: ColumnSettingItem[] = [];
 
       savedConfigs.forEach((sc) => {
         const found = defaults.find((d) => d.key === sc.key);
         if (found) {
+          const hasSavedPin = Object.prototype.hasOwnProperty.call(sc, "fixed");
           reordered.push({
             ...found,
             visible: found.cannotHide ? true : Boolean(sc.visible),
+            fixed: hasSavedPin
+              ? sc.fixed === null || sc.fixed === false
+                ? undefined
+                : sc.fixed
+              : found.fixed,
           });
         }
       });
@@ -116,7 +131,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
     try {
       const savedConfigStr = localStorage.getItem(configStorageKey);
       if (savedConfigStr) {
-        const savedConfigs: { key: string; visible: boolean }[] = JSON.parse(savedConfigStr);
+        const savedConfigs: PersistedColumnConfig[] = JSON.parse(savedConfigStr);
         return mergeSavedConfigs(savedConfigs, defaultConfigs);
       }
     } catch (e) {
@@ -137,7 +152,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
     try {
       const savedConfigStr = localStorage.getItem(configStorageKey);
       if (savedConfigStr) {
-        const savedConfigs: { key: string; visible: boolean }[] = JSON.parse(savedConfigStr);
+        const savedConfigs: PersistedColumnConfig[] = JSON.parse(savedConfigStr);
         setColumnConfigs(mergeSavedConfigs(savedConfigs, defaultConfigs));
       } else {
         setColumnConfigs(defaultConfigs);
@@ -155,10 +170,16 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
   const saveColumnConfigs = useCallback(
     (nextConfigs: ColumnSettingItem[]) => {
       setColumnConfigs(nextConfigs);
-      const toSave = nextConfigs.map(({ key, visible }) => ({ key, visible }));
+      const toSave = allowPinning
+        ? nextConfigs.map(({ key, visible, fixed }) => ({
+            key,
+            visible,
+            fixed: fixed ?? null,
+          }))
+        : nextConfigs.map(({ key, visible }) => ({ key, visible }));
       writeLocalStorageJson(configStorageKey, toSave);
     },
-    [configStorageKey, tableKey]
+    [allowPinning, configStorageKey]
   );
 
   const handleToggleColumnVisibility = useCallback(
@@ -171,28 +192,72 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
     [columnConfigs, saveColumnConfigs]
   );
 
+  const handleTogglePin = useCallback(
+    (key: string) => {
+      if (!allowPinning) return;
+      const currentIndex = columnConfigs.findIndex((column) => column.key === key);
+      if (currentIndex === -1 || columnConfigs[currentIndex].cannotPin) return;
+
+      const next = [...columnConfigs];
+      const [column] = next.splice(currentIndex, 1);
+      const isPinned = column.fixed === "left" || column.fixed === true;
+      column.fixed = isPinned ? undefined : "left";
+
+      const firstUnpinnedIndex = next.findIndex(
+        (item) => item.key === actionColumnKey || (item.fixed !== "left" && item.fixed !== true)
+      );
+      next.splice(firstUnpinnedIndex === -1 ? next.length : firstUnpinnedIndex, 0, column);
+      saveColumnConfigs(next);
+    },
+    [allowPinning, actionColumnKey, columnConfigs, saveColumnConfigs]
+  );
+
   const handleMoveColumnUp = useCallback(
     (index: number) => {
       if (index <= 0) return;
+      if (allowPinning) {
+        const current = columnConfigs[index];
+        const previous = columnConfigs[index - 1];
+        if (
+          current.key === actionColumnKey ||
+          previous.key === actionColumnKey ||
+          (current.fixed === "left" || current.fixed === true) !==
+            (previous.fixed === "left" || previous.fixed === true)
+        ) {
+          return;
+        }
+      }
       const next = [...columnConfigs];
       const temp = next[index - 1];
       next[index - 1] = next[index];
       next[index] = temp;
       saveColumnConfigs(next);
     },
-    [columnConfigs, saveColumnConfigs]
+    [allowPinning, actionColumnKey, columnConfigs, saveColumnConfigs]
   );
 
   const handleMoveColumnDown = useCallback(
     (index: number) => {
       if (index >= columnConfigs.length - 1) return;
+      if (allowPinning) {
+        const current = columnConfigs[index];
+        const following = columnConfigs[index + 1];
+        if (
+          current.key === actionColumnKey ||
+          following.key === actionColumnKey ||
+          (current.fixed === "left" || current.fixed === true) !==
+            (following.fixed === "left" || following.fixed === true)
+        ) {
+          return;
+        }
+      }
       const next = [...columnConfigs];
       const temp = next[index + 1];
       next[index + 1] = next[index];
       next[index] = temp;
       saveColumnConfigs(next);
     },
-    [columnConfigs, saveColumnConfigs]
+    [allowPinning, actionColumnKey, columnConfigs, saveColumnConfigs]
   );
 
   const handleResetColumns = useCallback(() => {
@@ -227,7 +292,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
       writeLocalStorageJson(baseWidthsStorageKey, next);
       setColumnWidths(next);
     },
-    [widthsStorageKey, baseWidthsStorageKey, minColumnWidth, tableKey]
+    [widthsStorageKey, baseWidthsStorageKey, minColumnWidth]
   );
 
   // 3. Tạo Map định nghĩa cột gốc để tra cứu
@@ -268,6 +333,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
                 compact
                 columnConfigs={columnConfigs}
                 onToggleVisibility={handleToggleColumnVisibility}
+                onTogglePin={allowPinning ? handleTogglePin : undefined}
                 onMoveUp={handleMoveColumnUp}
                 onMoveDown={handleMoveColumnDown}
                 onReset={handleResetColumns}
@@ -297,6 +363,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
           ...colDef,
           title: finalTitle,
           width: currentWidth,
+          fixed: cfg.fixed === true ? "left" : cfg.fixed || undefined,
           render: enhancedRender,
           onHeaderCell: (column: any) => ({
             width: column.width,
@@ -330,6 +397,8 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
     initialColumnsMap,
     columnWidths,
     actionColumnKey,
+    allowPinning,
+    handleTogglePin,
     handleToggleColumnVisibility,
     handleMoveColumnUp,
     handleMoveColumnDown,

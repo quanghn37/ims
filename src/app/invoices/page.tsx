@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { message } from "antd";
 import { IconFileText, IconScale } from "@tabler/icons-react";
 import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPageContainer";

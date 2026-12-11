@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Button } from "antd";
 import { IconFileText } from "@tabler/icons-react";
 import BaseLovModal from "@/components/lov/BaseLovModal";
@@ -113,7 +113,7 @@ export default function MainContractLovModal({
       dataSource={mainContractList}
       loading={loadingMainContracts}
       columns={columns}
-      rowKey={(r, index) => r.MainContractId ?? r.ContractId ?? r.Id ?? `main_contract_${index}`}
+      rowKey={(r) => r.MainContractId ?? r.ContractId ?? r.Id ?? r.MainContractCode ?? r.ContractCode ?? JSON.stringify(r)}
       width={1160}
       primaryColor="#008f89"
       pagination={

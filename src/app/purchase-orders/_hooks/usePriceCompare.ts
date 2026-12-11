@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { message } from "antd";
+import { App } from "antd";
 import dayjs from "dayjs";
 import { extractApiList } from "@/lib/api-client";
 import { purchaseOrdersApi } from "../api";
@@ -21,6 +21,7 @@ export function usePriceCompare({
   fetchApprovedBudgetList: (contractId?: number | string) => Promise<any[]>;
   fetchOrderDrawerItems: (contractId: any) => Promise<void>;
 }) {
+  const { message } = App.useApp();
   const [isPriceCompareOpen, setIsPriceCompareOpen] = useState(false);
   const [loadingPriceCompare, setLoadingPriceCompare] = useState(false);
   const [priceCompareItems, setPriceCompareItems] = useState<any[]>([]);

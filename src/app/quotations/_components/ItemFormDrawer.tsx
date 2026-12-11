@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Drawer,
   Form,
@@ -15,7 +15,7 @@ import {
   Space,
   Row,
   Col,
-  message,
+  App,
 } from "antd";
 import {
   EditOutlined,
@@ -36,17 +36,13 @@ interface ItemFormDrawerProps {
   open: boolean;
   onClose: () => void;
   editingSubmissionItem: any | null;
+  formInitialValues: Record<string, any> | null;
   form: any;
   submitting: boolean;
   availableItems: any[];
   loadingItems: boolean;
   onSearchItem: (keyword: string) => void;
   onFetchItems: () => void;
-  // Real-time totals
-  rawItemTotal: number;
-  taxItemTotal: number;
-  grandItemTotal: number;
-  watchedTaxRate: number;
   onFinish: (values: any, shouldClose?: boolean) => void;
   readOnly?: boolean;
 }
@@ -55,24 +51,34 @@ export default function ItemFormDrawer({
   open,
   onClose,
   editingSubmissionItem,
+  formInitialValues,
   form,
   submitting,
   availableItems,
   loadingItems,
   onSearchItem,
-  rawItemTotal,
-  taxItemTotal,
-  grandItemTotal,
-  watchedTaxRate,
   onFinish,
   readOnly = false,
 }: ItemFormDrawerProps) {
+  const { message } = App.useApp();
   const { t, language } = useTranslation();
+  const watchedQnty = Form.useWatch("Qnty", form) || 0;
+  const watchedUnitPrice = Form.useWatch("UnitPrice", form) || 0;
+  const watchedTaxRate = Form.useWatch("TaxRate", form) ?? 0.08;
+  const rawItemTotal = (Number(watchedQnty) || 0) * (Number(watchedUnitPrice) || 0);
+  const taxItemTotal = rawItemTotal * (Number(watchedTaxRate) || 0);
+  const grandItemTotal = rawItemTotal + taxItemTotal;
   const [isItemLovOpen, setIsItemLovOpen] = useState(false);
   const [itemSearchInput, setItemSearchInput] = useState("");
   const saveActionRef = React.useRef<"save" | "saveAndClose">("saveAndClose");
   const [activeBtn, setActiveBtn] = useState<"save" | "saveAndClose" | null>(null);
   const [itemError, setItemError] = useState(false);
+
+  useEffect(() => {
+    if (!open || !formInitialValues) return;
+    form.resetFields();
+    form.setFieldsValue(formInitialValues);
+  }, [form, formInitialValues, open]);
 
   React.useEffect(() => {
     if (!submitting) {
@@ -715,7 +721,7 @@ export default function ItemFormDrawer({
         loadingItems={loadingItems}
         itemSearchInput={itemSearchInput}
         setItemSearchInput={setItemSearchInput}
-        onSearchItems={(kw) => onSearchItem(kw.trim())}
+        onSearchItems={onSearchItem}
         onSelectItem={handleSelectItem}
       />
     </>

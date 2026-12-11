@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import {
   Form,
   Row,
@@ -350,59 +350,62 @@ export default function ClientDigitalSignTab({
 
       {/* TRẠNG THÁI TRỐNG: CHƯA CÓ THÔNG TIN KÝ SỐ */}
       {!showForm ? (
-        <div
-          style={{
-            padding: "36px 20px",
-            textAlign: "center",
-            border: "1px dashed #cbd5e1",
-            borderRadius: 8,
-            background: "#f8fafc",
-          }}
-        >
+        <>
+          <Form form={form} aria-hidden="true" style={{ display: "none" }} />
           <div
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: "50%",
-              background: "#eef8f6",
-              color: "#008f89",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              marginBottom: 10,
+              padding: "36px 20px",
+              textAlign: "center",
+              border: "1px dashed #cbd5e1",
+              borderRadius: 8,
+              background: "#f8fafc",
             }}
           >
-            <IconSignature size={22} strokeWidth={1.8} />
+            <div
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: "50%",
+                background: "#eef8f6",
+                color: "#008f89",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 10,
+              }}
+            >
+              <IconSignature size={22} strokeWidth={1.8} />
+            </div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: "#123443" }}>
+              {isEn
+                ? "No digital signing information configured yet"
+                : "Đối tượng này chưa khai báo thông tin ký số"}
+            </div>
+            <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 4, marginBottom: 14 }}>
+              {isEn
+                ? "Each partner has 1 legal digital signing profile."
+                : "Mỗi đối tượng có 1 bộ thông tin pháp lý & email nhận ký số điện tử."}
+            </div>
+            <Button
+              type="primary"
+              icon={<IconPlus size={15} strokeWidth={2} />}
+              onClick={handleStartCreate}
+              style={{
+                background: "#008f89",
+                borderColor: "#008f89",
+                height: 32,
+                borderRadius: 6,
+                fontSize: 13,
+                fontWeight: 500,
+                color: "#FFFFFF",
+                display: "inline-flex",
+                alignItems: "center",
+              }}
+            >
+              {isEn ? "Add Signing Info" : "Thêm thông tin ký số"}
+            </Button>
           </div>
-          <div style={{ fontSize: 13.5, fontWeight: 600, color: "#123443" }}>
-            {isEn
-              ? "No digital signing information configured yet"
-              : "Đối tượng này chưa khai báo thông tin ký số"}
-          </div>
-          <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 4, marginBottom: 14 }}>
-            {isEn
-              ? "Each partner has 1 legal digital signing profile."
-              : "Mỗi đối tượng có 1 bộ thông tin pháp lý & email nhận ký số điện tử."}
-          </div>
-          <Button
-            type="primary"
-            icon={<IconPlus size={15} strokeWidth={2} />}
-            onClick={handleStartCreate}
-            style={{
-              background: "#008f89",
-              borderColor: "#008f89",
-              height: 32,
-              borderRadius: 6,
-              fontSize: 13,
-              fontWeight: 500,
-              color: "#FFFFFF",
-              display: "inline-flex",
-              alignItems: "center",
-            }}
-          >
-            {isEn ? "Add Signing Info" : "Thêm thông tin ký số"}
-          </Button>
-        </div>
+        </>
       ) : (
         /* FORM 4 HÀNG TRỰC TIẾP (1-1) */
         <Form form={form} layout="vertical" className="erp-client-detail-form">

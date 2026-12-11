@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Table,
   Input,
@@ -69,6 +69,8 @@ export default function WarehouseStocktakePage() {
     pageSize: 50,
     total: 0,
   });
+  const currentPage = pagination.current;
+  const currentPageSize = pagination.pageSize;
 
   // In-Place Detail View (tạo mới hoặc xem/sửa biên bản kiểm kê — tuyệt đối không dùng Drawer)
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -111,8 +113,8 @@ export default function WarehouseStocktakePage() {
       const postingVal =
         overrides?.postingStatus !== undefined ? overrides.postingStatus : selectedPostingStatus;
       const kwVal = overrides?.keyword !== undefined ? overrides.keyword : searchKeyword;
-      const pageNum = overrides?.pageNum ?? pagination.current;
-      const pageSize = overrides?.pageSize ?? pagination.pageSize;
+      const pageNum = overrides?.pageNum ?? currentPage;
+      const pageSize = overrides?.pageSize ?? currentPageSize;
 
       const numericWhIds = whIds
         .map((id) => (!isNaN(Number(id)) ? Number(id) : id))
@@ -190,8 +192,8 @@ export default function WarehouseStocktakePage() {
       selectedStatus,
       selectedPostingStatus,
       searchKeyword,
-      pagination.current,
-      pagination.pageSize,
+      currentPage,
+      currentPageSize,
       isEn,
     ]
   );
@@ -268,7 +270,7 @@ export default function WarehouseStocktakePage() {
         cannotHide: true,
         render: (_v, _r, idx) => (
           <span style={{ color: "#718894", fontSize: 12.5 }}>
-            {(pagination.current - 1) * pagination.pageSize + idx + 1}
+            {(currentPage - 1) * currentPageSize + idx + 1}
           </span>
         ),
       },
@@ -445,7 +447,7 @@ export default function WarehouseStocktakePage() {
         ),
       },
     ],
-    [isEn, numLocale, pagination.current, pagination.pageSize]
+    [isEn, numLocale, currentPage, currentPageSize]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns<StocktakeItem>({

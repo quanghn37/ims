@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { Drawer, Button, Spin, Input } from "antd";
 import {
   IconClipboardCheck,

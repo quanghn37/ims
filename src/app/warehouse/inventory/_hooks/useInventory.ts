@@ -25,9 +25,11 @@ export function useInventory() {
 
   // Giữ ref cho bộ lọc hiện tại để tránh đưa vào dependency của useCallback gây gọi API thừa mỗi khi gõ phím
   const searchKeywordRef = useRef(searchKeyword);
-  searchKeywordRef.current = searchKeyword;
   const selectedWarehouseIdRef = useRef(selectedWarehouseId);
-  selectedWarehouseIdRef.current = selectedWarehouseId;
+  useEffect(() => {
+    searchKeywordRef.current = searchKeyword;
+    selectedWarehouseIdRef.current = selectedWarehouseId;
+  }, [searchKeyword, selectedWarehouseId]);
 
   // Selected item & Stock Card Report Data
   const [selectedItemForCard, setSelectedItemForCard] = useState<any>(null);

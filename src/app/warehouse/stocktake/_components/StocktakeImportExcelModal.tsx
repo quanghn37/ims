@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useEffect, useCallback } from "react";
+import { useMemo, useState, useEffect, useCallback } from "react";
 import {
   Modal,
   Button,
@@ -964,10 +964,10 @@ export default function StocktakeImportExcelModal({
                 }}
                 dataSource={filteredDisplayRows}
                 columns={mergedColumns as any}
-                rowKey={(rec, index) =>
+                rowKey={(rec) =>
                   rec.LocalId !== undefined && rec.LocalId !== null
                     ? String(rec.LocalId)
-                    : `stocktake_import_row_${index}`
+                    : JSON.stringify(rec)
                 }
                 pagination={false}
                 scroll={{ x: scrollX, y: 420 }}

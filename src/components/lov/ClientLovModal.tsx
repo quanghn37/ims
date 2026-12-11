@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Button } from "antd";
 import { IconBuildingStore } from "@tabler/icons-react";
 import BaseLovModal from "@/components/lov/BaseLovModal";
@@ -136,7 +136,7 @@ export default function ClientLovModal({
       dataSource={clientList}
       loading={loadingClients}
       columns={columns}
-      rowKey={(r, index) => r.ClientId ?? r.CompanyId ?? r.Id ?? `client_${index}`}
+      rowKey={(r) => r.ClientId ?? r.CompanyId ?? r.Id ?? r.ClientCode ?? r.CompanyCode ?? JSON.stringify(r)}
       width={1160}
       primaryColor="#008f89"
     />

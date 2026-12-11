@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Table,
   Button,
@@ -47,6 +47,8 @@ export default function InventoryPeriodReportPage() {
     pageSize: 50,
     total: 0,
   });
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Tải danh mục Kho từ Backend
   const fetchWarehouses = useCallback(async () => {
@@ -157,7 +159,7 @@ export default function InventoryPeriodReportPage() {
         align: "center",
         render: (_, __, index) => (
           <span style={{ color: "#718894", fontSize: 13 }}>
-            {(pagination.current - 1) * pagination.pageSize + index + 1}
+            {(currentPage - 1) * pageSize + index + 1}
           </span>
         ),
       },
@@ -344,7 +346,7 @@ export default function InventoryPeriodReportPage() {
         ),
       },
     ],
-    [t, pagination.current, pagination.pageSize]
+    [t, currentPage, pageSize]
   );
 
   const makeResizableColumn = useCallback((col: any): any => {

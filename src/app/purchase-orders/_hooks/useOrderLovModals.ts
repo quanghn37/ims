@@ -2,8 +2,10 @@
 
 import { useState, useCallback } from "react";
 import { purchaseOrdersApi } from "../api";
-import { extractApiList } from "@/lib/api-client";
+import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { WarehouseItem } from "@/components/lov/WarehouseLovModal";
+
+const CONTRACT_LOV_PAGE_SIZE = 100;
 
 export function useOrderLovModals(form: any) {
   // Client LOV State
@@ -19,6 +21,11 @@ export function useOrderLovModals(form: any) {
   const [selectedContractDisplay, setSelectedContractDisplay] = useState("");
   const [contractRefList, setContractRefList] = useState<any[]>([]);
   const [loadingContractRef, setLoadingContractRef] = useState(false);
+  const [contractPagination, setContractPagination] = useState({
+    current: 1,
+    pageSize: CONTRACT_LOV_PAGE_SIZE,
+    total: 0,
+  });
 
   // PriceList LOV State
   const [isPriceListLovOpen, setIsPriceListLovOpen] = useState(false);
@@ -55,18 +62,23 @@ export function useOrderLovModals(form: any) {
     }
   }, []);
 
-  const fetchContractRefList = useCallback(async (keyword = "", clientId: any = "") => {
+  const fetchContractRefList = useCallback(async (keyword = "", page = 1) => {
     setLoadingContractRef(true);
     try {
-      const data = await purchaseOrdersApi.getContracts({
-        DisplayMode: "mat_equip",
+      const data = await purchaseOrdersApi.getPurchaseOrders({
+        DisplayMode: "contract_forPO",
         Keyword: keyword,
-        ClientId: clientId || "",
         WSId: "",
-        PageNum: 1,
-        PageSize: 30,
+        PageNum: page,
+        PageSize: CONTRACT_LOV_PAGE_SIZE,
       });
-      setContractRefList(extractApiList(data));
+      const list = extractApiList(data);
+      setContractRefList(list);
+      setContractPagination({
+        current: page,
+        pageSize: CONTRACT_LOV_PAGE_SIZE,
+        total: extractTotalRows(data, list.length),
+      });
     } catch (e) {
       console.error("Error fetching contract ref list:", e);
     } finally {
@@ -135,6 +147,11 @@ export function useOrderLovModals(form: any) {
       setSelectedContractDisplay("");
       setSelectedPriceListDisplay("");
       setContractRefList([]);
+      setContractPagination({
+        current: 1,
+        pageSize: CONTRACT_LOV_PAGE_SIZE,
+        total: 0,
+      });
       setPriceListRefList([]);
       setIsClientLovOpen(false);
     },
@@ -153,9 +170,6 @@ export function useOrderLovModals(form: any) {
   const handleSelectContract = useCallback(
     (record: any) => {
       const contractId = record.ContractId;
-      const contractDisplay = record.ContractCode
-        ? `${record.ContractCode} - ${record.Description || ""}`
-        : record.Description || `${contractId}`;
       const contractSubconOf =
         (record as any).SubconOf ??
         (record as any).subconof ??
@@ -164,9 +178,16 @@ export function useOrderLovModals(form: any) {
         (record as any).MainContractId ??
         contractId;
       form.setFieldsValue({ ParentId: contractId, SubconOf: contractSubconOf });
-      setSelectedContractDisplay(contractDisplay ? String(contractDisplay).replace(/^#+/, "").trim() : "");
+      setSelectedContractDisplay(String(record.ContractCode ?? "").trim());
 
-      const nccId = record.ClientID ?? record.ClientId ?? record.Venid ?? record.VendorId ?? record.SupplierId;
+      const nccId =
+        record.ClientID ??
+        record.ClientId ??
+        record.CompanyID ??
+        record.CompanyId ??
+        record.Venid ??
+        record.VendorId ??
+        record.SupplierId;
       let nccName = record.Venname || record.ClientName || record.VendorName || record.CompanyName || "";
 
       if (!nccName && nccId) {
@@ -180,9 +201,12 @@ export function useOrderLovModals(form: any) {
         }
       }
 
+      if (nccName) {
+        setSelectedClientDisplay(nccName);
+      }
+
       if (nccId) {
         form.setFieldsValue({ ClientId: nccId });
-        setSelectedClientDisplay(nccName);
         setClientList((prev) => {
           const exists = prev.some((c) => String(c.ClientId ?? c.CompanyId ?? c.Id) === String(nccId));
           if (exists) return prev;
@@ -282,6 +306,7 @@ export function useOrderLovModals(form: any) {
     contractRefList,
     setContractRefList,
     loadingContractRef,
+    contractPagination,
     fetchContractRefList,
     handleSelectContract,
     handleClearContract,

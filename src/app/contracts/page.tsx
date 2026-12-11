@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, Suspense, useCallback } from "react";
+import { useState, useEffect, useRef, Suspense, useCallback } from "react";
 import { Form, message, Spin } from "antd";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -72,24 +72,27 @@ function ContractsPageContent() {
     filteredContracts,
     isFiltering,
   } = useContracts(!isDetailPage);
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Tự động đồng bộ danh sách khi có cập nhật từ tab chi tiết khác
   useEffect(() => {
     if (isDetailPage) return;
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === "consims_contract_updated") {
-        fetchContracts(pagination.current, pagination.pageSize);
+        fetchContracts(currentPage, pageSize);
       }
     };
     window.addEventListener("storage", handleStorageChange);
     return () => window.removeEventListener("storage", handleStorageChange);
-  }, [isDetailPage, pagination.current, pagination.pageSize, fetchContracts]);
+  }, [isDetailPage, currentPage, pageSize, fetchContracts]);
 
   // ===============================================================
   // STATE CHO MÀN HÌNH CHI TIẾT (KHI MỞ TAB TRÌNH DUYỆT RIÊNG)
   // ===============================================================
   const [editingContract, setEditingContract] = useState<ContractItem | null>(null);
   const [contractForm] = Form.useForm();
+  const [contractFormValues, setContractFormValues] = useState<Record<string, any> | null>(null);
   const [submittingContract, setSubmittingContract] = useState(false);
   const [loadingSingleContract, setLoadingSingleContract] = useState(false);
   const [attachments, setAttachments] = useState<AttachmentFile[]>([]);
@@ -188,7 +191,6 @@ function ContractsPageContent() {
   // Điền dữ liệu một bản ghi hợp đồng vào Form
   const applyContractToForm = useCallback((record: ContractItem) => {
     setEditingContract(record);
-    contractForm.resetFields();
 
     const clientId = record.ClientID ?? record.ClientId ?? undefined;
     const clientName = record.Venname || record.ClientName || (clientId ? `NCC #${clientId}` : "");
@@ -222,7 +224,7 @@ function ContractsPageContent() {
       (record as any).Category ??
       undefined;
 
-    contractForm.setFieldsValue({
+    setContractFormValues({
       ClientId: clientId,
       MainContractId: mainContractId,
       ContractCode: record.ContractCode || "",
@@ -242,7 +244,7 @@ function ContractsPageContent() {
     });
 
     setAttachments([]);
-  }, [contractForm]);
+  }, []);
 
   const loadedFromListIdRef = useRef<string | number | null>(null);
 
@@ -256,8 +258,8 @@ function ContractsPageContent() {
     if (typeof window !== "undefined") {
       window.history.pushState(null, "", "/contracts");
     }
-    fetchContracts(pagination.current, pagination.pageSize);
-  }, [fetchContracts, pagination.current, pagination.pageSize]);
+    fetchContracts(currentPage, pageSize);
+  }, [fetchContracts, currentPage, pageSize]);
 
   // Đồng bộ nút Back / Forward của trình duyệt với màn hình in-place
   useEffect(() => {
@@ -332,10 +334,9 @@ function ContractsPageContent() {
   useEffect(() => {
     if (inPlaceDetail.action === "create") {
       setEditingContract(null);
-      contractForm.resetFields();
       setSelectedClientDisplay("");
       setSelectedMainContractDisplay("");
-      contractForm.setFieldsValue({
+      setContractFormValues({
         Currency: "VND",
         Amount: 0,
         SignDate: dayjs(),
@@ -367,7 +368,6 @@ function ContractsPageContent() {
           const parent = list.find((c) => Number(c.ContractId) === Number(inPlaceDetail.parentId)) || list[0];
           if (parent) {
             setEditingContract(null);
-            contractForm.resetFields();
             const clientId = parent.ClientID ?? parent.ClientId ?? undefined;
             const clientName = parent.Venname || parent.ClientName || (clientId ? `NCC #${clientId}` : "");
             setSelectedClientDisplay(clientName);
@@ -378,7 +378,7 @@ function ContractsPageContent() {
 
             const sTypeVal = parent.S_Type ?? (parent as any).s_type ?? (parent as any).ContractCategory ?? undefined;
 
-            contractForm.setFieldsValue({
+            setContractFormValues({
               ClientId: clientId,
               MainContractId: mainContractId,
               ContractCode: "",
@@ -405,7 +405,7 @@ function ContractsPageContent() {
       };
       loadParent();
     }
-  }, [inPlaceDetail.action, inPlaceDetail.parentId, contractForm]);
+  }, [inPlaceDetail.action, inPlaceDetail.parentId]);
 
   // Xử lý lưu hợp đồng
   const handleSubmitContract = async (values: any) => {
@@ -571,7 +571,7 @@ function ContractsPageContent() {
         "delete_contract"
       );
       message.success(`Đã xóa hợp đồng ${record.ContractCode || ""} thành công!`);
-      fetchContracts(pagination.current, pagination.pageSize);
+      fetchContracts(currentPage, pageSize);
       try {
         localStorage.setItem("consims_contract_updated", String(Date.now()));
       } catch (e) {}
@@ -651,6 +651,7 @@ function ContractsPageContent() {
           onClose={handleCloseDetail}
           editingContract={editingContract}
           form={contractForm}
+          formInitialValues={contractFormValues}
           submitting={submittingContract}
           selectedClientDisplay={selectedClientDisplay}
           onOpenClientLov={() => {

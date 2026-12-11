@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { Select, Spin, Tag } from "antd";
 import { extractApiList } from "@/lib/api-client";
 import { useTranslation } from "@/locales/LanguageContext";
@@ -94,7 +94,7 @@ export default function UserSelectField({
       placeholder={placeholder}
       filterOption={false}
       onSearch={handleSearch}
-      onDropdownVisibleChange={(open) => {
+      onOpenChange={(open) => {
         if (open && users.length === 0) {
           handleSearch("");
         }

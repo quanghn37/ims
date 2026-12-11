@@ -1,5 +1,5 @@
-import { useState, useCallback } from "react";
-import { Form, message } from "antd";
+import { useState, useCallback, useMemo } from "react";
+import { App, Form } from "antd";
 import dayjs from "dayjs";
 import { extractApiList } from "@/lib/api-client";
 import { purchaseOrdersApi } from "../api";
@@ -21,6 +21,7 @@ export function useOrderSubmissionItem({
   contractRefList,
   fetchOrderDrawerItems,
 }: UseOrderSubmissionItemParams) {
+  const { message } = App.useApp();
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
   const [editingSubmissionItem, setEditingSubmissionItem] = useState<any | null>(null);
   const [itemForm] = Form.useForm();
@@ -153,8 +154,8 @@ export function useOrderSubmissionItem({
     [selectedOrder, editingOrder, orderForm, contractRefList]
   );
 
-  const handleSearchItem = useCallback(
-    debounce((keyword: string) => fetchAvailableItems(keyword.trim()), 300),
+  const handleSearchItem = useMemo(
+    () => debounce((keyword: string) => fetchAvailableItems(keyword.trim()), 300),
     [fetchAvailableItems]
   );
 
@@ -421,6 +422,7 @@ export function useOrderSubmissionItem({
       editingOrder,
       editingSubmissionItem,
       budgetList,
+      message,
       itemForm,
       fetchOrderDrawerItems,
     ]

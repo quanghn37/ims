@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Form,
   Input,
@@ -38,6 +38,7 @@ import {
   IconArrowBackUp,
   IconGitBranch,
   IconFilePlus,
+  IconTrash,
 } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { ErpDetailContainer } from "@/components/layout/ErpPageContainer";
@@ -130,6 +131,8 @@ export default function StocktakeDetailView({
     pageSize: 50,
     total: 0,
   });
+  const detailCurrentPage = detailPagination.current;
+  const detailPageSize = detailPagination.pageSize;
 
   // Bản nháp nhập số liệu kiểm đếm inline theo SubmissionId (UpdateMode: SAVE_COUNTS)
   const [editedCounts, setEditedCounts] = useState<
@@ -169,8 +172,8 @@ export default function StocktakeDetailView({
         return;
       }
       const kw = options?.keyword !== undefined ? options.keyword : detailKeyword;
-      const pageNum = options?.pageNum ?? detailPagination.current;
-      const pageSize = options?.pageSize ?? detailPagination.pageSize;
+      const pageNum = options?.pageNum ?? detailCurrentPage;
+      const pageSize = options?.pageSize ?? detailPageSize;
 
       setLoadingDetails(true);
       try {
@@ -239,7 +242,7 @@ export default function StocktakeDetailView({
         setLoadingDetails(false);
       }
     },
-    [detailKeyword, detailPagination.current, detailPagination.pageSize, isEn]
+    [detailKeyword, detailCurrentPage, detailPageSize, isEn]
   );
 
   useEffect(() => {
@@ -406,7 +409,7 @@ export default function StocktakeDetailView({
       setEditedCounts({});
       await fetchDetailLines(stocktakeId, {
         keyword: detailKeyword,
-        pageNum: detailPagination.current,
+        pageNum: detailCurrentPage,
         skipCache: true,
       });
       if (currentRecord) {
@@ -509,17 +512,32 @@ export default function StocktakeDetailView({
       onSaved(updatedRecord);
       await fetchDetailLines(stocktakeId, {
         keyword: detailKeyword,
-        pageNum: detailPagination.current,
+        pageNum: detailCurrentPage,
         skipCache: true,
       });
     } catch (err: any) {
       console.error("Lỗi trình duyệt biên bản kiểm kê:", err);
-      message.error(
-        err?.message ||
-          (isEn
-            ? "Failed to submit stocktake for approval."
-            : "Trình duyệt biên bản kiểm kê thất bại.")
-      );
+      Modal.error({
+        title: isEn ? "Unable to submit for approval" : "Không thể trình duyệt",
+        content: (
+          <div
+            style={{
+              maxHeight: "45vh",
+              overflowY: "auto",
+              overflowWrap: "anywhere",
+              whiteSpace: "pre-wrap",
+            }}
+          >
+            {err?.message ||
+              (isEn
+                ? "Failed to submit stocktake for approval."
+                : "Trình duyệt biên bản kiểm kê thất bại.")}
+          </div>
+        ),
+        centered: true,
+        width: 520,
+        okText: isEn ? "Close" : "Đóng",
+      });
     } finally {
       setSubmittingApproval(false);
     }
@@ -551,7 +569,7 @@ export default function StocktakeDetailView({
       onSaved(updatedRecord);
       await fetchDetailLines(stocktakeId, {
         keyword: detailKeyword,
-        pageNum: detailPagination.current,
+        pageNum: detailCurrentPage,
         skipCache: true,
       });
     } catch (err: any) {
@@ -606,7 +624,7 @@ export default function StocktakeDetailView({
           onSaved(updatedRecord);
           await fetchDetailLines(stocktakeId, {
             keyword: detailKeyword,
-            pageNum: detailPagination.current,
+            pageNum: detailCurrentPage,
             skipCache: true,
           });
         } catch (err: any) {
@@ -941,7 +959,7 @@ export default function StocktakeDetailView({
         });
         await fetchDetailLines(stocktakeId, {
           keyword: detailKeyword,
-          pageNum: detailPagination.current,
+          pageNum: detailCurrentPage,
           skipCache: true,
         });
         if (currentRecord) {
@@ -957,7 +975,7 @@ export default function StocktakeDetailView({
         setDeletingSubmissionId(null);
       }
     },
-    [stocktakeId, detailKeyword, detailPagination.current, currentRecord, fetchDetailLines, onSaved, isEn]
+    [stocktakeId, detailKeyword, detailCurrentPage, currentRecord, fetchDetailLines, onSaved, isEn]
   );
 
   // Chuẩn hóa danh sách kho cho WarehouseLovModal
@@ -1079,7 +1097,7 @@ export default function StocktakeDetailView({
         align: "center",
         render: (_v, _r, idx) => (
           <span style={{ color: "#718894", fontSize: 12.5 }}>
-            {(detailPagination.current - 1) * detailPagination.pageSize + idx + 1}
+            {(detailCurrentPage - 1) * detailPageSize + idx + 1}
           </span>
         ),
       },
@@ -1322,11 +1340,13 @@ export default function StocktakeDetailView({
                     loading: deletingSubmissionId === record.SubmissionId,
                   }}
                 >
-                  <ActionIconButton
-                    action="delete"
-                    size="small"
-                    loading={deletingSubmissionId === record.SubmissionId}
-                  />
+                  <span>
+                    <ActionIconButton
+                      action="delete"
+                      size="small"
+                      loading={deletingSubmissionId === record.SubmissionId}
+                    />
+                  </span>
                 </Popconfirm>
               ),
             },
@@ -1337,8 +1357,8 @@ export default function StocktakeDetailView({
       isEn,
       isDraft,
       numLocale,
-      detailPagination.current,
-      detailPagination.pageSize,
+      detailCurrentPage,
+      detailPageSize,
       handleEditCountField,
       handleDeleteDetailItem,
       deletingSubmissionId,
@@ -1696,6 +1716,26 @@ export default function StocktakeDetailView({
               </Button>
             );
           })()}
+
+          {isEditing && isDraft && (
+            <Button
+              danger
+              disabled
+              title={isEn ? "Delete API is not connected yet" : "Chưa tích hợp API xóa"}
+              icon={<IconTrash size={15} strokeWidth={1.8} />}
+              style={{
+                height: 32,
+                padding: "0 14px",
+                borderRadius: 6,
+                fontSize: 13,
+                fontWeight: 500,
+                display: "inline-flex",
+                alignItems: "center",
+              }}
+            >
+              {isEn ? "Delete" : "Xóa"}
+            </Button>
+          )}
 
           <Button
             icon={<IconX size={15} strokeWidth={1.8} style={{ color: "#718894" }} />}

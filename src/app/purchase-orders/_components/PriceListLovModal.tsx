@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Button } from "antd";
 import { ProfileOutlined, SettingOutlined } from "@ant-design/icons";
 import BaseLovModal from "@/components/lov/BaseLovModal";
@@ -128,7 +128,7 @@ export default function PriceListLovModal({
       dataSource={priceList}
       loading={loadingPriceList}
       columns={columns}
-      rowKey={(r, index) => r.ContractId ?? r.Id ?? `pricelist_${index}`}
+      rowKey={(r) => r.ContractId ?? r.Id ?? r.PriceListId ?? r.ContractCode ?? r.PriceListCode ?? JSON.stringify(r)}
       width={900}
       primaryColor="#008f89"
     />

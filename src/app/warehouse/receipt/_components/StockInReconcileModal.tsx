@@ -153,7 +153,7 @@ export default function StockInReconcileModal({
   }, [open, fetchPoReconcile]);
 
   // Cập nhật số lượng gợi ý nhập trên từng dòng popup (chặn vượt Remaining_Qnty & tự chọn dòng)
-  const handleSuggestedQntyChange = (key: string, val: number | null) => {
+  const handleSuggestedQntyChange = useCallback((key: string, val: number | null) => {
     const target = poItems.find((i) => i._key === key);
     const maxRem = Math.max(0, Number(target?.Remaining_Qnty ?? 0));
     let nextVal = val !== null && val !== undefined ? Number(val) : 0;
@@ -176,10 +176,10 @@ export default function StockInReconcileModal({
     if (nextVal > 0) {
       setSelectedPoRowKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
     }
-  };
+  }, [poItems, isEn]);
 
   // Cập nhật Orgcode trên từng dòng nếu PO chưa có sẵn
-  const handleOrgcodeChange = (key: string, orgCode: string) => {
+  const handleOrgcodeChange = useCallback((key: string, orgCode: string) => {
     const clean = String(orgCode || "").trim();
     const matched = budgetOptions.find((b) => b.value === clean);
     const orgName = matched?.orgName || "";
@@ -190,16 +190,16 @@ export default function StockInReconcileModal({
           : item
       )
     );
-  };
+  }, [budgetOptions]);
 
   // Cập nhật ghi chú trên từng dòng popup
-  const handleRemarksChange = (key: string, val: string) => {
+  const handleRemarksChange = useCallback((key: string, val: string) => {
     setPoItems((prev) =>
       prev.map((item) =>
         item._key === key ? { ...item, Remarks: val } : item
       )
     );
-  };
+  }, []);
 
   const filteredPoItems = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -265,8 +265,8 @@ export default function StockInReconcileModal({
     if (missingOrgItem) {
       message.warning(
         isEn
-          ? `Item "${missingOrgItem.ItemName || missingOrgItem.ItemCode}" is missing Budget Code (Orgcode).`
-          : `Vật tư "${missingOrgItem.ItemName || missingOrgItem.ItemCode}" chưa có Mã ngân sách (Orgcode). Vui lòng chọn trước khi xác nhận!`
+          ? `Item "${missingOrgItem.ItemName || missingOrgItem.ItemCode}" is missing OrgCode.`
+          : `Vật tư "${missingOrgItem.ItemName || missingOrgItem.ItemCode}" chưa có OrgCode. Vui lòng chọn trước khi xác nhận!`
       );
       return;
     }
@@ -405,7 +405,7 @@ export default function StockInReconcileModal({
         ),
       },
       {
-        title: isEn ? "Budget Code *" : "Mã ngân sách *",
+        title: "OrgCode *",
         dataIndex: "Orgcode",
         key: "OrgCode",
         width: 155,
@@ -450,7 +450,7 @@ export default function StockInReconcileModal({
         },
       },
       {
-        title: isEn ? "Budget Item" : "Hạng mục ngân sách",
+        title: "OrgName",
         dataIndex: "OrgName",
         key: "OrgName",
         width: 155,
@@ -567,6 +567,9 @@ export default function StockInReconcileModal({
       isEn,
       numLocale,
       t,
+      handleSuggestedQntyChange,
+      handleOrgcodeChange,
+      handleRemarksChange,
     ]
   );
 
@@ -616,8 +619,8 @@ export default function StockInReconcileModal({
       onCancel={onClose}
       width={1280}
       centered
-      wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
       style={{ maxWidth: "calc(100vw - 100px)" }}
+      styles={{ wrapper: { paddingLeft: 60, boxSizing: "border-box" } }}
       footer={
         <div
           style={{

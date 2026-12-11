@@ -53,6 +53,8 @@ export default function InventoryTable({
   onPageChange,
 }: InventoryTableProps) {
   const { t } = useTranslation();
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Lựa chọn kho từ backend
   const warehouseOptions = useMemo(() => {
@@ -73,7 +75,7 @@ export default function InventoryTable({
       align: "center" as const,
       render: (_: any, __: any, index: number) => (
         <span style={{ color: "#718894", fontSize: 13 }}>
-          {(pagination.current - 1) * pagination.pageSize + index + 1}
+          {(currentPage - 1) * pageSize + index + 1}
         </span>
       ),
     },
@@ -223,7 +225,7 @@ export default function InventoryTable({
         </Tooltip>
       ),
     },
-  ], [pagination.current, pagination.pageSize, onOpenStockCard, t]);
+  ], [currentPage, pageSize, onOpenStockCard, t]);
 
   const { columns, handleResizeColumn } = usePersistedColumnWidths(initialColumns, "inventory_table_widths_v2");
 

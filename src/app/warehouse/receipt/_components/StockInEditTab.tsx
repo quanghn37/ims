@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
+  App,
   Form,
   Button,
   Select,
@@ -14,7 +15,6 @@ import {
   Col,
   Tooltip,
   Popconfirm,
-  message,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
 import {
@@ -76,6 +76,7 @@ export default function StockInEditTab({
   onUpdateEditingReceipt,
 }: StockInEditTabProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const { user } = useAuth();
   const currentUserLogin = user?.LogIn || "";
   const [form] = Form.useForm();
@@ -115,12 +116,12 @@ export default function StockInEditTab({
     if (!editingReceipt) return true;
 
     const rawStatus =
-      editingReceipt.Status !== undefined && editingReceipt.Status !== null && editingReceipt.Status !== ""
+      editingReceipt.ApprovalStatus !== undefined && editingReceipt.ApprovalStatus !== null && editingReceipt.ApprovalStatus !== ""
+        ? editingReceipt.ApprovalStatus
+        : editingReceipt.Status !== undefined && editingReceipt.Status !== null && editingReceipt.Status !== ""
         ? editingReceipt.Status
         : editingReceipt.StatusCode !== undefined && editingReceipt.StatusCode !== null && editingReceipt.StatusCode !== ""
         ? editingReceipt.StatusCode
-        : editingReceipt.ApprovalStatus !== undefined && editingReceipt.ApprovalStatus !== null && editingReceipt.ApprovalStatus !== ""
-        ? editingReceipt.ApprovalStatus
         : editingReceipt.status;
 
     if (rawStatus !== undefined && rawStatus !== null && String(rawStatus).trim() !== "" && !isNaN(Number(rawStatus))) {
@@ -168,13 +169,15 @@ export default function StockInEditTab({
         res?.Message || "Trình duyệt phiếu kho thành công! Trạng thái chuyển sang Chờ duyệt."
       );
 
-      const approvalStatus = res?.Data?.ApprovalStatus ?? 2;
-      const approvalStatusName = res?.Data?.ApprovalStatusName ?? "Chờ duyệt";
-      const status = res?.Data?.Status ?? editingReceipt?.status ?? 0;
-      const statusName = res?.Data?.StatusName ?? editingReceipt?.StatusName ?? "Chưa ghi sổ";
+      const approvalStatus = res?.Data?.ApprovalStatus ?? res?.Data?.Status ?? 2;
+      const approvalStatusName =
+        res?.Data?.ApprovalStatusName ?? res?.Data?.StatusName ?? "Chờ duyệt";
+      const status = res?.Data?.Status ?? approvalStatus;
+      const statusName = res?.Data?.StatusName ?? approvalStatusName;
 
       const updatedReceipt: StockInReceipt = {
         ...editingReceipt!,
+        status: Number(status) === 2 ? "PENDING" : String(status),
         ApprovalStatus: approvalStatus,
         ApprovalStatusName: approvalStatusName,
         Status: status,
@@ -370,15 +373,7 @@ export default function StockInEditTab({
         });
       }
     }
-  }, [open, editingReceipt, form]);
-
-  const handleOpenEditItem = (record: StockItemDetail) => {
-    setEditingItem(record);
-    if (!budgetList || budgetList.length === 0) {
-      fetchApprovedBudgetList();
-    }
-    setIsItemModalOpen(true);
-  };
+  }, [open, editingReceipt, form, currentUserLogin]);
 
   const handleOptimisticUpdateItem = (itemId: string, updatedFields: Partial<StockItemDetail>) => {
     setItems((prev) =>
@@ -386,7 +381,7 @@ export default function StockInEditTab({
     );
   };
 
-  const handleDeleteItem = async (record: StockItemDetail) => {
+  const handleDeleteItem = useCallback(async (record: StockItemDetail) => {
     const rawSubId =
       record.SubmissionId !== undefined && record.SubmissionId !== null
         ? record.SubmissionId
@@ -416,7 +411,7 @@ export default function StockInEditTab({
       setItems((prev) => prev.filter((i) => i.id !== record.id));
       message.success("Đã xóa dòng vật tư!");
     }
-  };
+  }, [message, onRefreshItems, setItems]);
 
   const normalizeTaxRate = (raw: any) => {
     const n = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : 0;
@@ -528,6 +523,14 @@ export default function StockInEditTab({
       setLoadingBudgetList(false);
     }
   }, [editingReceipt, items]);
+
+  const handleOpenEditItem = useCallback((record: StockItemDetail) => {
+    setEditingItem(record);
+    if (!budgetList || budgetList.length === 0) {
+      fetchApprovedBudgetList();
+    }
+    setIsItemModalOpen(true);
+  }, [budgetList, fetchApprovedBudgetList]);
 
   // Cấu hình các cột chi tiết vật tư nhập kho format chuẩn giống Đơn hàng
   const baseColumns: (ColumnType<StockItemDetail> & { cannotHide?: boolean })[] = useMemo(
@@ -810,18 +813,30 @@ export default function StockInEditTab({
                 okButtonProps={{ danger: true, loading: deletingId === record.id }}
                 onConfirm={() => handleDeleteItem(record)}
               >
-                <ActionIconButton
-                  action="delete"
-                  size="small"
-                  loading={deletingId === record.id}
-                />
+                <span>
+                  <ActionIconButton
+                    action="delete"
+                    size="small"
+                    loading={deletingId === record.id}
+                  />
+                </span>
               </Popconfirm>
             </Space>
           );
         },
       },
     ],
-    [onFetchWorkflow, deletingId, t, budgetList, isApprovalStatusZero]
+    [
+      onFetchWorkflow,
+      deletingId,
+      t,
+      budgetList,
+      isApprovalStatusZero,
+      handleOpenEditItem,
+      handleDeleteItem,
+      language,
+      numLocale,
+    ]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns({
@@ -991,7 +1006,13 @@ export default function StockInEditTab({
             );
           })()}
 
-          {isEditing && onDeleteReceipt && editingReceipt && isApprovalStatusZero && (
+          {isEditing &&
+            onDeleteReceipt &&
+            editingReceipt &&
+            isApprovalStatusZero &&
+            !loadingItems &&
+            items.length === 0 &&
+            (editingReceipt.items?.length ?? 0) === 0 && (
             <Popconfirm
               title={t.common.deleteConfirmTitle || "Xác nhận xóa phiếu này?"}
               description={t.common.confirmDelete || "Hành động này sẽ xóa phiếu nhập kho và không thể hoàn tác."}

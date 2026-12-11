@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { ConfigProvider } from "antd";
+import "@ant-design/v5-patch-for-react-19";
+import { App, ConfigProvider } from "antd";
 import viVN from "antd/locale/vi_VN";
 import enUS from "antd/locale/en_US";
 import { useTranslation } from "@/locales/LanguageContext";
@@ -593,7 +594,7 @@ export const AntdLocaleProvider: React.FC<AntdLocaleProviderProps> = ({ children
           padding: 0 5px;
         }
       ` }} />
-      {children}
+      <App>{children}</App>
     </ConfigProvider>
   );
 };

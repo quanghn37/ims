@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
+  App,
   Table,
   Button,
   Input,
@@ -37,6 +38,7 @@ const getReceiptCreatedByLabel = (record: StockInReceipt) =>
 
 export default function StockInPage() {
   const { t, language } = useTranslation();
+  const { modal } = App.useApp();
   const [receipts, setReceipts] = useState<StockInReceipt[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -48,6 +50,8 @@ export default function StockInPage() {
     pageSize: 20,
     total: 0,
   });
+  const currentPage = pagination.current;
+  const currentPageSize = pagination.pageSize;
 
   // --- Tab quản lý: Danh sách (list) vs Chi tiết/Chỉnh sửa (edit) ---
   const [activeTabKey, setActiveTabKey] = useState<string>("list");
@@ -341,7 +345,7 @@ export default function StockInPage() {
     }
   };
 
-  const handleOpenEdit = (record: StockInReceipt) => {
+  const handleOpenEdit = useCallback((record: StockInReceipt) => {
     setEditingReceipt(record);
     setIsEditTabOpen(true);
 
@@ -354,7 +358,7 @@ export default function StockInPage() {
     } else {
       setItems(record.items || []);
     }
-  };
+  }, [fetchReceiptItems]);
 
   const handleCloseEditTab = () => {
     setIsEditTabOpen(false);
@@ -363,7 +367,7 @@ export default function StockInPage() {
     setItems([]);
   };
 
-  const handleUpdateEditingReceipt = (updated: StockInReceipt) => {
+  const handleUpdateEditingReceipt = async (updated: StockInReceipt) => {
     setEditingReceipt(updated);
     setReceipts((prev) =>
       prev.map((r) => {
@@ -375,7 +379,32 @@ export default function StockInPage() {
         return r;
       })
     );
-    fetchReceipts(pagination.current, pagination.pageSize, searchKeyword.trim());
+    const refreshedReceipts = await fetchReceipts(
+      pagination.current,
+      pagination.pageSize,
+      searchKeyword.trim()
+    );
+    const updatedId =
+      updated.TransactionId ??
+      updated.Id ??
+      (!isNaN(Number(updated.id)) ? Number(updated.id) : updated.id);
+    const refreshedReceipt = refreshedReceipts.find((r) => {
+      const receiptId =
+        r.TransactionId ?? r.Id ?? (!isNaN(Number(r.id)) ? Number(r.id) : r.id);
+      return String(receiptId) === String(updatedId);
+    });
+    if (refreshedReceipt) {
+      setEditingReceipt((current) => {
+        if (!current) return current;
+        const currentId =
+          current.TransactionId ??
+          current.Id ??
+          (!isNaN(Number(current.id)) ? Number(current.id) : current.id);
+        if (String(currentId) !== String(updatedId)) return current;
+        return { ...current, ...refreshedReceipt, items: current.items };
+      });
+    }
+
     const tId =
       updated.TransactionId ??
       updated.Id ??
@@ -412,8 +441,29 @@ export default function StockInPage() {
       // Tải lại danh sách phiếu nhập kho từ API
       fetchReceipts(pagination.current, pagination.pageSize, searchKeyword.trim());
     } catch (err: any) {
-      console.error("Lỗi xóa phiếu nhập kho:", err);
-      message.error(err?.message || "Xóa phiếu nhập kho thất bại!");
+      console.warn("Không thể xóa phiếu nhập kho:", err);
+      const isEn = language === "en";
+      modal.error({
+        title: isEn ? "Unable to delete receipt" : "Không thể xóa phiếu nhập kho",
+        content: (
+          <div
+            style={{
+              maxHeight: "45vh",
+              overflowY: "auto",
+              overflowWrap: "anywhere",
+              whiteSpace: "pre-wrap",
+            }}
+          >
+            {err?.message ||
+              (isEn
+                ? "Failed to delete stock-in receipt."
+                : "Xóa phiếu nhập kho thất bại!")}
+          </div>
+        ),
+        centered: true,
+        width: 520,
+        okText: isEn ? "Close" : "Đóng",
+      });
     } finally {
       setDeletingTransactionId(null);
     }
@@ -581,15 +631,38 @@ export default function StockInPage() {
         key: "stt",
         width: 55,
         align: "center",
+        fixed: "left",
         cannotHide: false,
         render: (_, __, index) =>
-          (pagination.current - 1) * pagination.pageSize + index + 1,
+          (currentPage - 1) * currentPageSize + index + 1,
+      },
+      {
+        title: t("table.receiptCode"),
+        dataIndex: "DocCode",
+        key: "DocCode",
+        width: 190,
+        fixed: "left",
+        render: (val, record) => (
+          <a
+            onClick={() => handleOpenEdit(record)}
+            title={val || record.receiptCode || "---"}
+            style={{
+              color: "#008f89",
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            }}
+          >
+            {val || record.receiptCode || "---"}
+          </a>
+        ),
       },
       {
         title: t("table.warehouse"),
         dataIndex: "WarehouseName",
         key: "WarehouseName",
         width: 250,
+        fixed: "left",
         render: (val, r) =>
           val || r.warehouseName || (r.WarehouseId ? `Kho #${r.WarehouseId}` : "---"),
       },
@@ -652,25 +725,6 @@ export default function StockInPage() {
         width: 260,
         render: (val, r) =>
           val || r.VenName || r.venname || r.vendorName || "---",
-      },
-      {
-        title: t("table.receiptCode"),
-        dataIndex: "DocCode",
-        key: "DocCode",
-        width: 190,
-        render: (val, record) => (
-          <a
-            onClick={() => handleOpenEdit(record)}
-            style={{
-              color: "#008f89",
-              fontWeight: 600,
-              cursor: "pointer",
-              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-            }}
-          >
-            {val || record.receiptCode || "---"}
-          </a>
-        ),
       },
       {
         title: t("table.receiptDate"),
@@ -736,13 +790,23 @@ export default function StockInPage() {
         cannotHide: true,
         render: () => null,
       },
+      {
+        title: "",
+        key: "action",
+        width: 48,
+        align: "center",
+        fixed: "right",
+        cannotHide: true,
+        render: () => null,
+      },
     ],
-    [pagination.current, pagination.pageSize, t, language]
+    [currentPage, currentPageSize, t, language, handleOpenEdit]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns({
     tableKey: "warehouse_import_receipts",
     columns: baseColumns,
+    allowPinning: true,
     defaultScrollX: 1350,
   });
 
@@ -870,7 +934,7 @@ export default function StockInPage() {
                 }}
                 style={{ height: 36, borderRadius: 8, borderColor: "#dce5e6", fontSize: 13.5 }}
               >
-                {t("common.refresh")}
+                {t("receipt.resetFilters")}
               </Button>
             </div>
           </div>

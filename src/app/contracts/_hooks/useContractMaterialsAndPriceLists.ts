@@ -167,7 +167,7 @@ export function useContractMaterialsAndPriceLists(
         setLoadingMaterials(false);
       }
     },
-    []
+    [editingContract?.ContractCode, form]
   );
 
   useEffect(() => {

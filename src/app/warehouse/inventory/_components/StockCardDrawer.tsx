@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useCallback } from "react";
+import { useMemo, useState, useCallback } from "react";
 import {
   Drawer,
   Table,
@@ -47,7 +47,6 @@ export default function StockCardDrawer({
   onRefresh,
 }: StockCardDrawerProps) {
   const { t, language } = useTranslation();
-  if (!item && !data) return null;
 
   const itemName = data?.ItemName ?? item?.ItemName ?? item?.itemName ?? "";
   const itemCode = data?.ItemCode ?? item?.ItemCode ?? item?.itemCode ?? "";
@@ -358,6 +357,8 @@ export default function StockCardDrawer({
     return Math.max(getLeafWidths(columns), 1350);
   }, [columns, columnWidths]);
 
+  if (!item && !data) return null;
+
   return (
     <Drawer
       title={
@@ -546,7 +547,7 @@ export default function StockCardDrawer({
             size="middle"
             dataSource={transactions}
             columns={resizableColumns}
-            rowKey={(r, idx) => `${r.RowNum ?? idx}_${r.DocCode ?? ""}`}
+            rowKey={(r) => r.RowNum ?? `${r.DocCode ?? ""}_${JSON.stringify(r)}`}
             pagination={false}
             bordered
             scroll={{ x: scrollX }}

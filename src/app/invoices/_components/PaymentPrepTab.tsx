@@ -293,7 +293,7 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
   }, [contracts, selectedContract]);
 
   const nextIpcId = useMemo(() => {
-    if (!ipcList || ipcList.length === 0) return `IPC-${Math.floor(1000 + Math.random() * 9000)}`;
+    if (!ipcList || ipcList.length === 0) return null;
     const nums = ipcList
       .map((i) => {
         const match = i.IpcId.match(/\d+/);
@@ -373,7 +373,8 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     });
 
     setSubmittingIpc(true);
-    let createdIpcCode = String(values.IpcId || nextIpcId).trim();
+    const fallbackIpcId = nextIpcId ?? `IPC-${Math.floor(1000 + Math.random() * 9000)}`;
+    let createdIpcCode = String(values.IpcId || fallbackIpcId).trim();
     let createdPaymentId: number | string | undefined = undefined;
     try {
       const res: any = await invoicesApi.createIpc({
@@ -649,24 +650,23 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
   ];
 
   // Hợp nhất độ rộng cột đã lưu & gắn sự kiện kéo resize
-  const mergedColumns = useMemo(() => {
-    return baseColumns.map((col: any) => {
-      const colKey = String(col.key || col.dataIndex);
-      const currentWidth = colWidths[colKey] || col.width || 100;
-      return {
-        ...col,
-        width: currentWidth,
-        onHeaderCell: (column: any) => ({
-          width: column.width,
-          onResize: handleResize(colKey),
-        }),
-      };
-    });
-  }, [baseColumns, colWidths, handleResize]);
+  const mergedColumns = baseColumns.map((col: any) => {
+    const colKey = String(col.key || col.dataIndex);
+    const currentWidth = colWidths[colKey] || col.width || 100;
+    return {
+      ...col,
+      width: currentWidth,
+      onHeaderCell: (column: any) => ({
+        width: column.width,
+        onResize: handleResize(colKey),
+      }),
+    };
+  });
 
-  const totalScrollX = useMemo(() => {
-    return mergedColumns.reduce((sum, col: any) => sum + (Number(col.width) || 100), 0);
-  }, [mergedColumns]);
+  const totalScrollX = mergedColumns.reduce(
+    (sum, col: any) => sum + (Number(col.width) || 100),
+    0
+  );
 
   const totalSubmittedQnty = useMemo(
     () => contractFilteredItems.reduce((sum, it) => sum + Number(it.SubmittedQnty ?? it.ProposedQty ?? 0), 0),
@@ -934,10 +934,11 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
         }
         open={isCreateModalOpen}
         onCancel={() => setIsCreateModalOpen(false)}
+        forceRender
         width={1200}
-        wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
         style={{ top: 50, maxWidth: "calc(100vw - 100px)", paddingBottom: 50 }}
         styles={{
+          wrapper: { paddingLeft: 60, boxSizing: "border-box" },
           content: {
             minHeight: "calc(100vh - 120px)",
             display: "flex",
@@ -949,7 +950,6 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
             flexDirection: "column",
           },
         }}
-        destroyOnClose
         footer={[
           <Button
             key="cancel"

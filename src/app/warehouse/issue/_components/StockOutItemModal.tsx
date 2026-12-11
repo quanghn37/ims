@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Modal, Form, Row, Col, Select, Input, InputNumber } from "antd";
 import { StockItemDetail } from "../../types";
 import { warehouseApi } from "../../api";
@@ -161,7 +161,7 @@ export default function StockOutItemModal({
           : { background: "#008f89", borderColor: "#008f89" },
       }}
       width={680}
-      destroyOnClose
+      destroyOnHidden
     >
       <Form form={form} layout="vertical" disabled={isReadOnly} style={{ marginTop: 16 }}>
         <Row gutter={16}>

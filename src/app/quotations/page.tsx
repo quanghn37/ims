@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useCallback, useEffect, useRef, Suspense } from "react";
-import { Form, message, Spin } from "antd";
+import { useState, useCallback, useEffect, useRef, Suspense } from "react";
+import { App, Form, Spin } from "antd";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 
@@ -18,7 +18,6 @@ import { useQuotationItemsAndWorkflow } from "./_hooks/useQuotationItemsAndWorkf
 import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPageContainer";
 import { AttachmentFolderKey } from "@/components/common/ErpAttachmentsModal";
 import {
-  extractRecordPaymentTermValue,
   resolvePaymentTermPayload,
 } from "@/hooks/usePaymentTerms";
 
@@ -37,6 +36,7 @@ const ClientLovModal = dynamic(() => import("@/components/lov/ClientLovModal"), 
 const MainContractLovModal = dynamic(() => import("@/components/lov/MainContractLovModal"), { ssr: false });
 
 function QuotationsPageContent() {
+  const { message } = App.useApp();
   const { user } = useAuth();
   const searchParams = useSearchParams();
 
@@ -71,18 +71,20 @@ function QuotationsPageContent() {
     filteredQuotations,
     isFiltering,
   } = useQuotations(!isDetailPage);
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Tự động đồng bộ danh sách khi có cập nhật từ tab chi tiết khác
   useEffect(() => {
     if (isDetailPage) return;
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === "consims_quotation_updated") {
-        fetchQuotations(pagination.current, pagination.pageSize);
+        fetchQuotations(currentPage, pageSize);
       }
     };
     window.addEventListener("storage", handleStorageChange);
     return () => window.removeEventListener("storage", handleStorageChange);
-  }, [isDetailPage, pagination.current, pagination.pageSize, fetchQuotations]);
+  }, [isDetailPage, currentPage, pageSize, fetchQuotations]);
 
   // ===============================================================
   // STATE CHO MÀN HÌNH CHI TIẾT BẢNG GIÁ
@@ -106,15 +108,12 @@ function QuotationsPageContent() {
     setIsItemModalOpen,
     editingSubmissionItem,
     itemForm,
+    itemFormInitialValues,
     submittingItem,
     availableItems,
     loadingItems,
     fetchAvailableItems,
     handleSearchItem,
-    watchedTaxRate,
-    rawItemTotal,
-    taxItemTotal,
-    grandItemTotal,
     handleOpenAddItem,
     handleOpenEditItem,
     handleCreateSubmission,
@@ -133,6 +132,7 @@ function QuotationsPageContent() {
     handleRevalidateImport,
     handleExecuteImport,
   } = useQuotationItemsAndWorkflow(selectedContract, editingContract, contractForm);
+  const handleResetPreview = useCallback(() => setPreviewResult(null), [setPreviewResult]);
 
   // LOVs
   const [clientList, setClientList] = useState<any[]>([]);
@@ -233,7 +233,6 @@ function QuotationsPageContent() {
     (record: ContractItem) => {
       setEditingContract(record);
       setSelectedContract(record);
-      contractForm.resetFields();
 
       const clientName =
         record.Venname ||
@@ -247,22 +246,9 @@ function QuotationsPageContent() {
           (record.MainContractId ? `HĐ #${record.MainContractId}` : "");
       setSelectedMainContractDisplay(mainContractDisplay);
 
-      contractForm.setFieldsValue({
-        Description: record.Description,
-        ClientId: record.ClientID ?? record.ClientId ?? undefined,
-        MainContractId: record.MainContractId || undefined,
-        MainContractCode: record.MainContractCode || "",
-        ContractCode: record.ContractCode || "",
-        Currency: record.Currency || "VND",
-        PaymentTerm: extractRecordPaymentTermValue(record),
-        FromDate: parseDateSafe(record.StartDate || record.FromDate || record.EffectiveDate),
-        ToDate: parseDateSafe(record.EndDate || record.ToDate || record.ExpiredDate || record.ExpireDate),
-        ContractDate: parseDateSafe(record.Contractdate || record.ContractDate),
-      });
-
       setAttachments([]);
     },
-    [contractForm]
+    []
   );
 
   const handleOpenEditContract = useCallback((record: ContractItem) => {
@@ -284,21 +270,13 @@ function QuotationsPageContent() {
     setEditingContract(null);
     setSelectedContract(null);
     setSubmissions([]);
-    contractForm.resetFields();
     setSelectedClientDisplay("");
     setSelectedMainContractDisplay("");
-    contractForm.setFieldsValue({
-      Currency: "VND",
-      PaymentTerm: undefined,
-      ContractDate: dayjs(),
-      FromDate: dayjs(),
-      ToDate: null,
-    });
     setAttachments([]);
     if (typeof window !== "undefined") {
       window.history.pushState(null, "", "/quotations?action=create");
     }
-  }, [contractForm, setSubmissions]);
+  }, [setSubmissions]);
 
   const handleCloseEditTab = useCallback(() => {
     loadedFromListIdRef.current = null;
@@ -312,8 +290,8 @@ function QuotationsPageContent() {
     if (typeof window !== "undefined") {
       window.history.pushState(null, "", "/quotations");
     }
-    fetchQuotations(pagination.current, pagination.pageSize);
-  }, [fetchQuotations, pagination.current, pagination.pageSize, setSubmissions]);
+    fetchQuotations(currentPage, pageSize);
+  }, [fetchQuotations, currentPage, pageSize, setSubmissions]);
 
   // Đồng bộ nút Back / Forward của trình duyệt với màn hình in-place
   useEffect(() => {
@@ -379,7 +357,7 @@ function QuotationsPageContent() {
     };
 
     loadSingleQuotation();
-  }, [inPlaceDetail.contractId, applyContractToForm, fetchSubmissionsForContract]);
+  }, [inPlaceDetail.contractId, applyContractToForm, fetchSubmissionsForContract, message]);
 
   // Khi mở với action=create
   useEffect(() => {
@@ -387,22 +365,14 @@ function QuotationsPageContent() {
       setEditingContract(null);
       setSelectedContract(null);
       setSubmissions([]);
-      contractForm.resetFields();
       setSelectedClientDisplay("");
       setSelectedMainContractDisplay("");
-      contractForm.setFieldsValue({
-        Currency: "VND",
-        PaymentTerm: undefined,
-        ContractDate: dayjs(),
-        FromDate: dayjs(),
-        ToDate: null,
-      });
       setAttachments([]);
       if (typeof document !== "undefined") {
         document.title = "Tạo bảng giá";
       }
     }
-  }, [inPlaceDetail.action, contractForm, setSubmissions]);
+  }, [inPlaceDetail.action, setSubmissions]);
 
   const handleSubmitContract = async (values: any) => {
     setSubmittingContract(true);
@@ -445,7 +415,6 @@ function QuotationsPageContent() {
           ToDate: toDateFormatted,
           EndDate: toDateFormatted,
           ContractDate: contractDateFormatted,
-          Contractdate: contractDateFormatted,
           WSId: "",
           Attachments: attachments,
         };
@@ -463,7 +432,7 @@ function QuotationsPageContent() {
         try {
           localStorage.setItem("consims_quotation_updated", String(Date.now()));
         } catch (e) {}
-        fetchQuotations(pagination.current, pagination.pageSize);
+        fetchQuotations(currentPage, pageSize);
       } else {
         const createPayload: any = {
           ClientId: values.ClientId || "",
@@ -477,7 +446,6 @@ function QuotationsPageContent() {
           ToDate: toDateFormatted,
           EndDate: toDateFormatted,
           ContractDate: contractDateFormatted,
-          Contractdate: contractDateFormatted,
           WSId: "",
           Attachments: attachments,
         };
@@ -486,7 +454,7 @@ function QuotationsPageContent() {
         try {
           localStorage.setItem("consims_quotation_updated", String(Date.now()));
         } catch (e) {}
-        fetchQuotations(1, pagination.pageSize);
+        fetchQuotations(1, pageSize);
 
         let newContractId = Number(
           createRes?.ContractId ||
@@ -572,7 +540,7 @@ function QuotationsPageContent() {
       if (isDetailPage) {
         handleCloseEditTab();
       }
-      fetchQuotations(pagination.current, pagination.pageSize);
+      fetchQuotations(currentPage, pageSize);
     } catch (e: any) {
       message.error(e.message || "Xóa bảng giá thất bại.");
     }
@@ -673,15 +641,12 @@ function QuotationsPageContent() {
             onClose={() => setIsItemModalOpen(false)}
             editingSubmissionItem={editingSubmissionItem}
             form={itemForm}
+            formInitialValues={itemFormInitialValues}
             submitting={submittingItem}
             availableItems={availableItems}
             loadingItems={loadingItems}
             onSearchItem={handleSearchItem}
             onFetchItems={() => fetchAvailableItems("")}
-            rawItemTotal={rawItemTotal}
-            taxItemTotal={taxItemTotal}
-            grandItemTotal={grandItemTotal}
-            watchedTaxRate={watchedTaxRate}
             onFinish={handleCreateSubmission}
             readOnly={Boolean(
               (editingContract && (editingContract.Editable === 0 || editingContract.Editable === "0")) ||
@@ -709,7 +674,7 @@ function QuotationsPageContent() {
             onRevalidate={handleRevalidateImport}
             onExecuteImport={handleExecuteImport}
             previewResult={previewResult}
-            onResetPreview={() => setPreviewResult(null)}
+            onResetPreview={handleResetPreview}
           />
         )}
 

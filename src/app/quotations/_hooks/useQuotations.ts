@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { message } from "antd";
+import { App } from "antd";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { useColumnFiltering } from "@/lib/table-utils";
 import { ContractItem } from "@/types";
@@ -22,6 +22,7 @@ const getQuotationSearchValues = (quotation: ContractItem) => [
 ];
 
 export function useQuotations(enabled = true) {
+  const { message } = App.useApp();
   const [quotations, setQuotations] = useState<ContractItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -50,7 +51,7 @@ export function useQuotations(enabled = true) {
     } finally {
       setLoading(false);
     }
-  }, [searchKeyword]);
+  }, [message, searchKeyword]);
 
   useEffect(() => {
     if (!enabled) return;

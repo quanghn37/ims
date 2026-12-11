@@ -260,18 +260,18 @@ export default function PurchaseOrdersTable({
           Number(statusCode) === 0;
         if (!isDraftRow || !onDelete || !record.ContractId) return null;
         return (
-          <span onClick={(e) => e.stopPropagation()}>
-            <Popconfirm
-              title={t.common.deleteConfirmTitle}
-              description={t.common.confirmDelete}
-              onConfirm={() => onDelete(record.ContractId)}
-              okText={t.common.delete}
-              cancelText={t.common.cancel}
-              okButtonProps={{ danger: true }}
-            >
+          <Popconfirm
+            title={t.common.deleteConfirmTitle}
+            description={t.common.confirmDelete}
+            onConfirm={() => onDelete(record.ContractId)}
+            okText={t.common.delete}
+            cancelText={t.common.cancel}
+            okButtonProps={{ danger: true }}
+          >
+            <span onClick={(e) => e.stopPropagation()}>
               <ActionIconButton action="delete" tooltip={t.common.delete} size="small" />
-            </Popconfirm>
-          </span>
+            </span>
+          </Popconfirm>
         );
       },
     },
@@ -487,7 +487,7 @@ export default function PurchaseOrdersTable({
         components={{ header: { cell: ResizableTitle } }}
         dataSource={filteredOrders}
         columns={mergedColumns}
-        rowKey={(record, index) => record.ContractId ?? record.ContractCode ?? `po_${index}`}
+        rowKey={(record) => record.ContractId ?? record.ContractCode ?? JSON.stringify(record)}
         loading={loading}
         scroll={{ x: scrollX, y: "100%" }}
         onRow={(record) => ({

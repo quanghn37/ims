@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   Form,
   Button,
@@ -74,7 +74,7 @@ export default function StockOutEditTab({
   const [selectedWorkflowItem, setSelectedWorkflowItem] = useState<StockItemDetail | null>(null);
 
   // Lấy TransactionId từ editingIssue
-  const getEditingTransId = (): number | string | undefined => {
+  const getEditingTransId = useCallback((): number | string | undefined => {
     if (!editingIssue) return undefined;
     const directTransId =
       (editingIssue as any).TransactionId ??
@@ -85,10 +85,10 @@ export default function StockOutEditTab({
       return Number(editingIssue.id);
     }
     return undefined;
-  };
+  }, [editingIssue]);
 
   // Tải chi tiết vật tư từ API get-inventory-submission (DisplayMode: "Issue")
-  const fetchSubmissions = async (transactionId: number | string): Promise<StockItemDetail[]> => {
+  const fetchSubmissions = useCallback(async (transactionId: number | string): Promise<StockItemDetail[]> => {
     setLoadingItems(true);
     try {
       const res = await warehouseApi.getInventorySubmissions({
@@ -180,7 +180,7 @@ export default function StockOutEditTab({
     } finally {
       setLoadingItems(false);
     }
-  };
+  }, []);
 
   // Danh sách kho xuất thực tế từ API
   const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -282,7 +282,7 @@ export default function StockOutEditTab({
       });
       setItems([]);
     }
-  }, [editingIssue, form, warehouses]);
+  }, [editingIssue, form, warehouses, currentUserName, getEditingTransId, fetchSubmissions]);
 
   // Tổng hợp số lượng & thành tiền
   const totalQty = useMemo(() => {
@@ -299,12 +299,12 @@ export default function StockOutEditTab({
   const isPendingApproval = useMemo(() => {
     if (!editingIssue) return false;
     const rawStatus =
-      editingIssue.Status !== undefined && editingIssue.Status !== null && editingIssue.Status !== ""
+      editingIssue.ApprovalStatus !== undefined && editingIssue.ApprovalStatus !== null && editingIssue.ApprovalStatus !== ""
+        ? editingIssue.ApprovalStatus
+        : editingIssue.Status !== undefined && editingIssue.Status !== null && editingIssue.Status !== ""
         ? editingIssue.Status
         : editingIssue.StatusCode !== undefined && editingIssue.StatusCode !== null && editingIssue.StatusCode !== ""
         ? editingIssue.StatusCode
-        : editingIssue.ApprovalStatus !== undefined && editingIssue.ApprovalStatus !== null && editingIssue.ApprovalStatus !== ""
-        ? editingIssue.ApprovalStatus
         : editingIssue.status;
     return rawStatus !== undefined && rawStatus !== null && String(rawStatus).trim() !== "" && Number(rawStatus) === 2;
   }, [editingIssue]);
@@ -314,12 +314,12 @@ export default function StockOutEditTab({
     if (!editingIssue) return false;
 
     const rawStatus =
-      editingIssue.Status !== undefined && editingIssue.Status !== null && editingIssue.Status !== ""
+      editingIssue.ApprovalStatus !== undefined && editingIssue.ApprovalStatus !== null && editingIssue.ApprovalStatus !== ""
+        ? editingIssue.ApprovalStatus
+        : editingIssue.Status !== undefined && editingIssue.Status !== null && editingIssue.Status !== ""
         ? editingIssue.Status
         : editingIssue.StatusCode !== undefined && editingIssue.StatusCode !== null && editingIssue.StatusCode !== ""
         ? editingIssue.StatusCode
-        : editingIssue.ApprovalStatus !== undefined && editingIssue.ApprovalStatus !== null && editingIssue.ApprovalStatus !== ""
-        ? editingIssue.ApprovalStatus
         : editingIssue.status;
 
     if (rawStatus !== undefined && rawStatus !== null && String(rawStatus).trim() !== "" && !isNaN(Number(rawStatus))) {
@@ -367,10 +367,11 @@ export default function StockOutEditTab({
         res?.Message || "Trình duyệt phiếu xuất kho thành công! Trạng thái chuyển sang Chờ duyệt."
       );
 
-      const approvalStatus = res?.Data?.ApprovalStatus ?? 2;
-      const approvalStatusName = res?.Data?.ApprovalStatusName ?? "Chờ duyệt";
-      const status = res?.Data?.Status ?? editingIssue?.status ?? 0;
-      const statusName = res?.Data?.StatusName ?? editingIssue?.StatusName ?? "Chờ duyệt";
+      const approvalStatus = res?.Data?.ApprovalStatus ?? res?.Data?.Status ?? 2;
+      const approvalStatusName =
+        res?.Data?.ApprovalStatusName ?? res?.Data?.StatusName ?? "Chờ duyệt";
+      const status = res?.Data?.Status ?? approvalStatus;
+      const statusName = res?.Data?.StatusName ?? approvalStatusName;
 
       const updatedIssue: StockOutIssue = {
         ...editingIssue!,
@@ -534,7 +535,7 @@ export default function StockOutEditTab({
     }
   };
 
-  const handleDeleteItem = async (itemId: string, record?: StockItemDetail) => {
+  const handleDeleteItem = useCallback(async (itemId: string, record?: StockItemDetail) => {
     const subId = record?.SubmissionId ?? record?.LocalId;
     if (subId) {
       try {
@@ -552,7 +553,7 @@ export default function StockOutEditTab({
     }
     setItems((prev) => prev.filter((it) => it.id !== itemId));
     message.success("Đã xóa dòng vật tư!");
-  };
+  }, [fetchSubmissions, getEditingTransId]);
 
   // Submit toàn bộ phiếu xuất
   const handleSubmit = async (values: any) => {
@@ -863,7 +864,7 @@ export default function StockOutEditTab({
         },
       },
     ],
-    [t, language, isApprovalStatusZero]
+    [t, language, isApprovalStatusZero, handleDeleteItem]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns({
@@ -1192,11 +1193,11 @@ export default function StockOutEditTab({
                 <span className="erp-info-label">{t.table.status}</span>
                 <div style={{ display: "flex", alignItems: "center", height: 24, paddingLeft: 8 }}>
                   <ApprovalBadge
-                    val={editingIssue?.Status ?? editingIssue?.StatusCode ?? 0}
+                    val={editingIssue?.ApprovalStatus ?? editingIssue?.Status ?? editingIssue?.StatusCode ?? 0}
                     record={editingIssue}
                     customLabel={
-                      editingIssue?.StatusName ||
                       editingIssue?.ApprovalStatusName ||
+                      editingIssue?.StatusName ||
                       ((editingIssue?.Status ?? 0) === 0 ? "Đang lập" : undefined)
                     }
                   />

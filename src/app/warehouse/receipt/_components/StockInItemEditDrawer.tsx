@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Drawer, Form, Button, Input, InputNumber, Select, Checkbox, Divider, message } from "antd";
 import { EditOutlined, EyeOutlined, CloseOutlined, SaveOutlined } from "@ant-design/icons";
 import { StockInReceipt, StockItemDetail } from "../../types";

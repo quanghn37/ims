@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect } from "react";
 import { Layout, Menu, Button, Avatar, Dropdown, Space, Typography, Spin } from "antd";
 import type { MenuProps } from "antd";
 import {
@@ -18,8 +18,7 @@ import {
   IconLayoutDashboard,
   IconDatabase,
 } from "@tabler/icons-react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { useTranslation } from "@/locales/LanguageContext";
 
@@ -34,9 +33,7 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
   const [collapsed, setCollapsed] = useState(true);
   const [mounted, setMounted] = useState(false);
   const [pendingPath, setPendingPath] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
   const pathname = usePathname();
-  const router = useRouter();
   const { user, loading, logout } = useAuth();
   const [openKeys, setOpenKeys] = useState<string[]>([]);
 
@@ -62,9 +59,9 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
 
   useEffect(() => {
     if (!loading && !user && pathname !== "/login") {
-      router.replace("/login");
+      window.location.replace("/login");
     }
-  }, [user, loading, pathname, router]);
+  }, [user, loading, pathname]);
 
   const { t, language, setLanguage } = useTranslation();
 
@@ -92,18 +89,18 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
   }
 
   const activePath = pendingPath || pathname;
-  const isNavigating = isPending || Boolean(pendingPath && pendingPath !== pathname);
+  const isNavigating = Boolean(pendingPath && pendingPath !== pathname);
 
   const menuItems: MenuProps["items"] = [
     {
       key: "/quotations",
       icon: <IconFileText size={18} strokeWidth={1.8} />,
-      label: <Link href="/quotations" prefetch={false}>{t("menu.quotations")}</Link>,
+      label: t("menu.quotations"),
     },
     {
       key: "/contracts",
       icon: <IconFileCheck size={18} strokeWidth={1.8} />,
-      label: <Link href="/contracts" prefetch={false}>{t("menu.contracts")}</Link>,
+      label: t("menu.contracts"),
     },
     {
       key: "purchase-orders-group",
@@ -112,11 +109,11 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
       children: [
         {
           key: "/purchase-orders",
-          label: <Link href="/purchase-orders" prefetch={false}>{t("menu.purchaseOrders")}</Link>,
+          label: t("menu.purchaseOrders"),
         },
         {
           key: "/purchase-orders/processing",
-          label: <Link href="/purchase-orders/processing" prefetch={false}>{t("menu.orderProcessing")}</Link>,
+          label: t("menu.orderProcessing"),
         },
       ],
     },
@@ -127,58 +124,58 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
       children: [
         {
           key: "/warehouse/receipt",
-          label: <Link href="/warehouse/receipt" prefetch={false}>{t("menu.receipt")}</Link>,
+          label: t("menu.receipt"),
         },
         {
           key: "/warehouse/requisition",
-          label: <Link href="/warehouse/requisition" prefetch={false}>{t("menu.requisition")}</Link>,
+          label: t("menu.requisition"),
         },
         {
           key: "/warehouse/issue",
-          label: <Link href="/warehouse/issue" prefetch={false}>{t("menu.issue")}</Link>,
+          label: t("menu.issue"),
         },
         {
           key: "/warehouse/stocktake",
-          label: <Link href="/warehouse/stocktake" prefetch={false}>{t("menu.stocktake")}</Link>,
+          label: t("menu.stocktake"),
         },
         {
           key: "/warehouse/inventory",
-          label: <Link href="/warehouse/inventory" prefetch={false}>{t("menu.inventory")}</Link>,
+          label: t("menu.inventory"),
         },
         {
           key: "/warehouse/period-report",
-          label: <Link href="/warehouse/period-report" prefetch={false}>{t("menu.periodReport")}</Link>,
+          label: t("menu.periodReport"),
         },
         {
           key: "/warehouse/period-control",
-          label: <Link href="/warehouse/period-control" prefetch={false}>{t("menu.periodControl")}</Link>,
+          label: t("menu.periodControl"),
         },
       ],
     },
     {
       key: "/submissions",
       icon: <IconClipboardCheck size={18} strokeWidth={1.8} />,
-      label: <Link href="/submissions" prefetch={false}>{t("menu.submissions")}</Link>,
+      label: t("menu.submissions"),
     },
     {
       key: "/submissions-v2",
       icon: <IconClipboardCheck size={18} strokeWidth={1.8} />,
-      label: <Link href="/submissions-v2" prefetch={false}>{t("menu.submissionsV2")}</Link>,
+      label: t("menu.submissionsV2"),
     },
     {
       key: "/invoices",
       icon: <IconReceipt2 size={18} strokeWidth={1.8} />,
-      label: <Link href="/invoices" prefetch={false}>{t("menu.invoices")}</Link>,
+      label: t("menu.invoices"),
     },
     {
       key: "/project-contracts",
       icon: <IconBuildingCommunity size={18} strokeWidth={1.8} />,
-      label: <Link href="/project-contracts" prefetch={false}>{t("menu.projectContracts")}</Link>,
+      label: t("menu.projectContracts"),
     },
     {
       key: "/replace-task-assignment",
       icon: <IconUserCheck size={18} strokeWidth={1.8} />,
-      label: <Link href="/replace-task-assignment" prefetch={false}>{t("menu.replaceTaskAssignment")}</Link>,
+      label: t("menu.replaceTaskAssignment"),
     },
     {
       key: "declarations",
@@ -187,7 +184,7 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
       children: [
         {
           key: "/declarations/clients",
-          label: <Link href="/declarations/clients" prefetch={false}>{t("menu.declareClients")}</Link>,
+          label: t("menu.declareClients"),
         },
       ],
     },
@@ -291,11 +288,9 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
             if (collapsed) {
               setOpenKeys([]);
             }
-            if (key !== pathname) {
+            if (typeof key === "string" && key.startsWith("/") && key !== pathname) {
               setPendingPath(key);
-              startTransition(() => {
-                router.push(key);
-              });
+              window.location.assign(key);
             }
           }}
           style={{ marginTop: 8, background: "#0e2631" }}

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
+  App,
   Form,
   ConfigProvider,
   Button,
@@ -14,7 +15,6 @@ import {
   Row,
   Col,
   Checkbox,
-  message,
   Popconfirm,
 } from "antd";
 import type { FormInstance } from "antd";
@@ -51,6 +51,7 @@ interface ContractFormDrawerProps {
   open: boolean;
   onClose: () => void;
   editingContract?: any | null;
+  formInitialValues: Record<string, any> | null;
   form: FormInstance;
   submitting: boolean;
   selectedClientDisplay: string;
@@ -72,6 +73,7 @@ export default function ContractFormDrawer({
   open,
   onClose,
   editingContract,
+  formInitialValues,
   form,
   submitting,
   selectedClientDisplay,
@@ -89,7 +91,16 @@ export default function ContractFormDrawer({
   onUpdateEditingContract,
 }: ContractFormDrawerProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const watchedContractAmount = Form.useWatch("Amount", form);
+  const watchedContractDescription = Form.useWatch("Description", form);
+
+  useEffect(() => {
+    if (!open || !formInitialValues) return;
+    form.resetFields();
+    form.setFieldsValue(formInitialValues);
+  }, [form, formInitialValues, open]);
+
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
   const [isCostModalOpen, setIsCostModalOpen] = useState(false);
   const [costItems, setCostItems] = useState<ContractCostItem[]>([]);
@@ -118,12 +129,19 @@ export default function ContractFormDrawer({
   }, [editingContract]);
 
   const isEditing = Boolean(editingContract);
+  const updateEditingContract = useCallback(
+    (updates: Record<string, unknown>) => {
+      if (editingContract) {
+        onUpdateEditingContract?.({ ...editingContract, ...updates });
+      }
+    },
+    [editingContract, onUpdateEditingContract]
+  );
   const rawContractId =
     editingContract?.ContractId ??
     editingContract?.ContractID ??
     editingContract?.Id ??
-    editingContract?.ID ??
-    form.getFieldValue("ContractId");
+    editingContract?.ID;
   const hasContractId = Boolean(rawContractId);
 
   useEffect(() => {
@@ -234,11 +252,7 @@ export default function ContractFormDrawer({
       message.success(res?.Message || res?.message || t.contract.submitApprovalSuccess);
       setCurrentStatusCode(2);
       setCurrentStatusName("Chờ duyệt");
-      if (editingContract) {
-        editingContract.StatusCode = 2;
-        editingContract.StatusName = "Chờ duyệt";
-        editingContract.TaskAssign = "Y";
-      }
+      updateEditingContract({ StatusCode: 2, StatusName: "Chờ duyệt", TaskAssign: "Y" });
 
       // Tự động refetch dữ liệu hợp đồng mới nhất để cập nhật lại Giá trị hợp đồng (Amount)
       const directAmount =
@@ -274,33 +288,25 @@ export default function ContractFormDrawer({
           if (updatedContract.StatusName) {
             setCurrentStatusName(updatedContract.StatusName);
           }
-          if (editingContract) {
-            editingContract.Amount = newAmount;
-            editingContract.ContractedAmount = newAmount;
-            if (updatedContract.StatusCode !== undefined && updatedContract.StatusCode !== null) {
-              editingContract.StatusCode = updatedContract.StatusCode;
-            }
-            if (updatedContract.StatusName) {
-              editingContract.StatusName = updatedContract.StatusName;
-            }
-            editingContract.TaskAssign = "Y";
-          }
+          updateEditingContract({
+            Amount: newAmount,
+            ContractedAmount: newAmount,
+            ...(updatedContract.StatusCode !== undefined && updatedContract.StatusCode !== null
+              ? { StatusCode: updatedContract.StatusCode }
+              : {}),
+            ...(updatedContract.StatusName ? { StatusName: updatedContract.StatusName } : {}),
+            TaskAssign: "Y",
+          });
         } else if (directAmount !== undefined && directAmount !== null) {
           const newAmount = Number(directAmount);
           form.setFieldsValue({ Amount: newAmount });
-          if (editingContract) {
-            editingContract.Amount = newAmount;
-            editingContract.ContractedAmount = newAmount;
-          }
+          updateEditingContract({ Amount: newAmount, ContractedAmount: newAmount });
         }
       } catch (errFetch) {
         if (directAmount !== undefined && directAmount !== null) {
           const newAmount = Number(directAmount);
           form.setFieldsValue({ Amount: newAmount });
-          if (editingContract) {
-            editingContract.Amount = newAmount;
-            editingContract.ContractedAmount = newAmount;
-          }
+          updateEditingContract({ Amount: newAmount, ContractedAmount: newAmount });
         }
       }
 
@@ -338,11 +344,11 @@ export default function ContractFormDrawer({
       const nextStatusName = res?.Data?.StatusName || "Đang lập";
       setCurrentStatusCode(nextStatus);
       setCurrentStatusName(nextStatusName);
-      if (editingContract) {
-        editingContract.StatusCode = nextStatus;
-        editingContract.StatusName = nextStatusName;
-        editingContract.TaskAssign = "N";
-      }
+      updateEditingContract({
+        StatusCode: nextStatus,
+        StatusName: nextStatusName,
+        TaskAssign: "N",
+      });
 
       try {
         localStorage.setItem("consims_contract_updated", String(Date.now()));
@@ -468,27 +474,20 @@ export default function ContractFormDrawer({
           if (updatedContract.StatusName) {
             setCurrentStatusName(updatedContract.StatusName);
           }
-          if (editingContract) {
-            if (updatedContract.StatusCode !== undefined && updatedContract.StatusCode !== null) {
-              editingContract.StatusCode = updatedContract.StatusCode;
-            }
-            if (updatedContract.StatusName) {
-              editingContract.StatusName = updatedContract.StatusName;
-            }
-            if (updatedContract.Status !== undefined) {
-              editingContract.Status = updatedContract.Status;
-            }
-            if (updatedContract.CurrentAssignee !== undefined) {
-              editingContract.CurrentAssignee = updatedContract.CurrentAssignee;
-            }
-            if (updatedContract.Amount !== undefined && updatedContract.Amount !== null) {
-              const newAmount = Number(updatedContract.Amount);
-              form.setFieldsValue({ Amount: newAmount });
-              editingContract.Amount = newAmount;
-              editingContract.ContractedAmount = newAmount;
-            }
+          const updatedAmount =
+            updatedContract.Amount !== undefined && updatedContract.Amount !== null
+              ? Number(updatedContract.Amount)
+              : undefined;
+          if (updatedAmount !== undefined) {
+            form.setFieldsValue({ Amount: updatedAmount });
           }
-          onUpdateEditingContract?.(updatedContract);
+          onUpdateEditingContract?.({
+            ...editingContract,
+            ...updatedContract,
+            ...(updatedAmount !== undefined
+              ? { Amount: updatedAmount, ContractedAmount: updatedAmount }
+              : {}),
+          });
         }
       }
 
@@ -551,13 +550,10 @@ export default function ContractFormDrawer({
       const currentFormAmount = form.getFieldValue("Amount");
       if (currentFormAmount !== roundedTotal) {
         form.setFieldsValue({ Amount: roundedTotal });
-        if (editingContract) {
-          editingContract.Amount = roundedTotal;
-          editingContract.ContractedAmount = roundedTotal;
-        }
+        updateEditingContract({ Amount: roundedTotal, ContractedAmount: roundedTotal });
       }
     }
-  }, [materialItems, isTaskAssigned, open, form, editingContract]);
+  }, [materialItems, isTaskAssigned, open, form, updateEditingContract]);
 
   if (!open) return null;
 
@@ -1190,7 +1186,12 @@ export default function ContractFormDrawer({
         effectiveClientId={effectiveClientId}
         effectiveSubconOf={effectiveSubconOf}
         effectiveContractId={effectiveContractId}
-        contractDescription={editingContract?.Description || form.getFieldValue("Description")}
+        contractDescription={
+          editingContract?.Description ||
+          watchedContractDescription ||
+          formInitialValues?.Description ||
+          ""
+        }
         fetchAvailableQuotations={fetchAvailableQuotations}
         handleReconcileItems={handleReconcileItems}
         handleRemoveSingle={handleRemoveSingleFromContract}

@@ -1,6 +1,5 @@
 ﻿"use client";
 
-import React from "react";
 import { Modal, Button, Space } from "antd";
 import { IconEye } from "@tabler/icons-react";
 import { PriceListItem, getCleanPriceListName } from "../types";

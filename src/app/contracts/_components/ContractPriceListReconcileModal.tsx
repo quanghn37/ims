@@ -513,8 +513,8 @@ export default function ContractPriceListReconcileModal({
       onCancel={onClose}
       width={1280}
       centered
-      wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
       style={{ maxWidth: "calc(100vw - 100px)" }}
+      styles={{ wrapper: { paddingLeft: 60, boxSizing: "border-box" } }}
       footer={
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", padding: "2px 0", gap: 12, flexWrap: "wrap" }}>
           <div>

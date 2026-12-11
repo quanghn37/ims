@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Button, Col, Modal, Row, Select, Tag, Typography, message } from "antd";
 import {
   IconRefresh,

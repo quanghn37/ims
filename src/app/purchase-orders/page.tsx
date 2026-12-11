@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useCallback, useMemo, useEffect, Suspense } from "react";
+import { useState, useCallback, useMemo, useEffect, Suspense } from "react";
 import dynamic from "next/dynamic";
-import { Form, message, Spin } from "antd";
+import { App, Form, Spin } from "antd";
 import { useSearchParams } from "next/navigation";
 import { extractApiList } from "@/lib/api-client";
 import { purchaseOrdersApi } from "./api";
@@ -37,6 +37,7 @@ const ImportExcelModal = dynamic(() => import("./_components/ImportExcelModal"),
 const WorkflowDrawer = dynamic(() => import("./_components/WorkflowDrawer"), { ssr: false });
 
 function PurchaseOrdersPageContent() {
+  const { message } = App.useApp();
   const { user } = useAuth();
   const searchParams = useSearchParams();
 
@@ -73,23 +74,26 @@ function PurchaseOrdersPageContent() {
     fetchOrders,
     filteredOrders,
   } = usePurchaseOrders(!isDetailPage);
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Tự động đồng bộ danh sách khi có cập nhật từ tab chi tiết khác
   useEffect(() => {
     if (isDetailPage) return;
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === "consims_po_updated") {
-        fetchOrders(pagination.current, pagination.pageSize);
+        fetchOrders(currentPage, pageSize);
       }
     };
     window.addEventListener("storage", handleStorageChange);
     return () => window.removeEventListener("storage", handleStorageChange);
-  }, [isDetailPage, pagination.current, pagination.pageSize, fetchOrders]);
+  }, [isDetailPage, currentPage, pageSize, fetchOrders]);
 
   // ===============================================================
   // STATE CHO MÀN HÌNH CHI TIẾT ĐƠN HÀNG
   // ===============================================================
   const [orderForm] = Form.useForm();
+  const [orderFormValues, setOrderFormValues] = useState<Record<string, any> | null>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [deletingOrder, setDeletingOrder] = useState(false);
   const [loadingSingleOrder, setLoadingSingleOrder] = useState(false);
@@ -298,7 +302,6 @@ function PurchaseOrdersPageContent() {
   const applyOrderToForm = useCallback((record: ContractItem) => {
     setEditingOrder(record);
     setSelectedOrder(record);
-    orderForm.resetFields();
 
     const currentClientId = record.ClientID ?? record.ClientId ?? "";
     const currentParentId = (record as any).ParentId || undefined;
@@ -316,7 +319,7 @@ function PurchaseOrdersPageContent() {
       (record as any).MainContractId;
     const currentSubconOf = rawSubcon || currentParentId;
 
-    orderForm.setFieldsValue({
+    setOrderFormValues({
       Description: record.Description,
       ClientId: currentClientId,
       ContractCode: record.ContractCode || "",
@@ -430,7 +433,7 @@ function PurchaseOrdersPageContent() {
     setDeletedDrawerItemIds([]);
 
     fetchOrderDrawerItems(record.ContractId);
-  }, [fetchOrderDrawerItems, fetchPriceListRefList, orderForm, setClientList, setContractRefList, setPriceListRefList, setSelectedClientDisplay, setSelectedContractDisplay, setSelectedPriceListDisplay, setSelectedWarehouseDisplay]);
+  }, [fetchOrderDrawerItems, fetchPriceListRefList, setClientList, setContractRefList, setOrderFormValues, setPriceListRefList, setSelectedClientDisplay, setSelectedContractDisplay, setSelectedPriceListDisplay, setSelectedWarehouseDisplay]);
 
   // Load đơn hàng khi mở chi tiết
   const handleRefreshSingleOrder = useCallback(async () => {
@@ -487,15 +490,14 @@ function PurchaseOrdersPageContent() {
       }
     };
     loadSingleOrder();
-  }, [inPlaceDetail.orderId, applyOrderToForm]);
+  }, [inPlaceDetail.orderId, applyOrderToForm, message]);
 
   // Mở tab tạo mới
   useEffect(() => {
-    if (inPlaceDetail.action === "create") {
+    if (inPlaceDetail.action === "create" && !loadingSingleOrder) {
       setEditingOrder(null);
       setSelectedOrder(null);
-      orderForm.resetFields();
-      orderForm.setFieldsValue({
+      setOrderFormValues({
         Currency: "VND",
         Amount: 0,
         ContractDate: dayjs(),
@@ -518,7 +520,7 @@ function PurchaseOrdersPageContent() {
         document.title = "Tạo đơn hàng";
       }
     }
-  }, [inPlaceDetail.action, orderForm, setContractRefList, setPriceListRefList, setSelectedClientDisplay, setSelectedContractDisplay, setSelectedPriceListDisplay, setSelectedWarehouseDisplay]);
+  }, [inPlaceDetail.action, loadingSingleOrder, orderForm, setContractRefList, setPriceListRefList, setSelectedClientDisplay, setSelectedContractDisplay, setSelectedPriceListDisplay, setSelectedWarehouseDisplay]);
 
   const handleRefreshDrawerItems = async () => {
     const targetId = editingOrder?.ContractId || selectedOrder?.ContractId;
@@ -596,7 +598,6 @@ function PurchaseOrdersPageContent() {
           FromDate: orderDateFormatted,
           StartDate: orderDateFormatted,
           ContractDate: orderDateFormatted,
-          Contractdate: orderDateFormatted,
           ToDate: deliveryDateFormatted,
           EndDate: deliveryDateFormatted,
           DeliveryDate: deliveryDateFormatted,
@@ -794,6 +795,8 @@ function PurchaseOrdersPageContent() {
       const res: any = await purchaseOrdersApi.deletePurchaseOrder(contractId);
       message.success(res?.Message || "Đã xóa đơn hàng thành công!");
       try {
+        // This timestamp is generated after the user-triggered delete operation.
+        // eslint-disable-next-line react-hooks/purity
         localStorage.setItem("consims_po_updated", String(Date.now()));
       } catch (e) {}
       if (typeof window !== "undefined" && window.opener) {
@@ -932,6 +935,8 @@ function PurchaseOrdersPageContent() {
           open={true}
           onClose={handleCloseDetail}
           editingOrder={editingOrder}
+          onUpdateEditingOrder={setEditingOrder}
+          formInitialValues={orderFormValues}
           form={orderForm}
           submitting={submittingOrder}
           selectedClientDisplay={selectedClientDisplay}
@@ -944,7 +949,7 @@ function PurchaseOrdersPageContent() {
           selectedContractDisplay={selectedContractDisplay}
           onOpenContractLov={() => {
             setContractSearchInput("");
-            fetchContractRefList("", orderForm.getFieldValue("ClientId"));
+            fetchContractRefList("");
             setIsContractLovOpen(true);
           }}
           onClearContract={handleClearContract}

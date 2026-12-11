@@ -53,6 +53,8 @@ export default function RequisitionPendingDrawer({
     pageSize: 50,
     total: 0,
   });
+  const pendingCurrentPage = pendingPagination.current;
+  const pendingPageSize = pendingPagination.pageSize;
 
   // State danh sách Orgcode (Approved Budget: api/get-approvedbudget-list)
   const [approvedBudgetList, setApprovedBudgetList] = useState<any[]>([]);
@@ -202,20 +204,23 @@ export default function RequisitionPendingDrawer({
   };
 
   // Thay đổi Orgcode của từng dòng
-  const handlePendingOrgChange = (key: string, val: string) => {
-    const matchedBudget = approvedBudgetList.find(
-      (b) => String(b.OrgCode || b.orgCode || b.ItemId) === String(val)
-    );
-    const orgName =
-      matchedBudget?.Description ||
-      matchedBudget?.description ||
-      matchedBudget?.OrgName ||
-      matchedBudget?.orgName ||
-      "";
-    setPendingItems((prev) =>
-      prev.map((it) => (it._key === key ? { ...it, orgCode: val, OrgName: orgName } : it))
-    );
-  };
+  const handlePendingOrgChange = useCallback(
+    (key: string, val: string) => {
+      const matchedBudget = approvedBudgetList.find(
+        (b) => String(b.OrgCode || b.orgCode || b.ItemId) === String(val)
+      );
+      const orgName =
+        matchedBudget?.Description ||
+        matchedBudget?.description ||
+        matchedBudget?.OrgName ||
+        matchedBudget?.orgName ||
+        "";
+      setPendingItems((prev) =>
+        prev.map((it) => (it._key === key ? { ...it, orgCode: val, OrgName: orgName } : it))
+      );
+    },
+    [approvedBudgetList]
+  );
 
   // Xác nhận thêm các vật tư đã chọn -> gọi POST api/upsert-inventory-submission
   const handleConfirm = async (shouldClose = true) => {
@@ -339,7 +344,7 @@ export default function RequisitionPendingDrawer({
         align: "center",
         render: (_: any, __: any, index: number) => (
           <span style={{ color: "#334155", fontSize: 13 }}>
-            {(pendingPagination.current - 1) * pendingPagination.pageSize + index + 1}
+            {(pendingCurrentPage - 1) * pendingPageSize + index + 1}
           </span>
         ),
       },
@@ -462,11 +467,12 @@ export default function RequisitionPendingDrawer({
       Table.SELECTION_COLUMN,
     ],
     [
-      pendingPagination.current,
-      pendingPagination.pageSize,
+      pendingCurrentPage,
+      pendingPageSize,
       orgCodeOptions,
       loadingApprovedBudget,
-      approvedBudgetList,
+      selectedPendingKeys,
+      handlePendingOrgChange,
       language,
       t,
     ]

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import ResizableTitle from "@/components/table/ResizableTitle";
@@ -31,6 +31,8 @@ export default function ClientsTable({
 }: ClientsTableProps) {
   const { t, language } = useTranslation();
   const isEn = language === "en";
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Thứ tự cột chính xác: STT / Nhóm / Mã / Mã số thuế / Tên đối tượng / Tên viết tắt / Địa chỉ / Số điện thoại / Email / Hiệu lực / Thao tác
   const rawColumns: ColumnsType<ClientRecord> = useMemo(
@@ -42,7 +44,7 @@ export default function ClientsTable({
         align: "center",
         render: (_v, _r, idx) => (
           <span style={{ color: "#64748b", fontSize: 12.5 }}>
-            {(pagination.current - 1) * pagination.pageSize + idx + 1}
+            {(currentPage - 1) * pageSize + idx + 1}
           </span>
         ),
       },
@@ -210,7 +212,7 @@ export default function ClientsTable({
         ),
       },
     ],
-    [isEn, language, pagination.current, pagination.pageSize, t.common.edit, onEdit]
+    [isEn, language, currentPage, pageSize, t.common.edit, onEdit]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns<ClientRecord>({

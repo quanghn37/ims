@@ -236,7 +236,9 @@ export default function SubmissionApprovalTableV2({
   const isEn = language === "en";
 
   const dataSourceRef = useRef(dataSource);
-  dataSourceRef.current = dataSource;
+  useEffect(() => {
+    dataSourceRef.current = dataSource;
+  }, [dataSource]);
 
   // Thay đổi giá trị trên một ô của bảng (dùng ref để không làm initialColumns phụ thuộc dataSource)
   const handleCellChange = useCallback(

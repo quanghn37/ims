@@ -48,6 +48,8 @@ export default function StocktakeAvailableItemsModal({
     pageSize: 50,
     total: 0,
   });
+  const currentPage = pagination.current;
+  const currentPageSize = pagination.pageSize;
 
   const fetchAvailableItems = useCallback(
     async (pageNum = 1, pageSize = 50, kw = keyword) => {
@@ -161,7 +163,7 @@ export default function StocktakeAvailableItemsModal({
         align: "center",
         render: (_v, _r, idx) => (
           <span style={{ color: "#718894", fontSize: 12.5 }}>
-            {(pagination.current - 1) * pagination.pageSize + idx + 1}
+            {(currentPage - 1) * currentPageSize + idx + 1}
           </span>
         ),
       },
@@ -256,7 +258,7 @@ export default function StocktakeAvailableItemsModal({
         ),
       },
     ],
-    [isEn, numLocale, pagination.current, pagination.pageSize]
+    [isEn, numLocale, currentPage, currentPageSize]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns<StocktakeAvailableItem>({

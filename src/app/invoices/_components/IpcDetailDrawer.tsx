@@ -185,7 +185,14 @@ interface IpcDetailDrawerProps {
   contracts?: Array<any>;
 }
 
-export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
+export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = (props) => {
+  if (!props.ipc) return null;
+  return <IpcDetailDrawerContent {...props} ipc={props.ipc} />;
+};
+
+const IpcDetailDrawerContent: React.FC<
+  Omit<IpcDetailDrawerProps, "ipc"> & { ipc: IpcRecord }
+> = ({
   onClose,
   ipc,
   onSubmitApproval,
@@ -406,8 +413,6 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
     }
     window.open(`/invoices/print/${ipc?.IpcId || ipc?.PaymentId || "IPC"}`, "_blank");
   };
-
-  if (!ipc) return null;
 
   const formatVnd = (num?: number | null) => {
     if (num === undefined || num === null) return "---";
@@ -682,30 +687,26 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
   ];
 
   // Hợp nhất độ rộng cột đã lưu & gắn sự kiện kéo resize
-  const mergedColumns = useMemo(() => {
-    return baseColumns.map((col: any) => {
-      const colKey = String(col.key || col.dataIndex);
-      const currentWidth = colWidths[colKey] || col.width || 100;
-      if (col.key === "selection") {
-        return {
-          ...col,
-          width: col.width || 50,
-        };
-      }
+  const mergedColumns = baseColumns.map((col: any) => {
+    const colKey = String(col.key || col.dataIndex);
+    const currentWidth = colWidths[colKey] || col.width || 100;
+    if (col.key === "selection") {
       return {
         ...col,
-        width: currentWidth,
-        onHeaderCell: (column: any) => ({
-          width: column.width,
-          onResize: handleResize(colKey),
-        }),
+        width: col.width || 50,
       };
-    });
-  }, [baseColumns, colWidths]);
+    }
+    return {
+      ...col,
+      width: currentWidth,
+      onHeaderCell: (column: any) => ({
+        width: column.width,
+        onResize: handleResize(colKey),
+      }),
+    };
+  });
 
-  const scrollX = useMemo(() => {
-    return mergedColumns.reduce((sum, col: any) => sum + (Number(col.width) || 100), 0);
-  }, [mergedColumns]);
+  const scrollX = mergedColumns.reduce((sum, col: any) => sum + (Number(col.width) || 100), 0);
 
   // CỘT CHO BẢNG IPC TAX
   const [taxColWidths, setTaxColWidths] = useState<Record<string, number>>(() => {
@@ -782,24 +783,23 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
     },
   ];
 
-  const mergedTaxColumns = useMemo(() => {
-    return baseTaxColumns.map((col: any) => {
-      const colKey = String(col.key || col.dataIndex);
-      const currentWidth = taxColWidths[colKey] || col.width || 100;
-      return {
-        ...col,
-        width: currentWidth,
-        onHeaderCell: (column: any) => ({
-          width: column.width,
-          onResize: handleTaxResize(colKey),
-        }),
-      };
-    });
-  }, [baseTaxColumns, taxColWidths]);
+  const mergedTaxColumns = baseTaxColumns.map((col: any) => {
+    const colKey = String(col.key || col.dataIndex);
+    const currentWidth = taxColWidths[colKey] || col.width || 100;
+    return {
+      ...col,
+      width: currentWidth,
+      onHeaderCell: (column: any) => ({
+        width: column.width,
+        onResize: handleTaxResize(colKey),
+      }),
+    };
+  });
 
-  const taxScrollX = useMemo(() => {
-    return mergedTaxColumns.reduce((sum, col: any) => sum + (Number(col.width) || 100), 0);
-  }, [mergedTaxColumns]);
+  const taxScrollX = mergedTaxColumns.reduce(
+    (sum, col: any) => sum + (Number(col.width) || 100),
+    0
+  );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, background: "#FFFFFF", padding: "16px 20px" }}>
@@ -1265,7 +1265,7 @@ export const IpcDetailDrawer: React.FC<IpcDetailDrawerProps> = ({
         onCancel={() => setIsApplyTaxOpen(false)}
         width={440}
         centered
-        destroyOnClose
+        destroyOnHidden
         footer={[
           <Button
             key="close"

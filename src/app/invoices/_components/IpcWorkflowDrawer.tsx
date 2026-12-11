@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { Drawer } from "antd";
 import { IconGitBranch } from "@tabler/icons-react";
 import WorkflowRaciTable from "@/components/common/WorkflowRaciTable";

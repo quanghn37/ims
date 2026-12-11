@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Button } from "antd";
 import { IconBuildingWarehouse } from "@tabler/icons-react";
 import BaseLovModal from "@/components/lov/BaseLovModal";
@@ -107,7 +107,7 @@ export default function WarehouseLovModal({
       dataSource={warehouseList}
       loading={loadingWarehouses}
       columns={columns}
-      rowKey={(r, index) => r.Id ?? r.id ?? `wh_${index}`}
+      rowKey={(r) => r.Id ?? r.id ?? r.WarehouseCode ?? JSON.stringify(r)}
       width={960}
       primaryColor="#008f89"
     />

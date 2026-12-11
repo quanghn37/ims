@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Button, Input, Table, Space, Typography, message } from "antd";
 import { LockOutlined, UnlockOutlined, CheckCircleOutlined, ExclamationCircleOutlined, HistoryOutlined } from "@ant-design/icons";
 import {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Button, Popconfirm } from "antd";
 import { IconArrowBackUp } from "@tabler/icons-react";
 import { getStatusStyle, STATUS_CONFIG_MAP } from "@/config/statusConfig";

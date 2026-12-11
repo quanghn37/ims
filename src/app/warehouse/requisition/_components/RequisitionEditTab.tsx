@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import {
+  App,
   Form,
   Button,
   Select,
@@ -13,7 +14,6 @@ import {
   Row,
   Col,
   Popconfirm,
-  message,
   Tooltip,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -66,6 +66,7 @@ export default function RequisitionEditTab({
   onUpdateEditingRequisition,
 }: RequisitionEditTabProps) {
   const { t, language } = useTranslation();
+  const { message, modal } = App.useApp();
   const { user } = useAuth();
   const currentUserLogin = user?.FullName || user?.LogIn || "";
   const [form] = Form.useForm();
@@ -91,28 +92,31 @@ export default function RequisitionEditTab({
   const [approvedBudgetList, setApprovedBudgetList] = useState<any[]>([]);
   const [loadingApprovedBudget, setLoadingApprovedBudget] = useState(false);
 
-  const fetchApprovedBudgets = async (contractId: number | string | null | undefined): Promise<any[]> => {
-    if (!contractId) {
-      setApprovedBudgetList([]);
-      return [];
-    }
-    setLoadingApprovedBudget(true);
-    try {
-      const res = await warehouseApi.getApprovedBudgetList({
-        ContractId: !isNaN(Number(contractId)) ? Number(contractId) : contractId,
-        PageNum: 1,
-        PageSize: 100,
-      });
-      const list = extractApiList<any>(res);
-      setApprovedBudgetList(list);
-      return list;
-    } catch (err) {
-      console.error("Lỗi khi tải danh sách Orgcode (Approved Budget):", err);
-      return [];
-    } finally {
-      setLoadingApprovedBudget(false);
-    }
-  };
+  const fetchApprovedBudgets = useCallback(
+    async (contractId: number | string | null | undefined): Promise<any[]> => {
+      if (!contractId) {
+        setApprovedBudgetList([]);
+        return [];
+      }
+      setLoadingApprovedBudget(true);
+      try {
+        const res = await warehouseApi.getApprovedBudgetList({
+          ContractId: !isNaN(Number(contractId)) ? Number(contractId) : contractId,
+          PageNum: 1,
+          PageSize: 100,
+        });
+        const list = extractApiList<any>(res);
+        setApprovedBudgetList(list);
+        return list;
+      } catch (err) {
+        console.error("Lỗi khi tải danh sách Orgcode (Approved Budget):", err);
+        return [];
+      } finally {
+        setLoadingApprovedBudget(false);
+      }
+    },
+    []
+  );
 
   const orgCodeOptions: Array<{ value: string; label: string; title?: string }> = useMemo(() => {
     if (approvedBudgetList && approvedBudgetList.length > 0) {
@@ -137,9 +141,14 @@ export default function RequisitionEditTab({
 
   // Hook quản lý toàn bộ các Popup LOV (Hợp đồng CĐT, Đối tác, Kho xuất)
   const lov = useRequisitionLov(form, () => setApprovedBudgetList([]));
+  const {
+    setSelectedMainContractDisplay,
+    setSelectedClientDisplay,
+    setSelectedWarehouseDisplay,
+  } = lov;
 
   // Lấy TransactionId từ phiếu hiện tại (hỗ trợ cả number, string "38", hoặc "req_38")
-  const getEditingTransId = (): number | null => {
+  const getEditingTransId = useCallback((): number | null => {
     const raw =
       (editingRequisition as any)?.TransactionId ??
       (editingRequisition as any)?.transactionId ??
@@ -153,10 +162,10 @@ export default function RequisitionEditTab({
       }
     }
     return null;
-  };
+  }, [editingRequisition]);
 
   // Mapper chuẩn hóa dữ liệu từ API get-inventory-submission sang MaterialRequisitionItem
-  const mapSubmissionItem = (it: any, idx: number): MaterialRequisitionItem => {
+  const mapSubmissionItem = useCallback((it: any, idx: number): MaterialRequisitionItem => {
     const subId = it.SubmissionId ?? it.submissionId;
     const localId = it.LocalId ?? it.localId;
     const matId = it.MaterialId ?? localId;
@@ -215,35 +224,38 @@ export default function RequisitionEditTab({
       editable: it.Editable !== undefined ? it.Editable : 1,
       Editable: it.Editable !== undefined ? it.Editable : 1,
     } as any;
-  };
+  }, []);
 
   // Tải danh sách chi tiết submission từ API get-inventory-submission
-  const fetchSubmissions = async (transactionId: number | string): Promise<MaterialRequisitionItem[]> => {
-    setLoadingItems(true);
-    try {
-      const res = await warehouseApi.getInventorySubmissions({
-        DisplayMode: "Request",
-        TransactionId: Number(transactionId),
-        WSId: "",
-        PageNum: 1,
-        PageSize: 100,
-      });
-      const list = extractApiList<any>(res);
-      if (list && list.length > 0) {
-        const mapped = list.map(mapSubmissionItem);
-        setItems(mapped);
-        return mapped;
-      } else {
-        setItems([]);
+  const fetchSubmissions = useCallback(
+    async (transactionId: number | string): Promise<MaterialRequisitionItem[]> => {
+      setLoadingItems(true);
+      try {
+        const res = await warehouseApi.getInventorySubmissions({
+          DisplayMode: "Request",
+          TransactionId: Number(transactionId),
+          WSId: "",
+          PageNum: 1,
+          PageSize: 100,
+        });
+        const list = extractApiList<any>(res);
+        if (list && list.length > 0) {
+          const mapped = list.map(mapSubmissionItem);
+          setItems(mapped);
+          return mapped;
+        } else {
+          setItems([]);
+          return [];
+        }
+      } catch (err) {
+        console.warn("Lỗi khi tải chi tiết submission cho phiếu yêu cầu:", err);
         return [];
+      } finally {
+        setLoadingItems(false);
       }
-    } catch (err) {
-      console.warn("Lỗi khi tải chi tiết submission cho phiếu yêu cầu:", err);
-      return [];
-    } finally {
-      setLoadingItems(false);
-    }
-  };
+    },
+    [mapSubmissionItem]
+  );
 
   // Khởi tạo form khi mở tab
   useEffect(() => {
@@ -284,9 +296,9 @@ export default function RequisitionEditTab({
         requisitionCode: editingRequisition.requisitionCode || "",
         description: editingRequisition.description || "",
       });
-      lov.setSelectedMainContractDisplay(initialContractCode);
-      lov.setSelectedClientDisplay(initialTargetName || "");
-      lov.setSelectedWarehouseDisplay(initialWhName);
+      setSelectedMainContractDisplay(initialContractCode);
+      setSelectedClientDisplay(initialTargetName || "");
+      setSelectedWarehouseDisplay(initialWhName);
 
       // Map danh sách items có sẵn
       const initialItems = (editingRequisition.items || []).map((it, idx) => ({
@@ -319,13 +331,22 @@ export default function RequisitionEditTab({
         requisitionCode: "",
         description: "",
       });
-      lov.setSelectedMainContractDisplay("");
-      lov.setSelectedClientDisplay("");
-      lov.setSelectedWarehouseDisplay("");
+      setSelectedMainContractDisplay("");
+      setSelectedClientDisplay("");
+      setSelectedWarehouseDisplay("");
       setItems([]);
       setApprovedBudgetList([]);
     }
-  }, [editingRequisition, form, open]);
+  }, [
+    editingRequisition,
+    form,
+    open,
+    fetchSubmissions,
+    getEditingTransId,
+    setSelectedMainContractDisplay,
+    setSelectedClientDisplay,
+    setSelectedWarehouseDisplay,
+  ]);
 
   // Submit thông tin chung phiếu yêu cầu xuất
   const handleSubmit = async (values: any) => {
@@ -561,19 +582,22 @@ export default function RequisitionEditTab({
   };
 
   // Mở Drawer sửa vật tư (RequisitionItemEditDrawer)
-  const handleOpenEditItem = (item: MaterialRequisitionItem) => {
-    setEditingItem(item);
-    const contractId =
-      (editingRequisition as any)?.SubconOf ??
-      (editingRequisition as any)?.subconOf ??
-      form.getFieldValue("mainContractId") ??
-      (editingRequisition as any)?.mainContractId ??
-      (editingRequisition as any)?.ContractId;
-    if (contractId && (!approvedBudgetList || approvedBudgetList.length === 0)) {
-      fetchApprovedBudgets(contractId);
-    }
-    setIsItemDrawerOpen(true);
-  };
+  const handleOpenEditItem = useCallback(
+    (item: MaterialRequisitionItem) => {
+      setEditingItem(item);
+      const contractId =
+        (editingRequisition as any)?.SubconOf ??
+        (editingRequisition as any)?.subconOf ??
+        form.getFieldValue("mainContractId") ??
+        (editingRequisition as any)?.mainContractId ??
+        (editingRequisition as any)?.ContractId;
+      if (contractId && (!approvedBudgetList || approvedBudgetList.length === 0)) {
+        fetchApprovedBudgets(contractId);
+      }
+      setIsItemDrawerOpen(true);
+    },
+    [editingRequisition, form, approvedBudgetList, fetchApprovedBudgets]
+  );
 
   // Lưu thay đổi từ Drawer sửa vật tư
   const handleSaveItemDrawer = (updatedItem: MaterialRequisitionItem) => {
@@ -583,32 +607,35 @@ export default function RequisitionEditTab({
   };
 
   // Xóa một dòng vật tư (Map API: POST /api/upsert-inventory-submission, UpdateMode: "Delete_InventorySubmission")
-  const handleDeleteItem = async (record: MaterialRequisitionItem) => {
-    const subId =
-      (record as any).SubmissionId ??
-      (record as any).LocalId ??
-      (!isNaN(Number(record.id)) ? Number(record.id) : null);
+  const handleDeleteItem = useCallback(
+    async (record: MaterialRequisitionItem) => {
+      const subId =
+        (record as any).SubmissionId ??
+        (record as any).LocalId ??
+        (!isNaN(Number(record.id)) ? Number(record.id) : null);
 
-    try {
-      if (subId) {
-        const res = await warehouseApi.deleteInventorySubmission(Number(subId));
-        setItems((prev) =>
-          prev.filter(
-            (it) =>
-              it.id !== record.id &&
-              String((it as any).SubmissionId ?? "") !== String(subId)
-          )
-        );
-        message.success(res?.Message || t.requisition.deleteItemSuccess);
-      } else {
-        setItems((prev) => prev.filter((it) => it.id !== record.id));
-        message.success(t.requisition.deleteItemSuccess);
+      try {
+        if (subId) {
+          const res = await warehouseApi.deleteInventorySubmission(Number(subId));
+          setItems((prev) =>
+            prev.filter(
+              (it) =>
+                it.id !== record.id &&
+                String((it as any).SubmissionId ?? "") !== String(subId)
+            )
+          );
+          message.success(res?.Message || t.requisition.deleteItemSuccess);
+        } else {
+          setItems((prev) => prev.filter((it) => it.id !== record.id));
+          message.success(t.requisition.deleteItemSuccess);
+        }
+      } catch (err: any) {
+        console.error("Lỗi khi xóa vật tư yêu cầu:", err);
+        message.error(err?.message || t.requisition.deleteItemFailed);
       }
-    } catch (err: any) {
-      console.error("Lỗi khi xóa vật tư yêu cầu:", err);
-      message.error(err?.message || t.requisition.deleteItemFailed);
-    }
-  };
+    },
+    [message, t]
+  );
 
   // --- Xử lý Trình duyệt phiếu yêu cầu xuất ---
   const [submittingApproval, setSubmittingApproval] = useState(false);
@@ -618,12 +645,12 @@ export default function RequisitionEditTab({
   const isPendingApproval = useMemo(() => {
     if (!editingRequisition) return false;
     const rawStatus =
-      (editingRequisition as any).Status !== undefined && (editingRequisition as any).Status !== null && (editingRequisition as any).Status !== ""
+      editingRequisition.ApprovalStatus !== undefined && editingRequisition.ApprovalStatus !== null && editingRequisition.ApprovalStatus !== ""
+        ? editingRequisition.ApprovalStatus
+        : (editingRequisition as any).Status !== undefined && (editingRequisition as any).Status !== null && (editingRequisition as any).Status !== ""
         ? (editingRequisition as any).Status
         : (editingRequisition as any).StatusCode !== undefined && (editingRequisition as any).StatusCode !== null && (editingRequisition as any).StatusCode !== ""
         ? (editingRequisition as any).StatusCode
-        : (editingRequisition as any).ApprovalStatus !== undefined && (editingRequisition as any).ApprovalStatus !== null && (editingRequisition as any).ApprovalStatus !== ""
-        ? (editingRequisition as any).ApprovalStatus
         : editingRequisition.status;
     return rawStatus !== undefined && rawStatus !== null && String(rawStatus).trim() !== "" && Number(rawStatus) === 2;
   }, [editingRequisition]);
@@ -631,10 +658,10 @@ export default function RequisitionEditTab({
   // Xác định trạng thái "Đang lập" dựa vào Status = 0 để hiển thị nút Trình duyệt / Thêm mới / Chỉnh sửa
   const isApprovalStatusZero = useMemo(() => {
     const rawStatus =
+      editingRequisition?.ApprovalStatus ??
       editingRequisition?.Status ??
       (editingRequisition as any)?.StatusCode ??
-      (editingRequisition as any)?.status ??
-      editingRequisition?.ApprovalStatus;
+      (editingRequisition as any)?.status;
 
     if (rawStatus !== undefined && rawStatus !== null && String(rawStatus).trim() !== "" && !isNaN(Number(rawStatus))) {
       return Number(rawStatus) === 0;
@@ -858,17 +885,26 @@ export default function RequisitionEditTab({
                 cancelText={t.common.cancel}
                 okButtonProps={{ danger: true }}
               >
-                <ActionIconButton
-                  action="delete"
-                  size="small"
-                />
+                <span>
+                  <ActionIconButton
+                    action="delete"
+                    size="small"
+                  />
+                </span>
               </Popconfirm>
             </Space>
           );
         },
       },
     ],
-    [approvedBudgetList, t, isEditing, isApprovalStatusZero]
+    [
+      t,
+      isEditing,
+      isApprovalStatusZero,
+      handleDeleteItem,
+      handleOpenEditItem,
+      language,
+    ]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns({
@@ -896,6 +932,52 @@ export default function RequisitionEditTab({
     }
   };
 
+  const showApprovalDialog = (
+    action: "submit" | "cancel",
+    type: "error" | "warning" | "success",
+    content: string
+  ) => {
+    const isEn = language === "en";
+    const titles = {
+      submit: {
+        error: isEn ? "Unable to submit for approval" : "Không thể trình duyệt",
+        warning: isEn ? "Cannot submit for approval" : "Chưa thể trình duyệt",
+        success: isEn ? "Submitted for approval" : "Đã trình duyệt",
+      },
+      cancel: {
+        error: isEn ? "Unable to cancel approval" : "Không thể gỡ trình duyệt",
+        warning: isEn ? "Cannot cancel approval" : "Chưa thể gỡ trình duyệt",
+        success: isEn ? "Approval submission canceled" : "Đã gỡ trình duyệt",
+      },
+    };
+    const config = {
+      title: titles[action][type],
+      content: (
+        <div
+          style={{
+            maxHeight: "45vh",
+            overflowY: "auto",
+            overflowWrap: "anywhere",
+            whiteSpace: "pre-wrap",
+          }}
+        >
+          {content}
+        </div>
+      ),
+      centered: true,
+      width: 520,
+      okText: isEn ? "Close" : "Đóng",
+    };
+
+    if (type === "success") {
+      modal.success(config);
+    } else if (type === "warning") {
+      modal.warning(config);
+    } else {
+      modal.error(config);
+    }
+  };
+
   const handleSubmitApproval = async () => {
     const rawId =
       getEditingTransId() ??
@@ -905,12 +987,24 @@ export default function RequisitionEditTab({
       (!isNaN(Number(editingRequisition?.id)) ? Number(editingRequisition?.id) : undefined);
 
     if (!rawId) {
-      message.error("Không tìm thấy mã phiếu để trình duyệt.");
+      showApprovalDialog(
+        "submit",
+        "error",
+        language === "en"
+          ? "Cannot find the requisition ID to submit for approval."
+          : "Không tìm thấy mã phiếu để trình duyệt."
+      );
       return;
     }
 
     if (!items || items.length === 0) {
-      message.warning("Phiếu yêu cầu chưa có chi tiết vật tư để trình duyệt.");
+      showApprovalDialog(
+        "submit",
+        "warning",
+        language === "en"
+          ? "The requisition has no material details to submit for approval."
+          : "Phiếu yêu cầu chưa có chi tiết vật tư để trình duyệt."
+      );
       return;
     }
 
@@ -921,17 +1015,30 @@ export default function RequisitionEditTab({
       });
 
       if (res?.Success === false) {
-        message.error(res?.Message || "Trình duyệt phiếu yêu cầu thất bại!");
+        showApprovalDialog(
+          "submit",
+          "error",
+          res?.Message ||
+            (language === "en"
+              ? "Failed to submit material requisition for approval."
+              : "Trình duyệt phiếu yêu cầu thất bại!")
+        );
         return;
       }
 
-      message.success(
-        res?.Message || "Trình duyệt phiếu yêu cầu thành công! Trạng thái chuyển sang Chờ duyệt."
+      showApprovalDialog(
+        "submit",
+        "success",
+        res?.Message ||
+          (language === "en"
+            ? "Material requisition submitted successfully. Status changed to Pending Approval."
+            : "Trình duyệt phiếu yêu cầu thành công! Trạng thái chuyển sang Chờ duyệt.")
       );
 
-      const approvalStatus = res?.Data?.ApprovalStatus ?? 2;
-      const approvalStatusName = res?.Data?.ApprovalStatusName ?? "Chờ duyệt";
-      const statusName = res?.Data?.StatusName ?? "Chờ duyệt";
+      const approvalStatus = res?.Data?.ApprovalStatus ?? res?.Data?.Status ?? 2;
+      const approvalStatusName =
+        res?.Data?.ApprovalStatusName ?? res?.Data?.StatusName ?? "Chờ duyệt";
+      const statusName = res?.Data?.StatusName ?? approvalStatusName;
 
       const updatedRequisition: MaterialRequisition = {
         ...editingRequisition!,
@@ -949,8 +1056,15 @@ export default function RequisitionEditTab({
 
       fetchSubmissions(Number(rawId));
     } catch (err: any) {
-      console.error("Lỗi trình duyệt phiếu yêu cầu:", err);
-      message.error(err?.message || "Trình duyệt phiếu yêu cầu thất bại!");
+      console.warn("Không thể trình duyệt phiếu yêu cầu:", err);
+      showApprovalDialog(
+        "submit",
+        "error",
+        err?.message ||
+          (language === "en"
+            ? "Failed to submit material requisition for approval."
+            : "Trình duyệt phiếu yêu cầu thất bại!")
+      );
     } finally {
       setSubmittingApproval(false);
     }
@@ -965,7 +1079,13 @@ export default function RequisitionEditTab({
       (!isNaN(Number(editingRequisition?.id)) ? Number(editingRequisition?.id) : undefined);
 
     if (!rawId) {
-      message.error("Không tìm thấy mã phiếu để gỡ trình duyệt.");
+      showApprovalDialog(
+        "cancel",
+        "error",
+        language === "en"
+          ? "Cannot find the requisition ID to cancel approval."
+          : "Không tìm thấy mã phiếu để gỡ trình duyệt."
+      );
       return;
     }
 
@@ -977,12 +1097,24 @@ export default function RequisitionEditTab({
       );
 
       if (res?.Success === false || res?.Success === "false") {
-        message.error(res?.Message || "Gỡ trình duyệt phiếu yêu cầu thất bại!");
+        showApprovalDialog(
+          "cancel",
+          "error",
+          res?.Message ||
+            (language === "en"
+              ? "Failed to cancel material requisition approval."
+              : "Gỡ trình duyệt phiếu yêu cầu thất bại!")
+        );
         return;
       }
 
-      message.success(
-        res?.Message || "Đã gỡ trình duyệt phiếu yêu cầu thành công! Trạng thái chuyển về Đang lập."
+      showApprovalDialog(
+        "cancel",
+        "success",
+        res?.Message ||
+          (language === "en"
+            ? "Material requisition approval was canceled. Status returned to Draft."
+            : "Đã gỡ trình duyệt phiếu yêu cầu thành công! Trạng thái chuyển về Đang lập.")
       );
 
       const approvalStatus = res?.Data?.ApprovalStatus ?? 0;
@@ -1006,8 +1138,15 @@ export default function RequisitionEditTab({
 
       fetchSubmissions(Number(rawId));
     } catch (err: any) {
-      console.error("Lỗi gỡ trình duyệt phiếu yêu cầu:", err);
-      message.error(err?.message || "Gỡ trình duyệt phiếu yêu cầu thất bại!");
+      console.warn("Không thể gỡ trình duyệt phiếu yêu cầu:", err);
+      showApprovalDialog(
+        "cancel",
+        "error",
+        err?.message ||
+          (language === "en"
+            ? "Failed to cancel material requisition approval."
+            : "Gỡ trình duyệt phiếu yêu cầu thất bại!")
+      );
     } finally {
       setCancellingApproval(false);
     }
@@ -1372,11 +1511,11 @@ export default function RequisitionEditTab({
               </span>
               <div style={{ display: "flex", alignItems: "center", height: 24, paddingLeft: 8 }}>
                 <ApprovalBadge
-                  val={editingRequisition?.Status ?? editingRequisition?.StatusCode ?? 0}
+                  val={editingRequisition?.ApprovalStatus ?? editingRequisition?.Status ?? editingRequisition?.StatusCode ?? 0}
                   record={editingRequisition}
                   customLabel={
-                    editingRequisition?.StatusName ||
                     editingRequisition?.ApprovalStatusName ||
+                    editingRequisition?.StatusName ||
                     ((editingRequisition?.Status ?? 0) === 0 ? "Đang lập" : undefined)
                   }
                 />

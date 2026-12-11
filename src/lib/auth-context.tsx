@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { UserSession } from "@/types";
 import { getStoredSession, saveSession, clearSession, erpGet } from "./api-client";
-import { message } from "antd";
+import { App } from "antd";
 
 interface AuthContextType {
   user: UserSession | null;
@@ -22,6 +22,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { message } = App.useApp();
   const [user, setUser] = useState<UserSession | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -45,7 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setUser(null);
       if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
+        window.location.href = new URL("/login", window.location.origin).toString();
       }
     };
 
@@ -147,7 +148,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     message.info("Đã đăng xuất");
     if (typeof window !== "undefined") {
-      window.location.href = "/login";
+      window.location.href = new URL("/login", window.location.origin).toString();
     }
   };
 

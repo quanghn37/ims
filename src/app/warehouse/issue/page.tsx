@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Table,
   Button,
@@ -38,7 +38,10 @@ export default function StockOutPage() {
   const [isEditTabOpen, setIsEditTabOpen] = useState(false);
   const [editingIssue, setEditingIssue] = useState<StockOutIssue | null>(null);
 
-  const fetchIssues = useCallback(async (keyword = "") => {
+  const fetchIssues = useCallback(async (
+    keyword = "",
+    options?: { skipCache?: boolean }
+  ) => {
     setLoading(true);
     try {
       const data = await warehouseApi.getInventoryTransactions({
@@ -47,10 +50,9 @@ export default function StockOutPage() {
         Keyword: keyword,
         PageNum: 1,
         PageSize: 50,
-      });
+      }, options);
       const list = extractApiList<any>(data);
-      if (list && list.length > 0) {
-        const mapped: StockOutIssue[] = list.map((r: any, index: number) => {
+      const mapped: StockOutIssue[] = list.map((r: any, index: number) => {
           const transactionId = r.TransactionId ?? r.Id;
           const id = String(transactionId ?? r.DocCode ?? `iss_${index}`);
           const docCode = r.DocCode || r.issueCode || "";
@@ -63,7 +65,7 @@ export default function StockOutPage() {
           // Chuẩn hóa Status & StatusName theo API (Status = 0 là Đang lập)
           const rawStatus = r.Status !== undefined && r.Status !== null ? r.Status : r.StatusCode;
           const statusNum = rawStatus !== undefined && rawStatus !== null && !isNaN(Number(rawStatus)) ? Number(rawStatus) : 0;
-          const statusName = r.StatusName || r.ApprovalStatusName || (statusNum === 0 ? "Đang lập" : String(rawStatus ?? ""));
+          const statusName = r.ApprovalStatusName || r.StatusName || (statusNum === 0 ? "Đang lập" : String(rawStatus ?? ""));
 
           return {
             ...r,
@@ -100,10 +102,11 @@ export default function StockOutPage() {
             SubconOf: r.SubconOf ?? r.subconOf,
           };
         });
-        setIssues(mapped);
-      }
+      setIssues(mapped);
+      return mapped;
     } catch (e) {
       console.error("Lỗi tải danh sách xuất kho:", e);
+      return [];
     } finally {
       setLoading(false);
     }
@@ -155,6 +158,27 @@ export default function StockOutPage() {
     handleCloseEditTab();
   };
 
+  const handleUpdateEditingIssue = async (updated: StockOutIssue) => {
+    setEditingIssue(updated);
+    const updatedId =
+      updated.TransactionId ?? (updated as any).Id ?? updated.id;
+    const refreshedIssues = await fetchIssues(searchKeyword.trim(), { skipCache: true });
+    const refreshedIssue = refreshedIssues.find((issue) => {
+      const issueId = issue.TransactionId ?? (issue as any).Id ?? issue.id;
+      return String(issueId) === String(updatedId);
+    });
+
+    if (refreshedIssue) {
+      setEditingIssue((current) => {
+        if (!current) return current;
+        const currentId =
+          current.TransactionId ?? (current as any).Id ?? current.id;
+        if (String(currentId) !== String(updatedId)) return current;
+        return { ...current, ...refreshedIssue, items: current.items };
+      });
+    }
+  };
+
   const warehouseOptions = useMemo(() => {
     const map = new Map<string, string>();
     warehouseList.forEach((w: any) => {
@@ -198,7 +222,7 @@ export default function StockOutPage() {
     });
   }, [issues, searchKeyword, selectedWarehouseFilter, selectedStatusFilter]);
 
-  const renderType = (type: string) => {
+  const renderType = useCallback((type: string) => {
     switch (type) {
       case "CONSTRUCTION":
         return t.issue.typeConstruction;
@@ -211,7 +235,7 @@ export default function StockOutPage() {
       default:
         return type || t.issue.typeOther;
     }
-  };
+  }, [t]);
 
   const baseColumns: (ColumnType<StockOutIssue> & { cannotHide?: boolean })[] = useMemo(
     () => [
@@ -341,7 +365,7 @@ export default function StockOutPage() {
         render: () => null,
       },
     ],
-    [t, language]
+    [t, language, renderType]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns({
@@ -359,7 +383,7 @@ export default function StockOutPage() {
           editingIssue={editingIssue}
           onSave={handleSaveIssue}
           onDelete={handleDelete}
-          onUpdateEditingIssue={setEditingIssue}
+          onUpdateEditingIssue={handleUpdateEditingIssue}
         />
       </ErpDetailContainer>
     );

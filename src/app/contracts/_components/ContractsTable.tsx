@@ -292,11 +292,13 @@ export default function ContractsTable({
                   cancelText={t.common.cancel}
                   okButtonProps={{ danger: true }}
                 >
-                  <ActionIconButton
-                    action="delete"
-                    tooltip={t.common.delete}
-                    size="small"
-                  />
+                  <span>
+                    <ActionIconButton
+                      action="delete"
+                      tooltip={t.common.delete}
+                      size="small"
+                    />
+                  </span>
                 </Popconfirm>
               )}
             </Space>
@@ -516,7 +518,7 @@ export default function ContractsTable({
         components={{ header: { cell: ResizableTitle } }}
         dataSource={filteredContracts}
         columns={mergedColumns}
-        rowKey={(record, index) => record.ContractId ?? record.ContractID ?? record.Id ?? record.ID ?? record.ContractCode ?? record.Code ?? `contract_${index}`}
+        rowKey={(record) => record.ContractId ?? record.ContractID ?? record.Id ?? record.ID ?? record.ContractCode ?? record.Code ?? JSON.stringify(record)}
         loading={loading}
         scroll={{ x: scrollX, y: "100%" }}
         onRow={(record) => ({

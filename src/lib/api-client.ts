@@ -25,7 +25,7 @@ export const apiClient = axios.create({
 function redirectToLoginIfNeeded() {
   clearSession();
   if (IS_BROWSER && window.location.pathname !== "/login") {
-    window.location.href = "/login";
+    window.location.href = new URL("/login", window.location.origin).toString();
   }
 }
 
@@ -34,14 +34,6 @@ apiClient.interceptors.response.use(
   (error) => {
     const status = error?.response?.status;
     if (status === 401) {
-      const errData = error?.response?.data;
-      const errMsg =
-        errData?.Message ||
-        errData?.message ||
-        errData?.error ||
-        (Array.isArray(errData?.Errors)
-          ? errData.Errors.map((e: any) => e?.Explanation || e?.Message).filter(Boolean).join(" ")
-          : "");
       if (!error.config?.preserveSessionOnUnauthorized) {
         redirectToLoginIfNeeded();
       }

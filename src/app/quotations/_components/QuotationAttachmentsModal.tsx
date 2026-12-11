@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import ErpAttachmentsModal, { AttachmentFolderKey } from "@/components/common/ErpAttachmentsModal";
 import { AttachmentFile } from "./types";
 import { useTranslation } from "@/locales/LanguageContext";

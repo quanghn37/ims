@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { message } from "antd";
+import { App } from "antd";
 import { extractApiList } from "@/lib/api-client";
 import { useTranslation } from "@/locales/LanguageContext";
 import { purchaseOrdersApi } from "../api";
@@ -15,6 +15,7 @@ export function useOrderWorkflow({
   selectedOrder: any;
   fetchOrderDrawerItems: (contractId: any) => Promise<void>;
 }) {
+  const { message } = App.useApp();
   const { language } = useTranslation();
   const [isWorkflowDrawerOpen, setIsWorkflowDrawerOpen] = useState(false);
   const [workflowData, setWorkflowData] = useState<any[]>([]);

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { Drawer, message } from "antd";
 import { IconGitBranch } from "@tabler/icons-react";
 import { useTranslation } from "@/locales/LanguageContext";
@@ -194,7 +194,7 @@ export default function ContractWorkflowDrawer({
       width="54vw"
       open={open}
       onClose={onClose}
-      bodyStyle={{ padding: "20px 24px", background: "#fbfcfc" }}
+      styles={{ body: { padding: "20px 24px", background: "#fbfcfc" } }}
     >
       {/* THÔNG TIN TỔNG QUAN HỢP ĐỒNG */}
       <div style={{ marginBottom: 20 }}>

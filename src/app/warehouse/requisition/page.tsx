@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Table,
   Button,
@@ -43,6 +43,8 @@ export default function MaterialRequisitionPage() {
     pageSize: 20,
     total: 0,
   });
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   const [isEditTabOpen, setIsEditTabOpen] = useState(false);
   const [editingRequisition, setEditingRequisition] = useState<MaterialRequisition | null>(null);
@@ -51,7 +53,12 @@ export default function MaterialRequisitionPage() {
   // Load data from API: api/get-inventory-transaction?DisplayMode=Request
   // ---------------------------------------------------------------------------
   const fetchRequisitions = useCallback(
-    async (page = 1, pageSize = 20, keyword = "") => {
+    async (
+      page = 1,
+      pageSize = 20,
+      keyword = "",
+      options?: { skipCache?: boolean }
+    ) => {
       setLoading(true);
       try {
         const data = await warehouseApi.getInventoryTransactions({
@@ -60,7 +67,7 @@ export default function MaterialRequisitionPage() {
           Keyword: keyword,
           PageNum: page,
           PageSize: pageSize,
-        });
+        }, options);
 
         const list = extractApiList<any>(data);
         const totalRows = extractTotalRows(data);
@@ -83,7 +90,7 @@ export default function MaterialRequisitionPage() {
           // Chuẩn hóa Status & StatusName theo API (Status = 0 là Đang lập)
           const rawStatus = r.Status !== undefined && r.Status !== null ? r.Status : r.StatusCode;
           const statusNum = rawStatus !== undefined && rawStatus !== null && !isNaN(Number(rawStatus)) ? Number(rawStatus) : 0;
-          const statusName = r.StatusName || r.ApprovalStatusName || (statusNum === 0 ? "Đang lập" : String(rawStatus ?? ""));
+          const statusName = r.ApprovalStatusName || r.StatusName || (statusNum === 0 ? "Đang lập" : String(rawStatus ?? ""));
           const priority = r.Priority || r.priority || "NORMAL";
 
           return {
@@ -142,9 +149,11 @@ export default function MaterialRequisitionPage() {
           pageSize,
           total: totalRows || mapped.length,
         });
+        return mapped;
       } catch (err: any) {
         console.error("Lỗi khi tải danh sách phiếu yêu cầu xuất:", err);
         message.error(err?.message || "Không thể tải danh sách phiếu yêu cầu xuất");
+        return [];
       } finally {
         setLoading(false);
       }
@@ -153,8 +162,8 @@ export default function MaterialRequisitionPage() {
   );
 
   useEffect(() => {
-    fetchRequisitions(1, pagination.pageSize, "");
-  }, [fetchRequisitions]);
+    fetchRequisitions(1, pageSize, "");
+  }, [fetchRequisitions, pageSize]);
 
   // Tải danh sách kho thực tế từ API
   useEffect(() => {
@@ -254,7 +263,7 @@ export default function MaterialRequisitionPage() {
         width: 50,
         align: "center",
         cannotHide: true,
-        render: (_, __, index) => (pagination.current - 1) * pagination.pageSize + index + 1,
+        render: (_, __, index) => (currentPage - 1) * pageSize + index + 1,
       },
       {
         title: t.requisition.code,
@@ -380,7 +389,7 @@ export default function MaterialRequisitionPage() {
         render: () => null,
       },
     ],
-    [pagination.current, pagination.pageSize, t, language]
+    [currentPage, pageSize, t, language]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns({
@@ -397,11 +406,35 @@ export default function MaterialRequisitionPage() {
           onClose={handleCloseEditTab}
           editingRequisition={editingRequisition}
           onSave={handleSaveRequisition}
-          onUpdateEditingRequisition={(updated) => {
+          onUpdateEditingRequisition={async (updated) => {
             setEditingRequisition(updated);
             setRequisitions((prev) =>
               prev.map((r) => (r.id === updated.id ? updated : r))
             );
+            const refreshedRequisitions = await fetchRequisitions(
+              pagination.current,
+              pagination.pageSize,
+              searchKeyword.trim(),
+              { skipCache: true }
+            );
+            const updatedId =
+              (updated as any).TransactionId ?? (updated as any).Id ?? updated.id;
+            const refreshedRequisition = refreshedRequisitions.find((requisition) => {
+              const requisitionId =
+                (requisition as any).TransactionId ??
+                (requisition as any).Id ??
+                requisition.id;
+              return String(requisitionId) === String(updatedId);
+            });
+            if (refreshedRequisition) {
+              setEditingRequisition((current) => {
+                if (!current) return current;
+                const currentId =
+                  (current as any).TransactionId ?? (current as any).Id ?? current.id;
+                if (String(currentId) !== String(updatedId)) return current;
+                return { ...current, ...refreshedRequisition, items: current.items };
+              });
+            }
           }}
           onDelete={async (req: any) => {
             await handleDelete(req.id);

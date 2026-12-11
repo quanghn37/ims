@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Table,
   Input,
@@ -83,6 +83,8 @@ export default function OrderProcessingPage() {
     pageSize: 20,
     total: 0,
   });
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Modal xác nhận hủy gọi API POST api/cancel-purchaserorder-item
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
@@ -204,56 +206,65 @@ export default function OrderProcessingPage() {
     return String(record.ContractId ?? record.ContractCode ?? "");
   };
 
-  const handleAutoSelectCancelItem = (record: PendingPoCancelItem) => {
-    const key = getPoRowKey(record);
-    const targetPoId = getPoGroupId(record);
+  const handleAutoSelectCancelItem = useCallback(
+    (record: PendingPoCancelItem) => {
+      const key = getPoRowKey(record);
+      const targetPoId = getPoGroupId(record);
 
-    setSelectedRowKeys((prev) => {
-      const selectedItem = items.find((item) => prev.includes(getPoRowKey(item)));
-      const selectedPoId = selectedItem ? getPoGroupId(selectedItem) : "";
+      setSelectedRowKeys((prev) => {
+        const selectedItem = items.find((item) => prev.includes(getPoRowKey(item)));
+        const selectedPoId = selectedItem ? getPoGroupId(selectedItem) : "";
 
-      if (selectedPoId && targetPoId && selectedPoId !== targetPoId) {
-        return [key];
-      }
+        if (selectedPoId && targetPoId && selectedPoId !== targetPoId) {
+          return [key];
+        }
 
-      return prev.includes(key) ? prev : [...prev, key];
-    });
-  };
+        return prev.includes(key) ? prev : [...prev, key];
+      });
+    },
+    [items]
+  );
 
   // Cập nhật SL Hủy (ràng buộc <= SL còn lại)
-  const handleCancelQntyChange = (record: PendingPoCancelItem, val: number | null) => {
-    const key = getPoRowKey(record);
-    const targetItem = items.find((item) => getPoRowKey(item) === key);
-    const remaining = Math.max(0, Number(targetItem?.Remaining_Qnty ?? 0));
-    let nextVal = val !== null && val !== undefined ? Number(val) : 0;
-    if (nextVal < 0) nextVal = 0;
-    if (targetItem && nextVal > remaining) {
-      message.warning(
-        isEn
-          ? `Cancel quantity (${nextVal}) cannot exceed remaining quantity (${remaining})!`
-          : `Số lượng hủy (${nextVal}) không được vượt quá số lượng còn lại (${remaining})!`
-      );
-      nextVal = remaining;
-    }
+  const handleCancelQntyChange = useCallback(
+    (record: PendingPoCancelItem, val: number | null) => {
+      const key = getPoRowKey(record);
+      const targetItem = items.find((item) => getPoRowKey(item) === key);
+      const remaining = Math.max(0, Number(targetItem?.Remaining_Qnty ?? 0));
+      let nextVal = val !== null && val !== undefined ? Number(val) : 0;
+      if (nextVal < 0) nextVal = 0;
+      if (targetItem && nextVal > remaining) {
+        message.warning(
+          isEn
+            ? `Cancel quantity (${nextVal}) cannot exceed remaining quantity (${remaining})!`
+            : `Số lượng hủy (${nextVal}) không được vượt quá số lượng còn lại (${remaining})!`
+        );
+        nextVal = remaining;
+      }
 
-    setItems((prev) =>
-      prev.map((item) =>
-        getPoRowKey(item) === key ? { ...item, Cancel_Qnty: nextVal } : item
-      )
-    );
-    handleAutoSelectCancelItem(targetItem || record);
-  };
+      setItems((prev) =>
+        prev.map((item) =>
+          getPoRowKey(item) === key ? { ...item, Cancel_Qnty: nextVal } : item
+        )
+      );
+      handleAutoSelectCancelItem(targetItem || record);
+    },
+    [items, isEn, handleAutoSelectCancelItem]
+  );
 
   // Cập nhật Lý do Hủy
-  const handleCancelReasonChange = (record: PendingPoCancelItem, val: string) => {
-    const key = getPoRowKey(record);
-    setItems((prev) =>
-      prev.map((item) =>
-        getPoRowKey(item) === key ? { ...item, CancelReason: val } : item
-      )
-    );
-    handleAutoSelectCancelItem(record);
-  };
+  const handleCancelReasonChange = useCallback(
+    (record: PendingPoCancelItem, val: string) => {
+      const key = getPoRowKey(record);
+      setItems((prev) =>
+        prev.map((item) =>
+          getPoRowKey(item) === key ? { ...item, CancelReason: val } : item
+        )
+      );
+      handleAutoSelectCancelItem(record);
+    },
+    [handleAutoSelectCancelItem]
+  );
 
   const selectedItems = useMemo(
     () => items.filter((item) => selectedRowKeys.includes(getPoRowKey(item))),
@@ -452,44 +463,50 @@ export default function OrderProcessingPage() {
     );
   }, [selectableDisplayedItems, selectedRowKeys, isAllCurrentPageSelected]);
 
-  const handleToggleSelectRow = (record: PendingPoCancelItem, checked: boolean) => {
-    const key = getPoRowKey(record);
-    if (!checked) {
-      setSelectedRowKeys((prev) => prev.filter((k) => k !== key));
-      return;
-    }
+  const handleToggleSelectRow = useCallback(
+    (record: PendingPoCancelItem, checked: boolean) => {
+      const key = getPoRowKey(record);
+      if (!checked) {
+        setSelectedRowKeys((prev) => prev.filter((k) => k !== key));
+        return;
+      }
 
-    if (activeSelectedPoId) {
-      const rowPoId = getPoGroupId(record);
-      if (rowPoId && activeSelectedPoId !== rowPoId) {
+      if (activeSelectedPoId) {
+        const rowPoId = getPoGroupId(record);
+        if (rowPoId && activeSelectedPoId !== rowPoId) {
+          message.warning(
+            isEn
+              ? `You can only select items from the same purchase order (${activeSelectedPoLabel})!`
+              : `Chỉ được chọn hủy các dòng vật tư trong cùng 1 đơn hàng (${activeSelectedPoLabel})!`
+          );
+          return;
+        }
+      }
+
+      setSelectedRowKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    },
+    [activeSelectedPoId, activeSelectedPoLabel, isEn]
+  );
+
+  const handleToggleSelectAll = useCallback(
+    (checked: boolean) => {
+      const targetKeys = selectableDisplayedItems.map(getPoRowKey);
+      if (!checked) {
+        setSelectedRowKeys((prev) => prev.filter((k) => !targetKeys.includes(k)));
+        return;
+      }
+      if (targetKeys.length === 0) {
         message.warning(
           isEn
-            ? `You can only select items from the same purchase order (${activeSelectedPoLabel})!`
-            : `Chỉ được chọn hủy các dòng vật tư trong cùng 1 đơn hàng (${activeSelectedPoLabel})!`
+            ? "Please filter by 1 PO or select 1 item first to select all items of that PO!"
+            : "Vui lòng lọc theo 1 đơn hàng PO hoặc chọn trước 1 dòng để chọn tất cả dòng của PO đó!"
         );
         return;
       }
-    }
-
-    setSelectedRowKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
-  };
-
-  const handleToggleSelectAll = (checked: boolean) => {
-    const targetKeys = selectableDisplayedItems.map(getPoRowKey);
-    if (!checked) {
-      setSelectedRowKeys((prev) => prev.filter((k) => !targetKeys.includes(k)));
-      return;
-    }
-    if (targetKeys.length === 0) {
-      message.warning(
-        isEn
-          ? "Please filter by 1 PO or select 1 item first to select all items of that PO!"
-          : "Vui lòng lọc theo 1 đơn hàng PO hoặc chọn trước 1 dòng để chọn tất cả dòng của PO đó!"
-      );
-      return;
-    }
-    setSelectedRowKeys((prev) => Array.from(new Set([...prev, ...targetKeys])));
-  };
+      setSelectedRowKeys((prev) => Array.from(new Set([...prev, ...targetKeys])));
+    },
+    [selectableDisplayedItems, isEn]
+  );
 
   const rawColumns: (ColumnType<PendingPoCancelItem> & { cannotHide?: boolean })[] = useMemo(
     () => [
@@ -540,7 +557,7 @@ export default function OrderProcessingPage() {
         align: "center",
         cannotHide: true,
         render: (_val, record, index) =>
-          record.RowNum ?? (pagination.current - 1) * pagination.pageSize + index + 1,
+          record.RowNum ?? (currentPage - 1) * pageSize + index + 1,
       },
       {
         title: t.table?.warehouse || (isEn ? "Warehouse" : "Kho nhập"),
@@ -589,7 +606,7 @@ export default function OrderProcessingPage() {
         ),
       },
       {
-        title: isEn ? "Budget Code / Item" : "Mã ngân sách / Hạng mục",
+        title: "OrgCode / OrgName",
         dataIndex: "OrgName",
         key: "OrgName",
         width: 285,
@@ -688,7 +705,6 @@ export default function OrderProcessingPage() {
         width: 125,
         align: "right",
         render: (val: any, record: PendingPoCancelItem) => {
-          const key = getPoRowKey(record);
           return (
             <InputNumber
               size="small"
@@ -717,7 +733,6 @@ export default function OrderProcessingPage() {
         key: "CancelReason",
         width: 210,
         render: (val: string, record: PendingPoCancelItem) => {
-          const key = getPoRowKey(record);
           return (
             <Input
               placeholder={isEn ? "Cancel reason..." : "Lý do hủy..."}
@@ -732,14 +747,19 @@ export default function OrderProcessingPage() {
       },
     ],
     [
-      pagination.current,
-      pagination.pageSize,
+      currentPage,
+      pageSize,
       selectedRowKeys,
       isAllCurrentPageSelected,
       isSomeCurrentPageSelected,
       selectableDisplayedItems.length,
       activeSelectedPoId,
       activeSelectedPoLabel,
+      handleAutoSelectCancelItem,
+      handleCancelQntyChange,
+      handleCancelReasonChange,
+      handleToggleSelectAll,
+      handleToggleSelectRow,
       t,
       isEn,
     ]

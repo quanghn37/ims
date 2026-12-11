@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Select } from "antd";
 import type { SelectProps } from "antd";
 import { CaretDownOutlined } from "@ant-design/icons";
@@ -32,6 +32,7 @@ export default function PaymentTermSelect({
   variant = "borderless",
   style,
   dropdownStyle,
+  styles,
   ...restProps
 }: PaymentTermSelectProps) {
   const { paymentTerms, loading, findTerm } = usePaymentTerms(true);
@@ -101,7 +102,18 @@ export default function PaymentTermSelect({
         placeholder={placeholder}
         suffixIcon={<CaretDownOutlined style={{ fontSize: 10, color: "#94a3b8" }} />}
         popupMatchSelectWidth={false}
-        dropdownStyle={{ minWidth: 380, maxWidth: 540, ...dropdownStyle }}
+        styles={{
+          ...styles,
+          popup: {
+            ...styles?.popup,
+            root: {
+              minWidth: 380,
+              maxWidth: 540,
+              ...dropdownStyle,
+              ...styles?.popup?.root,
+            },
+          },
+        }}
         style={{
           padding: 0,
           width: "100%",

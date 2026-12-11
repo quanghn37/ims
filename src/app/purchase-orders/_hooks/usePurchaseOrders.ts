@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { message } from "antd";
+import { App } from "antd";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { useColumnFiltering } from "@/lib/table-utils";
 import { getStatusLabel } from "@/config/statusConfig";
@@ -40,6 +40,7 @@ const getOrderSearchValues = (order: any) => [
 ];
 
 export function usePurchaseOrders(enabled = true) {
+  const { message } = App.useApp();
   const [orders, setOrders] = useState<ContractItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -86,7 +87,7 @@ export function usePurchaseOrders(enabled = true) {
     } finally {
       setLoading(false);
     }
-  }, [searchKeyword]);
+  }, [message, searchKeyword]);
 
   useEffect(() => {
     if (!enabled) return;

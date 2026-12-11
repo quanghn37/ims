@@ -1,8 +1,10 @@
 import { getFeatureData, postFeatureData, postFeatureForm } from "@/lib/feature-api";
 
 export const warehouseApi = {
-  getInventoryTransactions: <T = any>(params: Record<string, any>) =>
-    getFeatureData<T>("api/get-inventory-transaction", params),
+  getInventoryTransactions: <T = any>(
+    params: Record<string, any>,
+    options?: { skipCache?: boolean; ttlMs?: number; timeoutMs?: number }
+  ) => getFeatureData<T>("api/get-inventory-transaction", params, options),
 
   getInventorySubmissions: <T = any>(params: Record<string, any>) =>
     getFeatureData<T>("api/get-inventory-submission", params),

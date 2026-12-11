@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useMemo, useEffect } from "react";
+import { useMemo, useEffect } from "react";
 import { Button } from "antd";
 import { AppstoreOutlined } from "@ant-design/icons";
 import BaseLovModal from "@/components/lov/BaseLovModal";
@@ -37,7 +37,7 @@ export default function ItemLovModal({
       setItemSearchInput("");
       onSearchItems("");
     }
-  }, [open]);
+  }, [open, onSearchItems, setItemSearchInput]);
 
   const columns = useMemo(
     () => [
@@ -124,7 +124,7 @@ export default function ItemLovModal({
       width={860}
       primaryColor="#008f89"
       zIndex={zIndex}
-      rowKey={(r, idx) => r.MaterialId ?? r.ItemId ?? r.Id ?? `mat_${idx}`}
+      rowKey={(r) => r.MaterialId ?? r.ItemId ?? r.Id ?? r.ItemCode ?? JSON.stringify(r)}
     />
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Modal,
   Form,
@@ -408,9 +408,8 @@ export default function ContractCostFormModal({
         onCancel={onCancel}
         width={1060}
         centered
-        wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
         style={{ maxWidth: "calc(100vw - 120px)" }}
-        destroyOnClose={false}
+        destroyOnHidden={false}
         title={
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span
@@ -435,6 +434,7 @@ export default function ContractCostFormModal({
           </div>
         }
         styles={{
+          wrapper: { paddingLeft: 60, boxSizing: "border-box" },
           header: {
             borderBottom: "1px solid #e2e8f0",
             paddingBottom: 12,
@@ -665,16 +665,16 @@ export default function ContractCostFormModal({
               </Col>
             </Row>
 
-            {/* HÀNG 2: Mã ngân sách | Hạng mục ngân sách */}
+            {/* HÀNG 2: OrgCode | OrgName */}
             <Row gutter={16}>
               <Col span={9}>
                 <Form.Item
                   name="orgCode"
-                  label={isEn ? "Budget Code" : "Mã ngân sách"}
+                  label="OrgCode"
                   rules={[
                     {
                       required: true,
-                      message: isEn ? "Select Budget Code" : "Vui lòng chọn Mã ngân sách",
+                      message: isEn ? "Select OrgCode" : "Vui lòng chọn OrgCode",
                     },
                   ]}
                 >
@@ -682,7 +682,7 @@ export default function ContractCostFormModal({
                     showSearch
                     allowClear
                     loading={loadingOrgs}
-                    placeholder={isEn ? "Select Budget Code..." : "Chọn Mã ngân sách..."}
+                    placeholder={isEn ? "Select OrgCode..." : "Chọn OrgCode..."}
                     onChange={handleOrgCodeChange}
                     optionLabelProp="label"
                     popupMatchSelectWidth={false}
@@ -723,11 +723,11 @@ export default function ContractCostFormModal({
               </Col>
 
               <Col span={15}>
-                <Form.Item name="orgName" label={isEn ? "Budget Item" : "Hạng mục ngân sách"}>
+                <Form.Item name="orgName" label="OrgName">
                   <Input
                     readOnly
                     className="erp-readonly-box"
-                    placeholder={isEn ? "Auto-filled by Budget Code" : "Tự động hiển thị theo Mã ngân sách"}
+                    placeholder={isEn ? "Auto-filled by OrgCode" : "Tự động hiển thị theo OrgCode"}
                   />
                 </Form.Item>
               </Col>

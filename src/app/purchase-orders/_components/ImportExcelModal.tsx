@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { Modal, Button, Upload, Typography } from "antd";
 import { UploadOutlined, FileExcelOutlined } from "@ant-design/icons";
 import { useTranslation } from "@/locales/LanguageContext";

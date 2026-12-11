@@ -819,7 +819,7 @@ export default function ContractCostModal({
         ),
       },
       {
-        title: isEn ? "Budget Code" : "Mã ngân sách",
+        title: "OrgCode",
         dataIndex: "orgCode",
         key: "orgCode",
         width: 110,
@@ -837,7 +837,7 @@ export default function ContractCostModal({
         ),
       },
       {
-        title: isEn ? "Budget Item" : "Hạng mục ngân sách",
+        title: "OrgName",
         dataIndex: "orgName",
         key: "orgName",
         width: 150,
@@ -1217,9 +1217,9 @@ export default function ContractCostModal({
         onCancel={onCancel}
         width={1280}
         centered
-        wrapStyle={{ paddingLeft: 60, boxSizing: "border-box" }}
         style={{ maxWidth: "calc(100vw - 100px)" }}
         styles={{
+          wrapper: { paddingLeft: 60, boxSizing: "border-box" },
           body: { padding: 0 },
         }}
         title={

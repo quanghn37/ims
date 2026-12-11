@@ -427,7 +427,7 @@ export default function QuotationsTable({
         components={{ header: { cell: ResizableTitle } }}
         dataSource={filteredQuotations}
         columns={mergedColumns}
-        rowKey={(record, index) => record.ContractId ?? record.ContractCode ?? `quotation_${index}`}
+        rowKey={(record) => record.ContractId ?? record.ContractCode ?? JSON.stringify(record)}
         loading={loading}
         scroll={{ x: scrollX, y: "100%" }}
         onRow={(record) => ({
@@ -459,13 +459,15 @@ export default function QuotationsTable({
         trigger="click"
         placement="bottomLeft"
         arrow={false}
-        destroyTooltipOnHide
-        overlayStyle={{ zIndex: 1050 }}
-        overlayInnerStyle={{
-          padding: 0,
-          borderRadius: 10,
-          overflow: "hidden",
-          boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.04)",
+        destroyOnHidden
+        styles={{
+          root: { zIndex: 1050 },
+          body: {
+            padding: 0,
+            borderRadius: 10,
+            overflow: "hidden",
+            boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.04)",
+          },
         }}
         content={
           openFilterKey && activeColumnMeta ? (

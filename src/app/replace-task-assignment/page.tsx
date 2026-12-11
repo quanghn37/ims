@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Row, Col, Button, Select, message } from "antd";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { App, Row, Col, Button, Select } from "antd";
 import dynamic from "next/dynamic";
 import {
   IconCopyCheck,
@@ -25,6 +25,7 @@ const MainContractLovModal = dynamic(
 
 export default function ReplaceTaskAssignmentPage() {
   const { t } = useTranslation();
+  const { message } = App.useApp();
   // Danh sách user khởi tạo dùng chung cho các dropdown
   const [initialUsers, setInitialUsers] = useState<ClientUserItem[]>([]);
 
@@ -100,7 +101,7 @@ export default function ReplaceTaskAssignmentPage() {
         setLoadingMainContracts(false);
       }
     },
-    [t.replaceTaskAssignment.loadMainContractsError]
+    [message, t.replaceTaskAssignment.loadMainContractsError]
   );
 
   const openMainContractLov = useCallback(

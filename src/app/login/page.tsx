@@ -9,7 +9,6 @@ import {
   IconLogin,
 } from "@tabler/icons-react";
 import { useAuth } from "@/lib/auth-context";
-import { useRouter } from "next/navigation";
 import { erpPost } from "@/lib/api-client";
 import { useTranslation } from "@/locales/LanguageContext";
 
@@ -24,7 +23,6 @@ export default function LoginPage() {
   const [forgotLoading, setForgotLoading] = useState(false);
 
   const { login } = useAuth();
-  const router = useRouter();
 
   React.useEffect(() => {
     form.setFieldsValue({ language });
@@ -37,7 +35,7 @@ export default function LoginPage() {
       setLanguage(selectedLang);
       const success = await login(values.email, values.password, selectedLang);
       if (success) {
-        router.push("/quotations");
+        window.location.assign(new URL("/quotations", window.location.origin).toString());
       }
     } finally {
       setLoading(false);

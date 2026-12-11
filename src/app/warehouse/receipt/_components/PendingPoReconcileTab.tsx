@@ -89,6 +89,8 @@ export default function PendingPoReconcileTab({
     pageSize: 20,
     total: 0,
   });
+  const currentPage = pagination.current;
+  const currentPageSize = pagination.pageSize;
 
   // Checkbox lựa chọn 1 hoặc nhiều dòng
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -136,10 +138,10 @@ export default function PendingPoReconcileTab({
   // ---------------------------------------------------------------------------
   const fetchPendingItems = useCallback(
     async (
-      page = 1,
-      pageSize = 20,
-      whFilter: string | number = selectedWarehouseFilter,
-      search: string = searchKeyword
+      page: number,
+      pageSize: number,
+      whFilter: string | number,
+      search: string
     ) => {
       const requestId = ++pendingRequestIdRef.current;
       setLoading(true);
@@ -190,15 +192,15 @@ export default function PendingPoReconcileTab({
         }
       }
     },
-    [selectedWarehouseFilter, searchKeyword, isEn]
+    [isEn]
   );
 
   useEffect(() => {
-    fetchPendingItems(1, pagination.pageSize);
+    fetchPendingItems(1, 20, "ALL", "");
     return () => {
       pendingRequestIdRef.current += 1;
     };
-  }, []); // Initial load
+  }, [fetchPendingItems]);
 
   const handleSearch = () => {
     setSelectedRowKeys([]);
@@ -222,7 +224,7 @@ export default function PendingPoReconcileTab({
   };
 
   // Cập nhật giá trị số lượng gợi ý nhập (ràng buộc <= SL còn lại)
-  const handleSuggestedQntyChange = (key: string, val: number | null) => {
+  const handleSuggestedQntyChange = useCallback((key: string, val: number | null) => {
     const targetItem = items.find((item) => getPendingPoRowKey(item) === key);
     const remaining = Math.max(0, Number(targetItem?.Remaining_Qnty ?? 0));
     let nextVal = val !== null && val !== undefined ? Number(val) : 0;
@@ -247,10 +249,10 @@ export default function PendingPoReconcileTab({
         return item;
       })
     );
-  };
+  }, [items, isEn]);
 
   // Cập nhật giá trị ghi chú
-  const handleRemarksChange = (key: string, val: string) => {
+  const handleRemarksChange = useCallback((key: string, val: string) => {
     setItems((prev) =>
       prev.map((item) => {
         if (getPendingPoRowKey(item) === key) {
@@ -262,7 +264,7 @@ export default function PendingPoReconcileTab({
         return item;
       })
     );
-  };
+  }, []);
 
   // ---------------------------------------------------------------------------
   // Bấm nút "Tạo Phiếu Nhập" gọi POST api/create-inventory-receipt
@@ -445,14 +447,14 @@ export default function PendingPoReconcileTab({
     );
   }, [eligibleForSelectAll, selectedRowKeys, isAllCurrentPageSelected]);
 
-  const handleToggleSelectAll = (checked: boolean) => {
+  const handleToggleSelectAll = useCallback((checked: boolean) => {
     const targetKeys = eligibleForSelectAll.map(getPendingPoRowKey);
     if (checked) {
       setSelectedRowKeys((prev) => Array.from(new Set([...prev, ...targetKeys])));
     } else {
       setSelectedRowKeys((prev) => prev.filter((k) => !targetKeys.includes(String(k))));
     }
-  };
+  }, [eligibleForSelectAll]);
 
   // ---------------------------------------------------------------------------
   // Table Columns Definition
@@ -525,7 +527,7 @@ export default function PendingPoReconcileTab({
         align: "center",
         cannotHide: true,
         render: (_val, record, index) =>
-          record.RowNum ?? (pagination.current - 1) * pagination.pageSize + index + 1,
+          record.RowNum ?? (currentPage - 1) * currentPageSize + index + 1,
       },
       {
         title: t.table?.warehouse || (isEn ? "Warehouse" : "Kho nhập"),
@@ -580,73 +582,64 @@ export default function PendingPoReconcileTab({
         ),
       },
       {
-        title: isEn ? "Budget Code" : "Mã ngân sách",
-        dataIndex: "Orgcode",
-        key: "OrgCode",
-        width: 110,
-        render: (val: any, record: PendingPoItem) => {
-          const raw = String(
-            val || record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
-          ).trim();
-          const orgCode = raw.includes(" - ") ? raw.split(" - ")[0].trim() : raw;
-          return (
-            <span
-              style={{
-                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                color: orgCode ? "#1e293b" : "#94A3B8",
-                fontSize: 12.5,
-              }}
-            >
-              {orgCode || "---"}
-            </span>
-          );
-        },
-      },
-      {
-        title: isEn ? "Budget Item" : "Hạng mục ngân sách",
+        title: "OrgName",
         dataIndex: "OrgName",
         key: "OrgName",
-        width: 170,
+        width: 280,
         render: (val: any, record: PendingPoItem) => {
           const raw = String(
             record.Orgcode || record.OrgCode || record.WBS || record.Wbs || ""
           ).trim();
+          const orgCode = raw.includes(" - ") ? raw.split(" - ")[0].trim() : raw;
           let orgName = val || record.OrgName || record.Orgname || record.BudgetDescription || "";
           if (!orgName && raw.includes(" - ")) {
             orgName = raw.split(" - ").slice(1).join(" - ").trim();
           }
           return (
-            <span style={{ color: orgName ? "#123443" : "#94A3B8", fontSize: 12.5 }} title={orgName}>
-              {orgName || "---"}
-            </span>
+            <div title={orgName || undefined}>
+              <div style={{ color: orgName ? "#123443" : "#94A3B8", fontSize: 12.5 }}>
+                {orgName || "---"}
+              </div>
+              <div
+                style={{
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  color: orgCode ? "#1e293b" : "#94A3B8",
+                  fontSize: 11,
+                  marginTop: 2,
+                }}
+              >
+                {orgCode || "---"}
+              </div>
+            </div>
           );
         },
-      },
-      {
-        title: t.table?.itemCode || (isEn ? "Item Code" : "Mã VT"),
-        dataIndex: "ItemCode",
-        key: "ItemCode",
-        width: 135,
-        render: (val: string) => (
-          <span
-            style={{
-              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-              color: val ? "#1e293b" : "#94A3B8",
-              fontSize: 12.5,
-            }}
-          >
-            {val || "---"}
-          </span>
-        ),
       },
       {
         title: t.table?.itemName || (isEn ? "Item Name" : "Tên vật tư"),
         dataIndex: "ItemName",
         key: "ItemName",
-        width: 240,
-        render: (text: string) => (
-          <span style={{ color: "#123443", fontSize: 12.5 }}>{text || "---"}</span>
-        ),
+        width: 375,
+        render: (text: string, record: PendingPoItem) => {
+          const itemName = text || record.Description || "";
+          const itemCode = record.ItemCode || record.SystemCode || record.MaterialId || "";
+          return (
+            <div title={itemName || undefined}>
+              <div style={{ color: itemName ? "#123443" : "#94A3B8", fontSize: 12.5 }}>
+                {itemName || "---"}
+              </div>
+              <div
+                style={{
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  color: itemCode ? "#1e293b" : "#94A3B8",
+                  fontSize: 11,
+                  marginTop: 2,
+                }}
+              >
+                {itemCode || "---"}
+              </div>
+            </div>
+          );
+        },
       },
       {
         title: t.table?.unit || (isEn ? "Unit" : "ĐVT"),
@@ -732,8 +725,6 @@ export default function PendingPoReconcileTab({
       },
     ],
     [
-      pagination.current,
-      pagination.pageSize,
       selectedRowKeys,
       lockedPoKey,
       displayedUniquePoCount,
@@ -741,11 +732,16 @@ export default function PendingPoReconcileTab({
       isSomeCurrentPageSelected,
       t,
       isEn,
+      currentPage,
+      currentPageSize,
+      handleSuggestedQntyChange,
+      handleRemarksChange,
+      handleToggleSelectAll,
     ]
   );
 
   const { tableColumns, scrollX } = usePersistedTableColumns<PendingPoItem>({
-    tableKey: "warehouse_pending_po_table_v9",
+    tableKey: "warehouse_pending_po_table_v10",
     columns: rawColumns,
     defaultScrollX: 1950,
   });

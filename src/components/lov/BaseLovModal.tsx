@@ -22,7 +22,7 @@ export interface BaseLovModalProps<T = any> {
   dataSource: T[];
   loading: boolean;
   columns: any[];
-  rowKey?: (record: T, index?: number) => React.Key;
+  rowKey?: (record: T) => React.Key;
   width?: number;
   primaryColor?: string;
   pagination?: any;
@@ -68,12 +68,13 @@ export function BaseLovModal<T = any>({
     minColumnWidth: 60,
   });
 
-  const defaultRowKey = (record: any, index?: number): React.Key => {
+  const defaultRowKey = (record: any): React.Key => {
     if (typeof rowKey === "function") {
-      const key = rowKey(record, index);
+      const key = rowKey(record);
       if (key !== undefined && key !== null && key !== "") return key;
     }
     return (
+      record.key ??
       record.ClientId ??
       record.CompanyId ??
       record.ContractId ??
@@ -81,7 +82,13 @@ export function BaseLovModal<T = any>({
       record.WarehouseId ??
       record.Id ??
       record.id ??
-      `lov_item_${index ?? 0}`
+      record.MaterialId ??
+      record.ItemId ??
+      record.Code ??
+      record.ContractCode ??
+      record.ClientCode ??
+      record.WarehouseCode ??
+      JSON.stringify(record)
     );
   };
 
@@ -101,7 +108,7 @@ export function BaseLovModal<T = any>({
       centered
       style={{ maxWidth: "calc(100vw - 48px)" }}
       footer={null}
-      destroyOnClose
+      destroyOnHidden
       zIndex={zIndex}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 8 }}>

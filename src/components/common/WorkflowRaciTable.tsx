@@ -263,7 +263,7 @@ export const WorkflowRaciTable: React.FC<WorkflowRaciTableProps> = ({
         loading={loading}
         dataSource={dataSource}
         columns={columns}
-        rowKey={(r, index) => r.AssignmentId ?? r.RowNum ?? `wf_${index}`}
+        rowKey={(r) => r.AssignmentId ?? r.RowNum ?? JSON.stringify(r)}
         pagination={false}
         size="middle"
         onRow={(record) => ({

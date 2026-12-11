@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Button, Input, Select, DatePicker, Popover, Checkbox, message, Space } from "antd";
 import dayjs from "dayjs";
 import {
@@ -59,6 +59,7 @@ export default function SubmissionsPage() {
     role: "all",
     dateRange: undefined,
   });
+  const workTypeRef = useRef(filters.workType);
 
   // Trạng thái lọc đa chọn (Multi-select Checkbox)
   const [selectedStatusKeys, setSelectedStatusKeys] = useState<string[]>(["__ALL__"]);
@@ -120,6 +121,19 @@ export default function SubmissionsPage() {
     };
   }, []);
 
+  const fetchSubmissionsRef = useRef<
+    (
+      overrideWorkType?: string,
+      overrideDateRange?: [dayjs.Dayjs | null, dayjs.Dayjs | null] | null,
+      overrideContractId?: string,
+      overrideRole?: string
+    ) => Promise<void>
+  >(async () => {});
+
+  useEffect(() => {
+    workTypeRef.current = filters.workType;
+  }, [filters.workType]);
+
   // Tải danh mục Loại công việc từ backend & lấy ngày mặc định ban đầu
   useEffect(() => {
     let isMounted = true;
@@ -133,8 +147,9 @@ export default function SubmissionsPage() {
         });
         if (isMounted && data.length > 0) {
           setWorkTypes(data);
-          const currentExists = data.some((item) => item.Alias === filters.workType);
-          const defaultType = currentExists ? filters.workType : data[0].Alias;
+          const currentWorkType = workTypeRef.current;
+          const currentExists = data.some((item) => item.Alias === currentWorkType);
+          const defaultType = currentExists ? currentWorkType : data[0].Alias;
           if (!currentExists) {
             setFilters((prev) => ({ ...prev, workType: defaultType }));
           }
@@ -153,7 +168,7 @@ export default function SubmissionsPage() {
           } catch (_) {}
 
           if (isMounted) {
-            fetchSubmissions(defaultType, initDates);
+            fetchSubmissionsRef.current(defaultType, initDates);
           }
         }
       } catch (err) {
@@ -355,7 +370,20 @@ export default function SubmissionsPage() {
     } finally {
       setLoadingRows(false);
     }
-  }, [contracts, filters.contractId, filters.searchKeyword, filters.workType, filters.role, dateRange, language, isEn]);
+  }, [
+    contracts,
+    filters.contractId,
+    filters.searchKeyword,
+    filters.workType,
+    filters.role,
+    dateRange,
+    language,
+    isEn,
+    statusesWithRole,
+  ]);
+  useEffect(() => {
+    fetchSubmissionsRef.current = fetchSubmissions;
+  }, [fetchSubmissions]);
 
   // Options hiển thị cho Select Hợp đồng
   const contractOptions = useMemo(() => {
@@ -675,7 +703,7 @@ export default function SubmissionsPage() {
       }
       return true;
     });
-  }, [rows, filters, selectedStatusKeys, isAllSelected]);
+  }, [rows, filters, selectedStatusKeys, isAllSelected, availableStatuses]);
 
   // Thao tác Lưu phê duyệt
   const handleSave = () => {

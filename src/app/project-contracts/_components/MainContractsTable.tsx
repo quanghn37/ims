@@ -48,6 +48,8 @@ export default function MainContractsTable({
 }: MainContractsTableProps) {
   const { language } = useTranslation();
   const isEn = language === "en";
+  const currentPage = pagination.current;
+  const pageSize = pagination.pageSize;
 
   // Cấu hình các cột hiển thị
   const initialColumns: ColumnsType<MainContractItem> = useMemo(
@@ -59,7 +61,7 @@ export default function MainContractsTable({
         width: 50,
         align: "center",
         render: (_: any, __: any, index: number) =>
-          (pagination.current - 1) * pagination.pageSize + index + 1,
+          (currentPage - 1) * pageSize + index + 1,
       },
       {
         title: isEn ? "Contract Code" : "Số HĐ CĐT",
@@ -194,7 +196,7 @@ export default function MainContractsTable({
         render: (val: string) => formatDisplayDateTime(val),
       },
     ],
-    [isEn, pagination.current, pagination.pageSize]
+    [isEn, currentPage, pageSize]
   );
 
   // Quản lý kéo giãn độ rộng cột và lưu vào localStorage

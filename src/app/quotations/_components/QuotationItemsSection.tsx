@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import {
   Button,
   Table,
@@ -450,8 +450,8 @@ export default function QuotationItemsSection({
           }}
           dataSource={submissions}
           columns={tableColumns as any}
-          rowKey={(r, index) =>
-            r.id ?? r.SubmissionId ?? r.LocalId ?? `quotation_item_${index}`
+          rowKey={(r) =>
+            r.id ?? r.SubmissionId ?? r.LocalId ?? r.MaterialId ?? r.ItemId ?? JSON.stringify(r)
           }
           loading={loadingSubmissions}
           pagination={false}

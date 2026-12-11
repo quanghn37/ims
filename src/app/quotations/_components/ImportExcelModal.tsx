@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useEffect, useCallback } from "react";
+import { useMemo, useState, useEffect, useCallback } from "react";
 import {
   Modal,
   Button,
@@ -122,7 +122,7 @@ export default function ImportExcelModal({
       setFilterMode("all");
       onResetPreview();
     }
-  }, [open]);
+  }, [open, onResetPreview, setImportFileList]);
 
   // Clear dirty map when CacheId changes (user uploaded a different file)
   useEffect(() => {
@@ -718,10 +718,10 @@ export default function ImportExcelModal({
                 }}
                 dataSource={filteredDisplayRows}
                 columns={mergedColumns as any}
-                rowKey={(rec, index) =>
+                rowKey={(rec) =>
                   rec.LocalId !== undefined && rec.LocalId !== null
                     ? String(rec.LocalId)
-                    : `import_row_${index}`
+                    : JSON.stringify(rec)
                 }
                 pagination={false}
                 scroll={{ x: scrollX, y: 420 }}

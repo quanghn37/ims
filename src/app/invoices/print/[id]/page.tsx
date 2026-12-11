@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { invoicesApi } from "../../api";
 import { IpcRecord } from "../../types";
@@ -134,7 +134,7 @@ export default function IpcPrintNoticePage() {
             onClick={() => {
               if (typeof window !== "undefined") {
                 if (window.opener) window.close();
-                else window.location.href = "/invoices";
+                else window.location.assign(new URL("/invoices", window.location.origin).toString());
               }
             }}
             style={{
