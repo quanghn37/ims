@@ -137,7 +137,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return false;
       }
     } catch (err: any) {
-      console.error("Login failed:", err);
+      console.warn("Login failed:", err?.message || err);
       message.error(err.response?.data?.message || err.message || "Không thể kết nối đến máy chủ.");
       return false;
     }

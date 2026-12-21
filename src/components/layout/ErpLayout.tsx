@@ -17,6 +17,7 @@ import {
   IconWorld,
   IconLayoutDashboard,
   IconDatabase,
+  IconHistory,
 } from "@tabler/icons-react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
@@ -45,6 +46,7 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
       const nextOpenKeys: string[] = [];
       if (pathname.startsWith("/warehouse")) nextOpenKeys.push("warehouse");
       if (pathname.startsWith("/purchase-orders")) nextOpenKeys.push("purchase-orders-group");
+      if (pathname.startsWith("/declarations")) nextOpenKeys.push("declarations");
       setOpenKeys(nextOpenKeys);
     }
   }, [collapsed, pathname]);
@@ -178,6 +180,11 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
       label: t("menu.replaceTaskAssignment"),
     },
     {
+      key: "/vcontract-history",
+      icon: <IconHistory size={18} strokeWidth={1.8} />,
+      label: t("menu.vcontractHistory"),
+    },
+    {
       key: "declarations",
       icon: <IconDatabase size={18} strokeWidth={1.8} />,
       label: t("menu.declarations"),
@@ -185,6 +192,10 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
         {
           key: "/declarations/clients",
           label: t("menu.declareClients"),
+        },
+        {
+          key: "/declarations/payment-terms",
+          label: t("menu.declarePaymentTerms"),
         },
       ],
     },
@@ -331,7 +342,9 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ children }) => {
               {activePath.startsWith("/warehouse/period-control") && t("pageTitles.periodControl")}
               {activePath.startsWith("/invoices") && t("pageTitles.invoices")}
               {activePath.startsWith("/replace-task-assignment") && t("pageTitles.replaceTaskAssignment")}
+              {activePath.startsWith("/vcontract-history") && t("pageTitles.vcontractHistory")}
               {activePath.startsWith("/declarations/clients") && t("pageTitles.declareClients")}
+              {activePath.startsWith("/declarations/payment-terms") && t("pageTitles.declarePaymentTerms")}
             </Text>
             {isNavigating && <Spin size="small" />}
           </Space>

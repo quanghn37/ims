@@ -14,7 +14,7 @@ import {
   Tooltip,
   Popconfirm,
   Segmented,
-  message,
+  App,
 } from "antd";
 import {
   FileExcelOutlined,
@@ -153,6 +153,7 @@ export default function StocktakeImportExcelModal({
   onImported,
 }: StocktakeImportExcelModalProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const isEn = language === "en";
   const numLocale = isEn ? "en-US" : "vi-VN";
 
@@ -264,7 +265,7 @@ export default function StocktakeImportExcelModal({
         );
       }
     } catch (err: any) {
-      console.error("Preview Stocktake Excel Error:", err);
+      console.warn("Preview Stocktake Excel Error:", err?.message || err);
       message.error(
         err?.message ||
           (isEn
@@ -365,7 +366,7 @@ export default function StocktakeImportExcelModal({
         }
         return true;
       } catch (err: any) {
-        console.error("Revalidate Stocktake Import Error:", err);
+        console.warn("Revalidate Stocktake Import Error:", err?.message || err);
         message.error(
           err?.message || (isEn ? "Re-validation failed." : "Kiểm tra lại dữ liệu thất bại.")
         );
@@ -374,7 +375,7 @@ export default function StocktakeImportExcelModal({
         setRevalidating(false);
       }
     },
-    [stocktakeId, previewResult?.cacheId, isEn]
+    [stocktakeId, previewResult?.cacheId, isEn, message]
   );
 
   const handleDeleteRow = useCallback(
@@ -467,7 +468,7 @@ export default function StocktakeImportExcelModal({
       onClose();
       onImported?.();
     } catch (err: any) {
-      console.error("Execute Stocktake Import Error:", err);
+      console.warn("Execute Stocktake Import Error:", err?.message || err);
       message.error(
         err?.message ||
           (isEn ? "Failed to execute stocktake import." : "Thực thi Import kiểm kê thất bại.")
@@ -475,7 +476,7 @@ export default function StocktakeImportExcelModal({
     } finally {
       setImporting(false);
     }
-  }, [stocktakeId, previewResult?.cacheId, editedRows, isEn, onClose, onImported]);
+  }, [stocktakeId, previewResult?.cacheId, editedRows, isEn, onClose, onImported, message]);
 
   const editedCount = Object.keys(editedRows).length;
   const previewRows = useMemo(() => previewResult?.data || [], [previewResult?.data]);
@@ -851,7 +852,7 @@ export default function StocktakeImportExcelModal({
       width={1340}
       style={{ maxWidth: "calc(100vw - 48px)" }}
       footer={null}
-      destroyOnClose
+      destroyOnHidden
     >
       <style>{`
         .erp-import-num-right .ant-input-number-input {

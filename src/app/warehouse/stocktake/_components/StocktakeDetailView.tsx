@@ -18,7 +18,7 @@ import {
   Popconfirm,
   Typography,
   Empty,
-  message,
+  App,
 } from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnType, ColumnsType } from "antd/es/table";
@@ -77,14 +77,17 @@ interface StocktakeDetailViewProps {
 
 interface StocktakeAdjustmentVoucher {
   key: string;
+  TransactionId?: number;
+  Type?: string;
   VoucherType: string;
   DocCode: string;
   VoucherDate?: string;
+  Description?: string;
+  ItemCount?: number;
   Status?: number | string;
   StatusName?: string;
-  PostingStatus?: number | string;
-  PostingStatusName?: string;
   Amount?: number;
+  CreatedDate?: string;
 }
 
 export default function StocktakeDetailView({
@@ -95,6 +98,7 @@ export default function StocktakeDetailView({
   onSaved,
 }: StocktakeDetailViewProps) {
   const { language } = useTranslation();
+  const { message, modal } = App.useApp();
   const isEn = language === "en";
   const numLocale = isEn ? "en-US" : "vi-VN";
 
@@ -148,6 +152,8 @@ export default function StocktakeDetailView({
   const [cancellingApproval, setCancellingApproval] = useState(false);
   const [processingAdjustment, setProcessingAdjustment] = useState(false);
   const [activeStocktakeTab, setActiveStocktakeTab] = useState<"details" | "adjustments">("details");
+  const [adjustmentVouchers, setAdjustmentVouchers] = useState<StocktakeAdjustmentVoucher[]>([]);
+  const [loadingAdjustments, setLoadingAdjustments] = useState(false);
 
   // Drawer xem chu trình duyệt (DisplayMode: approval_status)
   const [isWorkflowDrawerOpen, setIsWorkflowDrawerOpen] = useState(false);
@@ -231,7 +237,7 @@ export default function StocktakeDetailView({
           total: totalCount,
         });
       } catch (err: any) {
-        console.error("Lỗi tải chi tiết biên bản kiểm kê:", err);
+        console.warn("Lỗi tải chi tiết biên bản kiểm kê:", err?.message || err);
         message.error(
           err?.message ||
             (isEn
@@ -242,8 +248,57 @@ export default function StocktakeDetailView({
         setLoadingDetails(false);
       }
     },
-    [detailKeyword, detailCurrentPage, detailPageSize, isEn]
+    [detailKeyword, detailCurrentPage, detailPageSize, isEn, message]
   );
+
+  const fetchAdjustmentDocs = useCallback(
+    async (targetId: number | string | null, options?: { skipCache?: boolean }) => {
+      if (!targetId) {
+        setAdjustmentVouchers([]);
+        return;
+      }
+      setLoadingAdjustments(true);
+      try {
+        const res: any = await warehouseApi.getStocktakeAdjustmentDocs(
+          { StocktakeId: targetId },
+          { skipCache: options?.skipCache ?? true }
+        );
+        const list = extractApiList<any>(res);
+        const mapped: StocktakeAdjustmentVoucher[] = list.map((it: any, idx: number) => ({
+          key: String(it.TransactionId ?? it.DocCode ?? idx),
+          TransactionId: it.TransactionId !== undefined ? Number(it.TransactionId) : undefined,
+          Type: it.Type ?? "",
+          VoucherType: it.TypeName || it.Type || "---",
+          DocCode: it.DocCode || "---",
+          VoucherDate: it.DocDate || "",
+          Description: it.Description || "",
+          ItemCount: Number(it.ItemCount ?? 0),
+          Status: it.Status,
+          StatusName: it.StatusName,
+          Amount: Number(it.TotalAmount ?? 0),
+          CreatedDate: it.CreatedDate || "",
+        }));
+        setAdjustmentVouchers(mapped);
+      } catch (err: any) {
+        console.warn("Lỗi tải danh sách phiếu điều chỉnh kiểm kê:", err?.message || err);
+        message.error(
+          err?.message ||
+            (isEn
+              ? "Failed to load adjustment vouchers."
+              : "Không thể tải danh sách phiếu điều chỉnh.")
+        );
+      } finally {
+        setLoadingAdjustments(false);
+      }
+    },
+    [isEn, message]
+  );
+
+  useEffect(() => {
+    if (activeStocktakeTab === "adjustments" && stocktakeId) {
+      fetchAdjustmentDocs(stocktakeId, { skipCache: true });
+    }
+  }, [activeStocktakeTab, stocktakeId, fetchAdjustmentDocs]);
 
   useEffect(() => {
     const nextId = record?.StocktakeId ?? null;
@@ -255,6 +310,7 @@ export default function StocktakeDetailView({
       setDetailKeyword("");
       setHasLoadedDetails(false);
       setTotalItemsUnfiltered(0);
+      setAdjustmentVouchers([]);
     }
 
     if (record) {
@@ -416,7 +472,7 @@ export default function StocktakeDetailView({
         onSaved(currentRecord);
       }
     } catch (err: any) {
-      console.error("Lỗi lưu số liệu kiểm đếm:", err);
+      console.warn("Lỗi lưu số liệu kiểm đếm:", err?.message || err);
       message.error(
         err?.message ||
           (isEn ? "Failed to save stocktake counts." : "Lưu số liệu kiểm đếm thất bại.")
@@ -448,7 +504,7 @@ export default function StocktakeDetailView({
       }));
       setWorkflowData(normalized);
     } catch (err: any) {
-      console.error("Lỗi tải chu trình duyệt kiểm kê:", err);
+      console.warn("Lỗi tải chu trình duyệt kiểm kê:", err?.message || err);
       message.error(
         err?.message ||
           (isEn
@@ -459,7 +515,7 @@ export default function StocktakeDetailView({
     } finally {
       setLoadingWorkflow(false);
     }
-  }, [stocktakeId, isEn]);
+  }, [stocktakeId, isEn, message]);
 
   const handleOpenWorkflow = () => {
     setIsWorkflowDrawerOpen(true);
@@ -516,8 +572,8 @@ export default function StocktakeDetailView({
         skipCache: true,
       });
     } catch (err: any) {
-      console.error("Lỗi trình duyệt biên bản kiểm kê:", err);
-      Modal.error({
+      console.warn("Lỗi trình duyệt biên bản kiểm kê:", err?.message || err);
+      modal.error({
         title: isEn ? "Unable to submit for approval" : "Không thể trình duyệt",
         content: (
           <div
@@ -573,7 +629,7 @@ export default function StocktakeDetailView({
         skipCache: true,
       });
     } catch (err: any) {
-      console.error("Lỗi gỡ trình duyệt biên bản kiểm kê:", err);
+      console.warn("Lỗi gỡ trình duyệt biên bản kiểm kê:", err?.message || err);
       message.error(
         err?.message ||
           (isEn
@@ -588,7 +644,7 @@ export default function StocktakeDetailView({
   // Tạo PN/PX điều chỉnh & ghi sổ kho (POST api/process-stocktake-adjustment, UpdateMode: create)
   const handleCreateAdjustment = () => {
     if (!stocktakeId || !currentRecord) return;
-    Modal.confirm({
+    modal.confirm({
       title: isEn
         ? "Create Stock Adjustment Receipt / Issue"
         : "Xác nhận tạo PN/PX điều chỉnh kiểm kê",
@@ -627,8 +683,9 @@ export default function StocktakeDetailView({
             pageNum: detailCurrentPage,
             skipCache: true,
           });
+          await fetchAdjustmentDocs(stocktakeId, { skipCache: true });
         } catch (err: any) {
-          console.error("Lỗi tạo PN/PX điều chỉnh kiểm kê:", err);
+          console.warn("Lỗi tạo PN/PX điều chỉnh kiểm kê:", err?.message || err);
           message.error(
             err?.message ||
               (isEn
@@ -645,7 +702,7 @@ export default function StocktakeDetailView({
   // Gỡ PN/PX điều chỉnh & đảo ngược sổ kho (POST api/process-stocktake-adjustment, UpdateMode: reverse)
   const handleReverseAdjustment = () => {
     if (!stocktakeId || !currentRecord) return;
-    Modal.confirm({
+    modal.confirm({
       title: isEn
         ? "Reverse Stock Adjustment Receipt / Issue"
         : "Xác nhận gỡ PN/PX điều chỉnh kiểm kê",
@@ -682,8 +739,9 @@ export default function StocktakeDetailView({
             pageNum: detailPagination.current,
             skipCache: true,
           });
+          await fetchAdjustmentDocs(stocktakeId, { skipCache: true });
         } catch (err: any) {
-          console.error("Lỗi gỡ PN/PX điều chỉnh kiểm kê:", err);
+          console.warn("Lỗi gỡ PN/PX điều chỉnh kiểm kê:", err?.message || err);
           message.error(
             err?.message ||
               (isEn
@@ -748,7 +806,7 @@ export default function StocktakeDetailView({
           autoFilledCount = emptyQtyItems.length;
         }
       } catch (fillErr) {
-        console.error("Lỗi tự động gán mặc định SL kiểm kê = SL sổ sách:", fillErr);
+        console.warn("Lỗi tự động gán mặc định SL kiểm kê = SL sổ sách:", fillErr instanceof Error ? fillErr.message : fillErr);
       }
 
       const baseMsg =
@@ -774,7 +832,7 @@ export default function StocktakeDetailView({
         onSaved(currentRecord);
       }
     } catch (err: any) {
-      console.error("Lỗi cập nhật lại SL tồn sổ sách:", err);
+      console.warn("Lỗi cập nhật lại SL tồn sổ sách:", err?.message || err);
       message.error(
         err?.message ||
           (isEn ? "Failed to refresh book stock." : "Cập nhật lại SL tồn sổ sách thất bại.")
@@ -926,7 +984,7 @@ export default function StocktakeDetailView({
         isEn ? "Exported stocktake Excel file successfully!" : "Xuất file Excel kiểm kê thành công!"
       );
     } catch (err: any) {
-      console.error("Lỗi xuất Excel kiểm kê:", err);
+      console.warn("Lỗi xuất Excel kiểm kê:", err?.message || err);
       message.error(
         err?.message || (isEn ? "Failed to export Excel." : "Xuất Excel thất bại!")
       );
@@ -966,7 +1024,7 @@ export default function StocktakeDetailView({
           onSaved(currentRecord);
         }
       } catch (err: any) {
-        console.error("Lỗi xóa dòng vật tư kiểm kê:", err);
+        console.warn("Lỗi xóa dòng vật tư kiểm kê:", err?.message || err);
         message.error(
           err?.message ||
             (isEn ? "Failed to delete material line." : "Xóa dòng vật tư thất bại.")
@@ -975,7 +1033,7 @@ export default function StocktakeDetailView({
         setDeletingSubmissionId(null);
       }
     },
-    [stocktakeId, detailKeyword, detailCurrentPage, currentRecord, fetchDetailLines, onSaved, isEn]
+    [stocktakeId, detailKeyword, detailCurrentPage, currentRecord, fetchDetailLines, onSaved, isEn, message]
   );
 
   // Chuẩn hóa danh sách kho cho WarehouseLovModal
@@ -1077,7 +1135,7 @@ export default function StocktakeDetailView({
         if (firstErr) message.warning(firstErr);
         return;
       }
-      console.error("Lỗi lưu thông tin biên bản kiểm kê:", err);
+      console.warn("Lỗi lưu thông tin biên bản kiểm kê:", err?.message || err);
       message.error(
         err?.message ||
           (isEn ? "Failed to save stocktake header." : "Lưu thông tin biên bản kiểm kê thất bại.")
@@ -1373,21 +1431,20 @@ export default function StocktakeDetailView({
       defaultScrollX: isDraft ? 1420 : 1360,
     });
 
-  const adjustmentVouchers: StocktakeAdjustmentVoucher[] = [];
   const rawAdjustmentColumns = useMemo<ColumnType<StocktakeAdjustmentVoucher>[]>(
     () => [
       {
         title: isEn ? "Voucher Type" : "Loại phiếu",
         dataIndex: "VoucherType",
         key: "VoucherType",
-        width: 170,
+        width: 180,
         align: "left",
       },
       {
         title: isEn ? "Voucher No." : "Số phiếu",
         dataIndex: "DocCode",
         key: "DocCode",
-        width: 180,
+        width: 200,
         align: "left",
         render: (value: string) => (
           <span style={{ fontFamily: "monospace", color: "#1e293b" }}>{value || "---"}</span>
@@ -1397,28 +1454,36 @@ export default function StocktakeDetailView({
         title: isEn ? "Date" : "Ngày phiếu",
         dataIndex: "VoucherDate",
         key: "VoucherDate",
-        width: 125,
+        width: 120,
         align: "center",
         render: (value: string) => (value ? dayjs(value).format("DD/MM/YYYY") : "---"),
+      },
+      {
+        title: isEn ? "Description" : "Diễn giải",
+        dataIndex: "Description",
+        key: "Description",
+        width: 300,
+        align: "left",
+        ellipsis: true,
+        render: (value: string) => value || "---",
+      },
+      {
+        title: isEn ? "Items" : "SL mặt hàng",
+        dataIndex: "ItemCount",
+        key: "ItemCount",
+        width: 110,
+        align: "right",
+        render: (value: number) =>
+          Number(value || 0).toLocaleString(numLocale, { maximumFractionDigits: 2 }),
       },
       {
         title: isEn ? "Status" : "Trạng thái",
         dataIndex: "Status",
         key: "Status",
-        width: 150,
+        width: 140,
         align: "left",
         render: (value: number | string, row: StocktakeAdjustmentVoucher) => (
           <ApprovalBadge val={value} record={row} customLabel={row.StatusName} />
-        ),
-      },
-      {
-        title: isEn ? "Posting Status" : "Trạng thái ghi sổ",
-        dataIndex: "PostingStatus",
-        key: "PostingStatus",
-        width: 160,
-        align: "left",
-        render: (value: number | string, row: StocktakeAdjustmentVoucher) => (
-          <ApprovalBadge val={value} record={row} customLabel={row.PostingStatusName} />
         ),
       },
       {
@@ -1435,9 +1500,9 @@ export default function StocktakeDetailView({
   );
   const { tableColumns: adjustmentColumns, scrollX: adjustmentScrollX } =
     usePersistedTableColumns<StocktakeAdjustmentVoucher>({
-      tableKey: "WAREHOUSE_STOCKTAKE_ADJUSTMENT_V1",
+      tableKey: "WAREHOUSE_STOCKTAKE_ADJUSTMENT_V2",
       columns: rawAdjustmentColumns,
-      defaultScrollX: 900,
+      defaultScrollX: 1100,
     });
 
   const detailSummaryTotals = useMemo(() => {
@@ -2242,7 +2307,26 @@ export default function StocktakeDetailView({
                 {isEn ? "Refresh" : "Làm mới"}
               </Button>
             </Space>
-            ) : null
+            ) : (
+              <Button
+                icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
+                loading={loadingAdjustments}
+                onClick={() => fetchAdjustmentDocs(stocktakeId, { skipCache: true })}
+                style={{
+                  borderColor: "#dce5e6",
+                  background: "#FFFFFF",
+                  color: "#334155",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  height: 32,
+                  borderRadius: 6,
+                  display: "inline-flex",
+                  alignItems: "center",
+                }}
+              >
+                {isEn ? "Refresh" : "Làm mới"}
+              </Button>
+            )
           }
         >
           {activeStocktakeTab === "details" ? (
@@ -2407,6 +2491,7 @@ export default function StocktakeDetailView({
               bordered
               size="small"
               rowKey="key"
+              loading={loadingAdjustments}
               components={{ header: { cell: ResizableTitle } }}
               columns={adjustmentColumns}
               dataSource={adjustmentVouchers}
@@ -2419,8 +2504,8 @@ export default function StocktakeDetailView({
                     description={
                       <span style={{ color: "#64748b", fontSize: 13 }}>
                         {isEn
-                          ? "Adjustment voucher data will appear here when connected to the API."
-                          : "Chưa có dữ liệu phiếu điều chỉnh. Sẽ hiển thị sau khi kết nối API."}
+                          ? "No adjustment vouchers found for this stocktake."
+                          : "Chưa có phiếu điều chỉnh nào cho biên bản kiểm kê này."}
                       </span>
                     }
                   />
@@ -2436,6 +2521,17 @@ export default function StocktakeDetailView({
                           <Table.Summary.Cell key={key} index={index} align="left">
                             <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
                               {isEn ? "Σ Total" : "Σ Tổng cộng"}
+                            </Text>
+                          </Table.Summary.Cell>
+                        );
+                      }
+                      if (key === "ItemCount") {
+                        return (
+                          <Table.Summary.Cell key={key} index={index} align="right">
+                            <Text strong style={{ color: "#123443", fontSize: 12.5 }}>
+                              {adjustmentVouchers
+                                .reduce((sum, voucher) => sum + Number(voucher.ItemCount || 0), 0)
+                                .toLocaleString(numLocale, { maximumFractionDigits: 2 })}
                             </Text>
                           </Table.Summary.Cell>
                         );

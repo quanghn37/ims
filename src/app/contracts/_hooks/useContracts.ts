@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { message } from "antd";
+import { App } from "antd";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { useColumnFiltering } from "@/lib/table-utils";
 import { getStatusLabel } from "@/config/statusConfig";
@@ -40,6 +40,7 @@ const getContractSearchValues = (contract: ContractItem) => [
 ];
 
 export function useContracts(enabled = true) {
+  const { message } = App.useApp();
   const [contracts, setContracts] = useState<ContractItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -78,7 +79,7 @@ export function useContracts(enabled = true) {
     } finally {
       setLoading(false);
     }
-  }, [searchKeyword]);
+  }, [searchKeyword, message]);
 
   useEffect(() => {
     if (!enabled) return;

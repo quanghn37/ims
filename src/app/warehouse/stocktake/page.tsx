@@ -10,7 +10,7 @@ import {
   Space,
   Tooltip,
   Typography,
-  message,
+  App,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
 import {
@@ -42,6 +42,7 @@ const { RangePicker } = DatePicker;
 
 export default function WarehouseStocktakePage() {
   const { language } = useTranslation();
+  const { message } = App.useApp();
   const isEn = language === "en";
   const numLocale = isEn ? "en-US" : "vi-VN";
   const currentYear = dayjs().year();
@@ -89,7 +90,7 @@ export default function WarehouseStocktakePage() {
       }));
       setWarehouses(mapped);
     } catch (err) {
-      console.error("Lỗi tải danh sách kho:", err);
+      console.warn("Lỗi tải danh sách kho:", err instanceof Error ? err.message : err);
     } finally {
       setLoadingWarehouses(false);
     }
@@ -177,7 +178,7 @@ export default function WarehouseStocktakePage() {
           total: extractTotalRows(res, mapped.length),
         });
       } catch (err: any) {
-        console.error("Lỗi tải danh sách kiểm kê kho:", err);
+        console.warn("Lỗi tải danh sách kiểm kê kho:", err?.message || err);
         message.error(
           err?.message ||
             (isEn ? "Failed to load stocktake list." : "Không thể tải danh sách phiếu kiểm kê.")
@@ -195,6 +196,7 @@ export default function WarehouseStocktakePage() {
       currentPage,
       currentPageSize,
       isEn,
+      message,
     ]
   );
 

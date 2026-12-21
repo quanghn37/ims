@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { FormInstance } from "antd";
-import { message } from "antd";
+import { App } from "antd";
 import { warehouseApi } from "../../api";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { WarehouseItem } from "@/components/lov/WarehouseLovModal";
@@ -11,6 +11,7 @@ export function useRequisitionLov(
   form: FormInstance,
   onContractChange?: (contractId: any) => void
 ) {
+  const { message } = App.useApp();
   // 1. State LOV Hợp đồng CĐT (api/get-contract-list)
   const [isMainContractLovOpen, setIsMainContractLovOpen] = useState(false);
   const [mainContractList, setMainContractList] = useState<any[]>([]);
@@ -39,7 +40,7 @@ export function useRequisitionLov(
         total: extractTotalRows(data, list.length),
       });
     } catch (e) {
-      console.error("Error fetching main contracts:", e);
+      console.warn("Error fetching main contracts:", e instanceof Error ? e.message : e);
       message.error("Không thể tải danh sách Hợp đồng CĐT.");
     } finally {
       setLoadingMainContracts(false);
@@ -103,7 +104,7 @@ export function useRequisitionLov(
       });
       setClientList(extractApiList(data));
     } catch (e) {
-      console.error("Error fetching client list:", e);
+      console.warn("Error fetching client list:", e instanceof Error ? e.message : e);
       message.error("Không thể tải danh sách đối tượng.");
     } finally {
       setLoadingClients(false);
@@ -152,7 +153,7 @@ export function useRequisitionLov(
       setWarehouseList(list);
       return list;
     } catch (e) {
-      console.error("Error fetching warehouse list:", e);
+      console.warn("Error fetching warehouse list:", e instanceof Error ? e.message : e);
       message.error("Không thể tải danh sách kho xuất.");
       return [];
     } finally {

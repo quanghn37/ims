@@ -11,7 +11,7 @@ import {
   Popconfirm,
   Spin,
   Tooltip,
-  message,
+  App,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -66,6 +66,7 @@ export default function ContractCostModal({
   const { t, language } = useTranslation();
   const isEn = language === "en";
   const { user } = useAuth();
+  const { message } = App.useApp();
 
   // Dữ liệu danh mục lấy từ API thật
   const [workTypes, setWorkTypes] = useState<ContractualWorkType[]>([]);
@@ -697,7 +698,7 @@ export default function ContractCostModal({
         setDeletingId(null);
       }
     },
-    [isEn, onChangeCostItems, reloadDeductionList]
+    [isEn, message, onChangeCostItems, reloadDeductionList]
   );
 
   const fetchCostWorkflowStatus = useCallback(async (submissionId: number | string) => {
@@ -737,7 +738,7 @@ export default function ContractCostModal({
     } finally {
       setLoadingWorkflow(false);
     }
-  }, [isEn]);
+  }, [isEn, message]);
 
   const handleOpenWorkflow = useCallback(
     (record: ContractCostItem) => {

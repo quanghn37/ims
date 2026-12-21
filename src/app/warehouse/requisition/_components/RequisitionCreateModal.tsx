@@ -14,7 +14,7 @@ import {
   InputNumber,
   Card,
   Popconfirm,
-  message,
+  App,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { PlusOutlined, DeleteOutlined } from "@ant-design/icons";
@@ -40,6 +40,7 @@ export default function RequisitionCreateModal({
   onSave,
 }: RequisitionCreateModalProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const { user } = useAuth();
   const [form] = Form.useForm();
   const [items, setItems] = useState<MaterialRequisitionItem[]>([]);
@@ -137,7 +138,7 @@ export default function RequisitionCreateModal({
       onSave(newRequisition);
       onClose();
     } catch (err) {
-      console.error(err);
+      console.warn(err instanceof Error ? err.message : err);
     } finally {
       setSubmitting(false);
     }

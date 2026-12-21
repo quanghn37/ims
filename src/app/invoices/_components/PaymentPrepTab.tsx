@@ -2,13 +2,13 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import {
+  App,
   Table,
   Select,
   Button,
   Space,
   InputNumber,
   Checkbox,
-  message,
   Row,
   Col,
   Modal,
@@ -57,8 +57,11 @@ interface PaymentPrepTabProps {
     PayTerms?: string;
     [key: string]: any;
   }>;
-  onCreateDraftIpc: (newIpc: IpcRecord) => void;
-  ipcList?: IpcRecord[];
+  onCreateDraftIpc: (reference: {
+    paymentId?: number | string;
+    ipcCode?: string;
+    contractId?: number | string;
+  }) => Promise<IpcRecord | null>;
 }
 
 export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
@@ -66,8 +69,8 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
   loading,
   contracts,
   onCreateDraftIpc,
-  ipcList,
 }) => {
+  const { message } = App.useApp();
   const { t, language } = useTranslation();
   const [form] = Form.useForm();
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -115,7 +118,7 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     } finally {
       setFetchingSubmissions(false);
     }
-  }, []);
+  }, [message]);
 
   const handleContractChange = (val: string) => {
     setSelectedContract(val);
@@ -292,18 +295,6 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     );
   }, [contracts, selectedContract]);
 
-  const nextIpcId = useMemo(() => {
-    if (!ipcList || ipcList.length === 0) return null;
-    const nums = ipcList
-      .map((i) => {
-        const match = i.IpcId.match(/\d+/);
-        return match ? parseInt(match[0], 10) : 0;
-      })
-      .filter((n) => !isNaN(n));
-    const maxNum = nums.length > 0 ? Math.max(...nums) : 14;
-    return `IPC-${String(maxNum + 1).padStart(4, "0")}`;
-  }, [ipcList]);
-
   const handleOpenCreateModal = () => {
     const selectedItems = contractFilteredItems.filter((it) =>
       selectedRowKeys.includes(it.id)
@@ -348,7 +339,6 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       selectedRowKeys.includes(it.id)
     );
 
-    const docDateStr = values.DocDate ? values.DocDate.format("YYYY-MM-DD") : dayjs().format("YYYY-MM-DD");
     const paymentDateStr = values.PaymentDate ? values.PaymentDate.format("YYYY-MM-DD") : dayjs().add(15, "day").format("YYYY-MM-DD");
     const contractId = Number(currentContract?.ContractId || selectedContract || 0);
     if (!contractId) {
@@ -373,8 +363,7 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     });
 
     setSubmittingIpc(true);
-    const fallbackIpcId = nextIpcId ?? `IPC-${Math.floor(1000 + Math.random() * 9000)}`;
-    let createdIpcCode = String(values.IpcId || fallbackIpcId).trim();
+    let createdIpcCode = "";
     let createdPaymentId: number | string | undefined = undefined;
     try {
       const res: any = await invoicesApi.createIpc({
@@ -385,10 +374,26 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
         SelectedItems: apiSelectedItems,
       });
       if (res) {
-        if (res?.IpcCode || res?.IPCId || res?.Data?.IpcCode || res?.Data?.IPCId) {
-          createdIpcCode = res?.IpcCode || res?.IPCId || res?.Data?.IpcCode || res?.Data?.IPCId;
+        const responseData = Array.isArray(res)
+          ? res[0]
+          : Array.isArray(res?.Data)
+            ? res.Data[0]
+            : Array.isArray(res?.data)
+              ? res.data[0]
+              : res?.Data || res?.data || res;
+        const rawIpcCode =
+          responseData?.POCode ??
+          responseData?.IpcCode ??
+          responseData?.IPCId ??
+          responseData?.IpcId;
+        if (rawIpcCode !== undefined && rawIpcCode !== null) {
+          createdIpcCode = String(rawIpcCode).trim();
         }
-        const rawPaymentId = res?.PaymentId ?? res?.Data?.PaymentId ?? res?.Data?.[0]?.PaymentId ?? res?.PaymentID ?? res?.Data?.PaymentID;
+        const rawPaymentId =
+          responseData?.PaymentId ??
+          responseData?.PaymentID ??
+          res?.PaymentId ??
+          res?.PaymentID;
         if (rawPaymentId !== undefined && rawPaymentId !== null && String(rawPaymentId).trim() !== "") {
           createdPaymentId = !isNaN(Number(rawPaymentId)) ? Number(rawPaymentId) : rawPaymentId;
         }
@@ -402,51 +407,20 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       setSubmittingIpc(false);
     }
 
-    const newIpc: IpcRecord = {
-      IpcId: createdIpcCode,
-      PaymentId: createdPaymentId,
-      ContractId: currentContract?.ContractId || selectedContract,
-      ContractCode: values.ContractCode || currentContract?.ContractCode || "",
-      OwnerContractCode: values.OwnerContractCode || currentContract?.MainCode || currentContract?.OwnerContractCode || "",
-      VendorName: values.VendorName || currentContract?.Venname || currentContract?.VenName || "",
-      DocDate: docDateStr,
-      PaymentDate: paymentDateStr,
-      PaymentTerms: values.PaymentTerms || currentContract?.PayTerms || "",
-      IsEContract: values.IsEContract === true,
-      Description: values.Description || "",
-      ProposedAmount: financialSummary.payable || financialSummary.performed,
-      ApprovedAmount: null,
-      Status: 0,
-      StatusName: "Đang lập",
-      CurrentAssignee: values.CurrentAssignee || currentContract?.CurrentAssignee || "",
-      Items: selectedItems.map((it) => {
-        const raw = it as any;
-        return {
-          id: it.id,
-          ReceiptCode: it.ReceiptCode,
-          ReceiptDate: it.ReceiptDate,
-          OrgCode: it.OrgCode,
-          OrgName: it.OrgName,
-          MaterialCode: it.MaterialCode,
-          MaterialName: it.MaterialName,
-          Unit: it.Unit,
-          InvoiceQty: Number(it.BillQnty !== undefined ? it.BillQnty : (it.InvoiceQty ?? 0)),
-          UnitPrice: Number(it.ApprovedUnitPrice ?? it.UnitPrice ?? 0),
-          Amount: Number(it.ApprovedAmount ?? it.Amount ?? 0),
-          TaxRate: raw.TaxRate !== undefined ? String(raw.TaxRate) : "",
-          TotalAmount: Number(raw.TotalAmount ?? it.ApprovedAmount ?? it.Amount ?? 0),
-          InvoiceNo: raw.InvoiceNo || "",
-          InvoiceDate: docDateStr,
-          InvoiceSymbol: raw.InvoiceSymbol || "",
-          PoCode: raw.PoCode || raw.POCode || "",
-        };
-      }),
-      RaciSteps: [],
-    };
-
     setIsCreateModalOpen(false);
-    onCreateDraftIpc(newIpc);
-    message.success(t("invoices.messages.createSuccess").replace("{code}", newIpc.IpcId));
+    const createdIpc = await onCreateDraftIpc({
+      paymentId: createdPaymentId,
+      ipcCode: createdIpcCode || undefined,
+      contractId,
+    });
+    const actualIpcCode = createdIpc?.IpcId || createdIpcCode;
+    if (actualIpcCode) {
+      message.success(
+        t("invoices.messages.createSuccess").replace("{code}", actualIpcCode)
+      );
+    } else {
+      message.success(t("invoices.messages.createSuccessNoCode"));
+    }
   };
 
   const baseColumns: ColumnsType<PaymentPrepItem> = [

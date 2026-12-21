@@ -10,7 +10,7 @@ import {
   Typography,
   Table,
   Input,
-  message,
+  App,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -65,6 +65,7 @@ export default function ErpAttachmentsModal({
   readOnly = false,
 }: ErpAttachmentsModalProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
 
   // Quản lý thư mục đang chọn (Mảng 1) - Mặc định "all" (Tất cả)
   const [selectedFolder, setSelectedFolder] = useState<AttachmentFolderKey>("all");

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Modal, Table, Input, Button, Space, Typography, Empty, message } from "antd";
+import { Modal, Table, Input, Button, Space, Typography, Empty, App } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   SearchOutlined,
@@ -35,6 +35,7 @@ export default function StocktakeAvailableItemsModal({
   onClose,
   onAdded,
 }: StocktakeAvailableItemsModalProps) {
+  const { message } = App.useApp();
   const numLocale = isEn ? "en-US" : "vi-VN";
 
   const [items, setItems] = useState<StocktakeAvailableItem[]>([]);
@@ -89,7 +90,7 @@ export default function StocktakeAvailableItemsModal({
           total: extractTotalRows(res, mapped.length),
         });
       } catch (err: any) {
-        console.error("Lỗi tải danh sách vật tư tồn kho để kiểm kê:", err);
+        console.warn("Lỗi tải danh sách vật tư tồn kho để kiểm kê:", err?.message || err);
         message.error(
           err?.message ||
             (isEn
@@ -100,7 +101,7 @@ export default function StocktakeAvailableItemsModal({
         setLoading(false);
       }
     },
-    [stocktakeId, keyword, isEn]
+    [stocktakeId, keyword, isEn, message]
   );
 
   useEffect(() => {
@@ -142,7 +143,7 @@ export default function StocktakeAvailableItemsModal({
       onClose();
       onAdded();
     } catch (err: any) {
-      console.error("Lỗi thêm vật tư vào biên bản kiểm kê:", err);
+      console.warn("Lỗi thêm vật tư vào biên bản kiểm kê:", err?.message || err);
       message.error(
         err?.message ||
           (isEn

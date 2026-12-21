@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { message } from "antd";
+import { App } from "antd";
 import {
   InventoryBalanceItem,
   StockCardReportData,
@@ -12,6 +12,7 @@ import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import dayjs from "dayjs";
 
 export function useInventory() {
+  const { message } = App.useApp();
   const [stockItems, setStockItems] = useState<InventoryBalanceItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -53,7 +54,7 @@ export function useInventory() {
         setWarehouses(list);
       }
     } catch (e) {
-      console.error("Lỗi khi tải danh sách kho:", e);
+      console.warn("Lỗi khi tải danh sách kho:", e instanceof Error ? e.message : e);
     }
   }, []);
 
@@ -85,13 +86,13 @@ export function useInventory() {
           total,
         });
       } catch (err: any) {
-        console.error("Lỗi khi tải dữ liệu tồn kho tức thời:", err);
+        console.warn("Lỗi khi tải dữ liệu tồn kho tức thời:", err instanceof Error ? err.message : err);
         message.error(err?.message || "Không thể tải dữ liệu tồn kho tức thời.");
       } finally {
         setLoading(false);
       }
     },
-    []
+    [message]
   );
 
   // Chỉ gọi 1 lần duy nhất khi mở trang (không gọi lại mỗi khi gõ phím tìm kiếm)
@@ -126,14 +127,14 @@ export function useInventory() {
         const reportData: StockCardReportData = res?.Data || res;
         setStockCardReport(reportData);
       } catch (err: any) {
-        console.error("Lỗi khi tải dữ liệu Thẻ kho:", err);
+        console.warn("Lỗi khi tải dữ liệu Thẻ kho:", err instanceof Error ? err.message : err);
         message.error(err?.message || "Không thể tải dữ liệu Thẻ kho.");
         setStockCardReport(null);
       } finally {
         setLoadingStockCard(false);
       }
     },
-    []
+    [message]
   );
 
   // Mở Thẻ kho cho 1 mặt hàng
@@ -168,7 +169,7 @@ export function useInventory() {
   const refreshInventory = useCallback(async () => {
     await fetchInventory(1, pagination.pageSize, searchKeywordRef.current, selectedWarehouseIdRef.current);
     message.success("Đã làm mới dữ liệu tồn kho tức thời!");
-  }, [fetchInventory, pagination.pageSize]);
+  }, [fetchInventory, message, pagination.pageSize]);
 
   return {
     stockItems,

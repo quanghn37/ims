@@ -264,7 +264,7 @@ export const SYSTEM_ACTION_CONFIGS: Record<SystemActionType, ActionConfig> = {
   },
 };
 
-export interface ActionIconButtonProps {
+export interface ActionIconButtonProps extends Omit<React.HTMLAttributes<HTMLElement>, "onClick"> {
   action: SystemActionType;
   tooltip?: string | React.ReactNode;
   onClick?: React.MouseEventHandler<any>;
@@ -277,7 +277,7 @@ export interface ActionIconButtonProps {
   className?: string;
 }
 
-export const ActionIconButton: React.FC<ActionIconButtonProps> = ({
+export const ActionIconButton = React.forwardRef<HTMLElement, ActionIconButtonProps>(({
   action,
   tooltip,
   onClick,
@@ -288,7 +288,8 @@ export const ActionIconButton: React.FC<ActionIconButtonProps> = ({
   label,
   style,
   className,
-}) => {
+  ...restProps
+}, ref) => {
   const { language } = useTranslation();
   const config = SYSTEM_ACTION_CONFIGS[action] || SYSTEM_ACTION_CONFIGS.view;
   const IconComp = config.icon;
@@ -331,6 +332,8 @@ export const ActionIconButton: React.FC<ActionIconButtonProps> = ({
   if (variant === "card") {
     const cardContent = (
       <div
+        ref={ref as React.Ref<HTMLDivElement>}
+        {...restProps}
         onClick={disabled || loading ? undefined : onClick}
         style={{
           display: "flex",
@@ -381,6 +384,8 @@ export const ActionIconButton: React.FC<ActionIconButtonProps> = ({
   if (variant === "button") {
     const buttonContent = (
       <button
+        ref={ref as React.Ref<HTMLButtonElement>}
+        {...restProps}
         type="button"
         disabled={disabled || loading}
         onClick={onClick}
@@ -414,6 +419,8 @@ export const ActionIconButton: React.FC<ActionIconButtonProps> = ({
   // Render variant: ICON ONLY (cho Table Action Column)
   const iconOnlyContent = (
     <button
+      ref={ref as React.Ref<HTMLButtonElement>}
+      {...restProps}
       type="button"
       disabled={disabled || loading}
       onClick={onClick}
@@ -441,6 +448,8 @@ export const ActionIconButton: React.FC<ActionIconButtonProps> = ({
   );
 
   return actualTooltip ? <Tooltip title={actualTooltip}>{iconOnlyContent}</Tooltip> : iconOnlyContent;
-};
+});
+
+ActionIconButton.displayName = "ActionIconButton";
 
 export default ActionIconButton;

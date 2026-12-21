@@ -8,7 +8,7 @@ import {
   Button,
   Space,
   InputNumber,
-  message,
+  App,
 } from "antd";
 import { IconScale, IconSearch } from "@tabler/icons-react";
 import { contractsApi } from "../api";
@@ -55,6 +55,7 @@ export default function ContractPriceListReconcileModal({
   submitting = false,
 }: ContractPriceListReconcileModalProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const [modalSearch, setModalSearch] = useState("");
   const [loadingTree, setLoadingTree] = useState(false);
   const [quotationMaterials, setQuotationMaterials] = useState<any[]>([]);
@@ -88,7 +89,7 @@ export default function ContractPriceListReconcileModal({
     } finally {
       setLoadingTree(false);
     }
-  }, [effectiveClientId, effectiveSubconOf, effectiveContractId, language]);
+  }, [effectiveClientId, effectiveSubconOf, effectiveContractId, language, message]);
 
   useEffect(() => {
     if (open) {

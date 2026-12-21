@@ -10,7 +10,7 @@ import {
   Checkbox,
   Tooltip,
   Typography,
-  message,
+  App,
 } from "antd";
 import type { ColumnType, ColumnsType } from "antd/es/table";
 import {
@@ -55,6 +55,7 @@ const PRECHECK_COL_KEYS = new Set([
 
 export default function WarehousePeriodControlPage() {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const isEn = language === "en";
   const numLocale = isEn ? "en-US" : "vi-VN";
   const currentYear = dayjs().year();
@@ -107,7 +108,7 @@ export default function WarehousePeriodControlPage() {
 
       setWarehouses(mappedWhs);
     } catch (err: any) {
-      console.error("Lỗi tải danh sách kho:", err);
+      console.warn("Lỗi tải danh sách kho:", err instanceof Error ? err.message : err);
       message.error(
         err?.message ||
           (isEn ? "Failed to load warehouse list" : "Không thể tải danh sách kho")
@@ -116,7 +117,7 @@ export default function WarehousePeriodControlPage() {
     } finally {
       setLoadingWarehouses(false);
     }
-  }, [isEn]);
+  }, [isEn, message]);
 
   // Gọi API chính: api/get-inventory-period-control
   const fetchPeriodControlData = useCallback(
@@ -238,7 +239,7 @@ export default function WarehousePeriodControlPage() {
           );
         }
       } catch (err: any) {
-        console.error("Lỗi tải danh sách kiểm soát kỳ kho:", err);
+        console.warn("Lỗi tải danh sách kiểm soát kỳ kho:", err instanceof Error ? err.message : err);
         message.error(
           err?.message ||
             (isEn
@@ -259,6 +260,7 @@ export default function WarehousePeriodControlPage() {
       currentPage,
       pageSize,
       isEn,
+      message,
     ]
   );
 
@@ -353,7 +355,7 @@ export default function WarehousePeriodControlPage() {
       setCloseTargets([]);
       await fetchPeriodControlData(undefined, true);
     } catch (err: any) {
-      console.error("Lỗi đóng kỳ kho:", err);
+      console.warn("Lỗi đóng kỳ kho:", err instanceof Error ? err.message : err);
       message.error(
         err?.message ||
           (isEn ? "Failed to close inventory period!" : "Khóa sổ kỳ kho thất bại!")
@@ -391,7 +393,7 @@ export default function WarehousePeriodControlPage() {
       setReopenTarget(null);
       await fetchPeriodControlData(undefined, true);
     } catch (err: any) {
-      console.error("Lỗi mở lại kỳ kho:", err);
+      console.warn("Lỗi mở lại kỳ kho:", err instanceof Error ? err.message : err);
       message.error(
         err?.message ||
           (isEn ? "Failed to reopen inventory period!" : "Mở lại kỳ kho thất bại!")

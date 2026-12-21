@@ -28,12 +28,14 @@ import {
   IconTrash,
   IconArrowBackUp,
   IconCoins,
+  IconSignature,
 } from "@tabler/icons-react";
 import { CaretDownOutlined } from "@ant-design/icons";
 import { AttachmentFile, PriceListItem } from "../types";
 import ContractPriceListsSection from "./ContractPriceListsSection";
 import ContractAttachmentsModal from "./ContractAttachmentsModal";
 import ContractWorkflowDrawer from "./ContractWorkflowDrawer";
+import ContractVcontractInfoModal from "./ContractVcontractInfoModal";
 import ContractCostModal from "./ContractCostModal";
 import type { ContractCostItem } from "./ContractCostFormModal";
 import { useContractMaterialsAndPriceLists } from "../_hooks/useContractMaterialsAndPriceLists";
@@ -94,6 +96,7 @@ export default function ContractFormDrawer({
   const { message } = App.useApp();
   const watchedContractAmount = Form.useWatch("Amount", form);
   const watchedContractDescription = Form.useWatch("Description", form);
+  const watchedParentContractId = Form.useWatch("ParentContractId", form);
 
   useEffect(() => {
     if (!open || !formInitialValues) return;
@@ -103,6 +106,7 @@ export default function ContractFormDrawer({
 
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
   const [isCostModalOpen, setIsCostModalOpen] = useState(false);
+  const [isVcontractModalOpen, setIsVcontractModalOpen] = useState(false);
   const [costItems, setCostItems] = useState<ContractCostItem[]>([]);
   const [costCount, setCostCount] = useState<number>(0);
   const [costItemsLoaded, setCostItemsLoaded] = useState(false);
@@ -559,17 +563,32 @@ export default function ContractFormDrawer({
 
   const hasMaterialsOrPriceLists =
     assignedPriceLists.length > 0 || (materialItems && materialItems.length > 0);
+  const isVContractEnabled =
+    editingContract?.IsVContract === true ||
+    editingContract?.IsVcontract === true ||
+    editingContract?.IsVContract === 1 ||
+    editingContract?.IsVcontract === 1;
+
   // Khóa toàn bộ Mục I khi đã trình duyệt hoặc bản nháp đã có bảng giá / vật tư
   const isHeaderLocked = isTaskAssigned || (isEditing && hasMaterialsOrPriceLists);
+  // Khóa Hàng 1 (HĐ chủ đầu tư, Đối tượng NCC, Số HĐ NCC, PLHĐ của) khi đang sửa hoặc khi tạo PLHĐ
+  const isRow1Locked = isEditing || Boolean(watchedParentContractId);
   const displayedCostCount = costItemsLoaded ? costItems.length : costCount;
-  const adjustmentAmount = costItemsLoaded
-    ? costItems.reduce((sum, item) => {
-        const value = Number(item.totalAmountWithVat ?? item.amount + item.taxAmount);
-        return sum + (item.adjustmentType === "deduction" ? -value : value);
-      }, 0)
-    : isEditing
-    ? contractAdjustmentFromApi
-    : 0;
+  const addendumAmountFromContract =
+    editingContract?.AddendumAmount !== undefined && editingContract?.AddendumAmount !== null
+      ? Number(editingContract.AddendumAmount)
+      : null;
+  const adjustmentAmount =
+    addendumAmountFromContract !== null
+      ? addendumAmountFromContract
+      : costItemsLoaded
+      ? costItems.reduce((sum, item) => {
+          const value = Number(item.totalAmountWithVat ?? item.amount + item.taxAmount);
+          return sum + (item.adjustmentType === "deduction" ? -value : value);
+        }, 0)
+      : isEditing
+      ? contractAdjustmentFromApi
+      : 0;
   const originalContractAmount = Number(
     watchedContractAmount ?? editingContract?.ContractedAmount ?? editingContract?.Amount ?? 0
   );
@@ -655,7 +674,7 @@ export default function ContractFormDrawer({
               activeStatusCode !== undefined &&
               activeStatusCode !== null &&
               String(activeStatusCode).trim() !== "" &&
-              Number(activeStatusCode) === 1 && (
+              Number(activeStatusCode) === 2 && (
                 <Popconfirm
                   title={t.contract.cancelApprovalConfirm}
                   onConfirm={handleCancelApproval}
@@ -717,6 +736,28 @@ export default function ContractFormDrawer({
                     {displayedCostCount}
                   </span>
                 )}
+              </Button>
+            )}
+
+            {hasContractId && isVContractEnabled && (
+              <Button
+                icon={<IconSignature size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
+                onClick={() => setIsVcontractModalOpen(true)}
+                disabled={false}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  height: 32,
+                  borderRadius: 6,
+                  border: "1px solid #dce5e6",
+                  borderColor: "#dce5e6",
+                  background: "#FFFFFF",
+                  color: "#334155",
+                }}
+              >
+                {language === "en" ? "Digital Signature Info" : "Thông tin Ký số"}
               </Button>
             )}
 
@@ -864,13 +905,13 @@ export default function ContractFormDrawer({
             {/* Cột 1: HĐ chủ đầu tư */}
             <Col span={6} className="erp-info-cell">
               <span className="erp-info-label">
-                {t.contract.mainContract} {!isEditing && <span style={{ color: "#ff4d4f" }}>*</span>}
+                {t.contract.mainContract} {!isRow1Locked && <span style={{ color: "#ff4d4f" }}>*</span>}
               </span>
               <div
-                onClick={!isEditing ? onOpenMainContractLov : undefined}
+                onClick={!isRow1Locked ? onOpenMainContractLov : undefined}
                 className="erp-info-value mono"
                 style={{
-                  cursor: isEditing ? "default" : "pointer",
+                  cursor: isRow1Locked ? "default" : "pointer",
                   color: selectedMainContractDisplay ? "#1e293b" : "#94A3B8",
                   justifyContent: "space-between",
                 }}
@@ -879,7 +920,7 @@ export default function ContractFormDrawer({
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {selectedMainContractDisplay || t.contract.selectMainContract}
                 </span>
-                {!isEditing && selectedMainContractDisplay && (
+                {!isRow1Locked && selectedMainContractDisplay && (
                   <IconCircleX
                     size={14}
                     strokeWidth={1.8}
@@ -896,13 +937,13 @@ export default function ContractFormDrawer({
             {/* Cột 2: Đối tượng (NCC) */}
             <Col span={8} className="erp-info-cell">
               <span className="erp-info-label">
-                {t.contract.vendor} {!isEditing && <span style={{ color: "#ff4d4f" }}>*</span>}
+                {t.contract.vendor} {!isRow1Locked && <span style={{ color: "#ff4d4f" }}>*</span>}
               </span>
               <div
-                onClick={!isEditing ? onOpenClientLov : undefined}
+                onClick={!isRow1Locked ? onOpenClientLov : undefined}
                 className="erp-info-value"
                 style={{
-                  cursor: isEditing ? "default" : "pointer",
+                  cursor: isRow1Locked ? "default" : "pointer",
                   color: selectedClientDisplay ? "#1e293b" : "#94A3B8",
                   justifyContent: "space-between",
                 }}
@@ -911,7 +952,7 @@ export default function ContractFormDrawer({
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {selectedClientDisplay || t.contract.selectVendor}
                 </span>
-                {!isEditing && selectedClientDisplay && (
+                {!isRow1Locked && selectedClientDisplay && (
                   <IconCircleX
                     size={14}
                     strokeWidth={1.8}
@@ -933,7 +974,7 @@ export default function ContractFormDrawer({
               <Form.Item name="ContractCode" style={{ margin: 0 }}>
                 <Input
                   variant="borderless"
-                  disabled={isEditing || isHeaderLocked}
+                  disabled={isRow1Locked || isHeaderLocked}
                   placeholder={isEditing ? "" : language === "en" ? "(Auto-generated)" : "(Tự động tạo)"}
                   style={{
                     padding: 0,
@@ -955,12 +996,12 @@ export default function ContractFormDrawer({
               <Form.Item name="ParentContractCode" style={{ margin: 0 }}>
                 <Input
                   variant="borderless"
-                  disabled={isEditing}
-                  placeholder={isEditing ? "" : t.contract.originalContractPlaceholder}
-                  allowClear={!isEditing}
+                  disabled={isRow1Locked}
+                  placeholder={isRow1Locked ? "" : t.contract.originalContractPlaceholder}
+                  allowClear={!isRow1Locked}
                   style={{ padding: 0, fontWeight: 400, fontSize: 12.5, lineHeight: "16px", color: "#1e293b" }}
                   onChange={(e) => {
-                    if (!isEditing && !e.target.value) {
+                    if (!isRow1Locked && !e.target.value) {
                       form.setFieldsValue({ ParentContractId: undefined });
                     }
                   }}
@@ -1237,6 +1278,13 @@ export default function ContractFormDrawer({
         workflowData={workflowData}
         loading={loadingWorkflow}
         onRefresh={refreshWorkflowAndContractData}
+      />
+
+      {/* POPUP MODAL THÔNG TIN KÝ SỐ VCONTRACT */}
+      <ContractVcontractInfoModal
+        open={isVcontractModalOpen}
+        requestCode={editingContract?.RequestCode || editingContract?.ContractCode}
+        onClose={() => setIsVcontractModalOpen(false)}
       />
     </div>
   );

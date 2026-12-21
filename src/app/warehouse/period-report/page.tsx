@@ -9,7 +9,7 @@ import {
   DatePicker,
   Checkbox,
   Space,
-  message,
+  App,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -28,6 +28,7 @@ import ResizableTitle from "@/components/table/ResizableTitle";
 
 export default function InventoryPeriodReportPage() {
   const { t } = useTranslation();
+  const { message } = App.useApp();
   const [dataList, setDataList] = useState<InventoryPeriodReportItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -62,10 +63,10 @@ export default function InventoryPeriodReportPage() {
         setWarehouses(list);
       }
     } catch (e) {
-      console.error("Lỗi khi tải danh sách kho:", e);
+      console.warn("Lỗi khi tải danh sách kho:", e instanceof Error ? e.message : e);
       message.error("Không thể tải danh sách kho.");
     }
-  }, []);
+  }, [message]);
 
   // Gọi API Báo cáo Nhập - Xuất - Tồn: api/get-inventory-periodreport
   const fetchPeriodReport = useCallback(
@@ -98,13 +99,13 @@ export default function InventoryPeriodReportPage() {
           total,
         });
       } catch (err: any) {
-        console.error("Lỗi khi tải báo cáo Nhập - Xuất - Tồn:", err);
+        console.warn("Lỗi khi tải báo cáo Nhập - Xuất - Tồn:", err instanceof Error ? err.message : err);
         message.error(err?.message || "Không thể tải báo cáo Nhập - Xuất - Tồn.");
       } finally {
         setLoading(false);
       }
     },
-    [selectedPeriod, selectedWarehouseId, searchKeyword, onlyHasMovement]
+    [selectedPeriod, selectedWarehouseId, searchKeyword, onlyHasMovement, message]
   );
 
   // Chỉ tải danh mục kho và báo cáo mặc định 1 lần khi mở trang; các lần lọc tiếp theo thực hiện khi bấm "Xem báo cáo" hoặc Enter
@@ -132,7 +133,7 @@ export default function InventoryPeriodReportPage() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) return JSON.parse(saved);
     } catch (e) {
-      console.error(e);
+      console.warn(e instanceof Error ? e.message : e);
     }
     return {};
   });
@@ -509,7 +510,7 @@ export default function InventoryPeriodReportPage() {
 
       message.success("Xuất file Excel thành công!");
     } catch (err: any) {
-      console.error("Lỗi khi xuất file Excel:", err);
+      console.warn("Lỗi khi xuất file Excel:", err instanceof Error ? err.message : err);
       message.error("Lỗi khi xuất file Excel!");
     } finally {
       setExporting(false);

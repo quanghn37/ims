@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { Table, Button, Space, Row, Col, Checkbox, message, Select, Input, Modal } from "antd";
+import { Table, Button, Space, Row, Col, Checkbox, App, Select, Input, Modal } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   IconX,
@@ -201,6 +201,7 @@ const IpcDetailDrawerContent: React.FC<
 }) => {
   const { t, language } = useTranslation();
   const { user } = useAuth();
+  const { message } = App.useApp();
   const [isExpanded, setIsExpanded] = useState(true);
   const [isWorkflowOpen, setIsWorkflowOpen] = useState(false);
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
@@ -316,7 +317,7 @@ const IpcDetailDrawerContent: React.FC<
     } finally {
       setLoadingDetail(false);
     }
-  }, [ipc, language]);
+  }, [ipc, language, message]);
 
   // Gọi API get-vat-invoice khi chọn tab IPC TAX
   const fetchIpcTax = useCallback(async () => {
@@ -351,7 +352,7 @@ const IpcDetailDrawerContent: React.FC<
     } finally {
       setLoadingTax(false);
     }
-  }, [ipc, language]);
+  }, [ipc, language, message]);
 
   // Gọi API get-file-list để lấy danh sách tệp đính kèm theo IPC (PaymentId)
   const fetchAttachments = useCallback(async () => {
@@ -374,7 +375,7 @@ const IpcDetailDrawerContent: React.FC<
       setIpcAttachments([]);
       message.warning(language === "en" ? "Unable to load IPC attachments." : "Không thể tải tệp đính kèm IPC.");
     }
-  }, [ipc, language]);
+  }, [ipc, language, message]);
 
   useEffect(() => {
     fetchDetail();
@@ -949,7 +950,7 @@ const IpcDetailDrawerContent: React.FC<
           <Col span={3} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.ipcCode")}</span>
             <div className="erp-info-value mono" style={{ color: "#008f89", fontWeight: 700 }}>
-              {ipc.IpcId || ipc.POCode || (ipc.PaymentId ? `IPC-${ipc.PaymentId}` : "---")}
+              {ipc.IpcId || ipc.POCode || "---"}
             </div>
           </Col>
           <Col span={6} className="erp-info-cell">

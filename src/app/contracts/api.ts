@@ -39,35 +39,51 @@ export const contractsApi = {
   getContractStatus: <T = any>(params: { ContractId: number | string; WorkType?: string; WSId?: string }) => {
     const workType = params.WorkType || "mat_equip";
     const contractId = !isNaN(Number(params.ContractId)) ? Number(params.ContractId) : params.ContractId;
-    return getFeatureData<T>("api/get-contract-status", {
-      WSId: params.WSId ?? "",
-      ContractId: contractId,
-      WorkType: workType,
-    });
+    return getFeatureData<T>(
+      "api/get-contract-status",
+      {
+        WSId: params.WSId ?? "",
+        ContractId: contractId,
+        WorkType: workType,
+      },
+      { skipCache: true }
+    );
   },
   getProcessingStatuses: <T = any>(params: BaseApiParams) =>
     getFeatureData<T>("api/get-processing-status-list", params),
   updateSubmissionReview: <T = any>(params: UpdateSubmissionReviewParams | any, mode = "update_detail_all_work_type") =>
     postFeatureData<T>("api/update-submission-review", params, mode),
   getContractualTypes: <T = any>(params?: BaseApiParams & { Type?: string }) =>
-    getFeatureData<T>("api/get-contractual-type", {
-      WSId: "",
-      Type: "payment_adjustment",
-      ...params,
-    }),
+    getFeatureData<T>(
+      "api/get-contractual-type",
+      {
+        WSId: "",
+        Type: "payment_adjustment",
+        ...params,
+      },
+      { skipCache: true }
+    ),
   getTypicalUnits: <T = any>(params?: BaseApiParams & { Type?: string }) =>
-    getFeatureData<T>("api/get-typical-unit", {
-      WSId: "",
-      Type: "payment_adjustment",
-      ...params,
-    }),
+    getFeatureData<T>(
+      "api/get-typical-unit",
+      {
+        WSId: "",
+        Type: "payment_adjustment",
+        ...params,
+      },
+      { skipCache: true }
+    ),
   getApprovedBudgetList: <T = any>(params?: BaseApiParams) =>
-    getFeatureData<T>("api/get-approvedbudget-list", {
-      WSId: "",
-      PageNum: 1,
-      PageSize: 1000,
-      ...params,
-    }),
+    getFeatureData<T>(
+      "api/get-approvedbudget-list",
+      {
+        WSId: "",
+        PageNum: 1,
+        PageSize: 1000,
+        ...params,
+      },
+      { skipCache: true }
+    ),
   getDeductionList: <T = any>(params: BaseApiParams & { ContractId: number | string; DisplayMode?: string }) =>
     getFeatureData<T>(
       "api/get-deduction-list",
@@ -147,4 +163,16 @@ export const contractsApi = {
       },
       { skipCache: true }
     ),
+  getVcontractContractLogs: <T = any>(requestCode: string) =>
+    getFeatureData<T>(
+      "api/vcontract/contract-logs",
+      {
+        RequestCode: requestCode,
+      },
+      { skipCache: true }
+    ),
+  syncVcontractContract: <T = any>(requestCode: string) =>
+    postFeatureData<T>("api/vcontract/sync-contract", {
+      RequestCode: requestCode,
+    }),
 };

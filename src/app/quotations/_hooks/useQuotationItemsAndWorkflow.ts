@@ -136,7 +136,6 @@ export function useQuotationItemsAndWorkflow(
       UnitPrice: 0,
       Unit: "Cái",
       Remarks: "",
-      StartProcessNow: false,
     });
     setIsItemModalOpen(true);
     if (availableItems.length === 0) fetchAvailableItems();
@@ -198,7 +197,6 @@ export function useQuotationItemsAndWorkflow(
       UnitPrice: Number(record.UnitPrice || 0),
       TaxRate: Number(record.TaxRate ?? 0.08),
       Remarks: record.Remarks && record.Remarks !== record.Description ? record.Remarks : "",
-      StartProcessNow: false,
     });
     setIsItemModalOpen(true);
   };
@@ -249,7 +247,6 @@ export function useQuotationItemsAndWorkflow(
         Qnty: Number(values.Qnty ?? 0),
         TaxRate: Number(values.TaxRate ?? 0.08),
         Remarks: values.Remarks || "",
-        StartProcessNow: values.StartProcessNow ? "Yes" : "No",
         ApplyDefinedAssignment: "Yes",
         Stage: "plan",
       };
@@ -306,7 +303,6 @@ export function useQuotationItemsAndWorkflow(
           UnitPrice: 0,
           Unit: "Cái",
           Remarks: "",
-          StartProcessNow: false,
         });
       }
     } catch (e: any) {

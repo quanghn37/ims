@@ -142,10 +142,37 @@ export function getStatusLabel(rawStatus: any, language: string = "vi"): string 
     clean === "approved" ||
     clean === "accepted" ||
     clean === "appr" ||
-    clean === "1" ||
-    clean === "3"
+    clean === "1"
   ) {
     return isEn ? "Approved" : "Đã duyệt";
+  }
+
+  if (clean === "đã duyệt (đã ký số)" || clean === "approved (signed)") {
+    return isEn ? "Approved (Signed)" : "Đã duyệt (Đã ký số)";
+  }
+
+  if (
+    clean === "3" ||
+    clean === "chờ gửi ký số" ||
+    clean === "cho gui ky so" ||
+    clean === "chờ ký số" ||
+    clean === "cho ky so" ||
+    clean.includes("awaiting send signature") ||
+    clean.includes("awaiting signature")
+  ) {
+    if (clean === "chờ gửi ký số" || clean === "cho gui ky so" || clean.includes("awaiting send signature")) {
+      return isEn ? "Awaiting Send Signature" : "Chờ gửi ký số";
+    }
+    return isEn ? "Awaiting Signature" : "Chờ ký số";
+  }
+
+  if (
+    clean === "-3" ||
+    clean === "ký số thất bại" ||
+    clean === "ky so that bai" ||
+    clean === "signature rejected"
+  ) {
+    return isEn ? "Signature Rejected" : "Ký số thất bại";
   }
 
   if (
@@ -262,8 +289,9 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "trình" ||
     clean === "trinh" ||
     clean === "submitted" ||
-    clean === "1" ||
-    clean === "3"
+    clean === "đã duyệt (đã ký số)" ||
+    clean === "approved (signed)" ||
+    clean === "1"
   ) {
     return STATUS_CONFIG_MAP.approved;
   }
@@ -295,7 +323,14 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "edited" ||
     clean.includes("in-progress") ||
     clean.includes("in progress") ||
-    clean.includes("processing")
+    clean.includes("processing") ||
+    clean === "3" ||
+    clean === "chờ gửi ký số" ||
+    clean === "cho gui ky so" ||
+    clean === "chờ ký số" ||
+    clean === "cho ky so" ||
+    clean.includes("awaiting send signature") ||
+    clean.includes("awaiting signature")
   ) {
     return STATUS_CONFIG_MAP.in_progress;
   }
@@ -320,8 +355,12 @@ export function getStatusStyle(rawStatus: any): StatusStyle {
     clean === "loi" ||
     clean === "error" ||
     clean === "invalid" ||
+    clean === "ký số thất bại" ||
+    clean === "ky so that bai" ||
+    clean === "signature rejected" ||
     clean === "5" ||
-    clean === "-1"
+    clean === "-1" ||
+    clean === "-3"
   ) {
     return STATUS_CONFIG_MAP.rejected;
   }

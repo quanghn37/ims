@@ -7,7 +7,7 @@ import {
   Input,
   Select,
   Space,
-  message,
+  App,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
 import {
@@ -28,6 +28,7 @@ import ApprovalBadge from "@/components/common/ApprovalBadge";
 
 export default function StockOutPage() {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const [issues, setIssues] = useState<StockOutIssue[]>([]);
   const [warehouseList, setWarehouseList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -105,7 +106,7 @@ export default function StockOutPage() {
       setIssues(mapped);
       return mapped;
     } catch (e) {
-      console.error("Lỗi tải danh sách xuất kho:", e);
+      console.warn("Lỗi tải danh sách xuất kho:", e instanceof Error ? e.message : e);
       return [];
     } finally {
       setLoading(false);

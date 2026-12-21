@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer, message } from "antd";
+import { App, Drawer } from "antd";
 import { IconGitBranch } from "@tabler/icons-react";
 import { useTranslation } from "@/locales/LanguageContext";
 import { extractApiList } from "@/lib/api-client";
@@ -27,6 +27,7 @@ export default function ContractWorkflowDrawer({
   onRefresh,
 }: ContractWorkflowDrawerProps) {
   const { language } = useTranslation();
+  const { message } = App.useApp();
 
   const [selectedWorkflowRow, setSelectedWorkflowRow] = useState<any>(null);
   const [isRowDetailOpen, setIsRowDetailOpen] = useState(false);

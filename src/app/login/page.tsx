@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Card, Form, Input, Button, Typography, Space, Select, Modal, message } from "antd";
+import { Card, Form, Input, Button, Typography, Space, Select, Modal, App } from "antd";
 import {
   IconBuildingCommunity,
   IconUser,
@@ -16,6 +16,7 @@ const { Title, Text } = Typography;
 
 export default function LoginPage() {
   const { t, language, setLanguage } = useTranslation();
+  const { message } = App.useApp();
   const [form] = Form.useForm();
   const [forgotForm] = Form.useForm();
   const [loading, setLoading] = useState(false);

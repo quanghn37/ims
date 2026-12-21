@@ -14,7 +14,7 @@ import {
   Button,
   Space,
   Typography,
-  message,
+  App,
 } from "antd";
 import {
   IconDeviceFloppy,
@@ -121,6 +121,7 @@ export default function ContractCostFormModal({
   const { t, language } = useTranslation();
   const isEn = language === "en";
   const { user } = useAuth();
+  const { message } = App.useApp();
   const [form] = Form.useForm();
 
   const [itemAttachments, setItemAttachments] = useState<AttachmentFile[]>([]);
@@ -350,8 +351,8 @@ export default function ContractCostFormModal({
       const totalAmountWithVat = amount + taxAmount;
       const submitApproval = Boolean(values.submitApproval);
 
-      const prevApproved = editingItem?.statusCode === 3;
-      const statusCode = prevApproved ? 3 : submitApproval ? 2 : 0;
+      const prevApproved = editingItem?.statusCode === 1;
+      const statusCode = prevApproved ? 1 : submitApproval ? 2 : 0;
       const statusName = prevApproved
         ? isEn
           ? "Approved"

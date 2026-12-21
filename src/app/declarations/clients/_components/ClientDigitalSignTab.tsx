@@ -12,7 +12,7 @@ import {
   Typography,
   Popconfirm,
   Spin,
-  message,
+  App,
 } from "antd";
 import {
   IconDeviceFloppy,
@@ -41,6 +41,7 @@ export default function ClientDigitalSignTab({
 }: ClientDigitalSignTabProps) {
   const { t, language } = useTranslation();
   const isEn = language === "en";
+  const { message } = App.useApp();
   const [form] = Form.useForm();
 
   const [contact, setContact] = useState<ClientContactRecord | null>(null);
@@ -127,7 +128,7 @@ export default function ClientDigitalSignTab({
     } finally {
       setLoading(false);
     }
-  }, [clientId, isEn, syncFormWithContact]);
+  }, [clientId, isEn, message, syncFormWithContact]);
 
   // Reset khi chuyển sang ClientID khác
   useEffect(() => {

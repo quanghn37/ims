@@ -189,7 +189,7 @@ export default function StockInEditTab({
         onUpdateEditingReceipt(updatedReceipt);
       }
     } catch (err: any) {
-      console.error("Lỗi trình duyệt phiếu nhập kho:", err);
+      console.warn("Lỗi trình duyệt phiếu nhập kho:", err instanceof Error ? err.message : err);
       message.error(err?.message || "Trình duyệt phiếu kho thất bại!");
     } finally {
       setSubmittingApproval(false);
@@ -241,7 +241,7 @@ export default function StockInEditTab({
         onUpdateEditingReceipt(updatedReceipt);
       }
     } catch (err: any) {
-      console.error("Lỗi gỡ trình duyệt phiếu nhập kho:", err);
+      console.warn("Lỗi gỡ trình duyệt phiếu nhập kho:", err instanceof Error ? err.message : err);
       message.error(err?.message || "Gỡ trình duyệt phiếu nhập kho thất bại!");
     } finally {
       setCancellingApproval(false);
@@ -293,7 +293,7 @@ export default function StockInEditTab({
         onRefreshItems();
       }
     } catch (err: any) {
-      console.error("Lỗi gỡ xác nhận phiếu nhập kho:", err);
+      console.warn("Lỗi gỡ xác nhận phiếu nhập kho:", err instanceof Error ? err.message : err);
       message.error(err?.message || "Gỡ xác nhận phiếu nhập kho thất bại!");
     } finally {
       setUnconfirming(false);
@@ -402,7 +402,7 @@ export default function StockInEditTab({
           onRefreshItems();
         }
       } catch (err: any) {
-        console.error("Lỗi xóa dòng vật tư:", err);
+        console.warn("Lỗi xóa dòng vật tư:", err instanceof Error ? err.message : err);
         message.error(err?.message || "Xóa dòng vật tư không thành công");
       } finally {
         setDeletingId(null);
@@ -477,7 +477,7 @@ export default function StockInEditTab({
       setSubmitting(true);
       await onSave(receiptData);
     } catch (err) {
-      console.error("Lỗi khi lưu phiếu nhập kho:", err);
+      console.warn("Lỗi khi lưu phiếu nhập kho:", err instanceof Error ? err.message : err);
     } finally {
       setSubmitting(false);
     }

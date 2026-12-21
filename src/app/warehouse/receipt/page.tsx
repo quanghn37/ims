@@ -9,7 +9,6 @@ import {
   Select,
   Space,
   Tabs,
-  message,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
 import {
@@ -38,7 +37,7 @@ const getReceiptCreatedByLabel = (record: StockInReceipt) =>
 
 export default function StockInPage() {
   const { t, language } = useTranslation();
-  const { modal } = App.useApp();
+  const { message, modal } = App.useApp();
   const [receipts, setReceipts] = useState<StockInReceipt[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -160,14 +159,14 @@ export default function StockInPage() {
         }));
         return mapped;
       } catch (err: any) {
-        console.error("Error loading inventory receipts:", err);
+        console.warn("Error loading inventory receipts:", err instanceof Error ? err.message : err);
         message.error(err?.message || "Không thể tải danh sách phiếu nhập kho từ máy chủ");
         return [];
       } finally {
         setLoading(false);
       }
     },
-    []
+    [message]
   );
 
   const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -183,7 +182,7 @@ export default function StockInPage() {
         setWarehouses(list);
       }
     } catch (e) {
-      console.error("Lỗi khi tải danh sách kho:", e);
+      console.warn("Lỗi khi tải danh sách kho:", e instanceof Error ? e.message : e);
     }
   }, []);
 
@@ -265,13 +264,13 @@ export default function StockInPage() {
       });
       setItems(mapped);
     } catch (err: any) {
-      console.error("Lỗi tải chi tiết vật tư phiếu nhập kho:", err);
+      console.warn("Lỗi tải chi tiết vật tư phiếu nhập kho:", err instanceof Error ? err.message : err);
       message.error(err?.message || "Không thể tải chi tiết phiếu nhập kho");
       setItems([]);
     } finally {
       setLoadingItems(false);
     }
-  }, []);
+  }, [message]);
 
   // ---------------------------------------------------------------------------
   // Tab Navigation Actions
@@ -525,7 +524,7 @@ export default function StockInPage() {
 
         fetchReceipts(pagination.current, pagination.pageSize, searchKeyword.trim());
       } catch (err: any) {
-        console.error("Lỗi cập nhật thông tin phiếu kho:", err);
+        console.warn("Lỗi cập nhật thông tin phiếu kho:", err instanceof Error ? err.message : err);
         message.error(err?.message || "Cập nhật phiếu nhập kho thất bại!");
         throw err;
       }

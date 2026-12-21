@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Input, Button, Select, Space, message } from "antd";
+import { App, Input, Button, Select, Space } from "antd";
 import {
   IconSearch,
   IconRefresh,
@@ -16,6 +16,7 @@ import { exportToExcel } from "@/lib/excel-export";
 import { useTranslation } from "@/locales/LanguageContext";
 
 export default function MainContractsTab() {
+  const { message } = App.useApp();
   const { language } = useTranslation();
   const isEn = language === "en";
 
@@ -48,7 +49,7 @@ export default function MainContractsTab() {
     } finally {
       setLoading(false);
     }
-  }, [language, isEn]);
+  }, [language, isEn, message]);
 
   useEffect(() => {
     fetchContracts();

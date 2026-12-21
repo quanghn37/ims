@@ -73,6 +73,8 @@ export const enTranslations: TranslationsType = {
     replaceTaskAssignment: "Replace Approver",
     declarations: "Master Data",
     declareClients: "Business Partners",
+    declarePaymentTerms: "Payment Terms",
+    vcontractHistory: "Vcontract History",
   },
   pageTitles: {
     mainContracts: "Client Contracts",
@@ -93,6 +95,8 @@ export const enTranslations: TranslationsType = {
     invoices: "Invoices & IPC Management",
     replaceTaskAssignment: "Replace Task Assignment Approver",
     declareClients: "Business Partners Declaration",
+    declarePaymentTerms: "Payment Terms Declaration",
+    vcontractHistory: "Vcontract History",
   },
   table: {
     stt: "No.",
@@ -628,6 +632,7 @@ export const enTranslations: TranslationsType = {
     messages: {
       selectAtLeastOne: "Please select at least 1 line item to create IPC",
       createSuccess: "Successfully created dossier {code}",
+      createSuccessNoCode: "IPC created successfully. Check the list for the code returned by the API.",
       submitApprovalSuccess: "Successfully submitted dossier {code} for approval",
     },
   },

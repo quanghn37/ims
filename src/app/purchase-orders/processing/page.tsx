@@ -11,7 +11,7 @@ import {
   Checkbox,
   Tooltip,
   Modal,
-  message,
+  App,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
 import {
@@ -69,6 +69,7 @@ const getPoRowKey = (record: PendingPoCancelItem): string => {
 };
 
 export default function OrderProcessingPage() {
+  const { message } = App.useApp();
   const { t, language } = useTranslation();
   const isEn = language === "en";
 
@@ -178,7 +179,7 @@ export default function OrderProcessingPage() {
         }
       }
     },
-    [selectedWarehouseFilter, searchKeyword, isEn]
+    [selectedWarehouseFilter, searchKeyword, isEn, message]
   );
 
   useEffect(() => {
@@ -249,7 +250,7 @@ export default function OrderProcessingPage() {
       );
       handleAutoSelectCancelItem(targetItem || record);
     },
-    [items, isEn, handleAutoSelectCancelItem]
+    [items, isEn, handleAutoSelectCancelItem, message]
   );
 
   // Cập nhật Lý do Hủy

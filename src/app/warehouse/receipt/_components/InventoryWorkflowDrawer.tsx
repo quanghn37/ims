@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Drawer, message } from "antd";
+import { Drawer, App } from "antd";
 import { IconRoute } from "@tabler/icons-react";
 import InventoryWorkflowRowDetailDrawer from "./InventoryWorkflowRowDetailDrawer";
 import { StockItemDetail } from "../../types";
@@ -25,6 +25,7 @@ export default function InventoryWorkflowDrawer({
   displayMode = "Receipt",
   onWorkflowUpdated,
 }: InventoryWorkflowDrawerProps) {
+  const { message } = App.useApp();
   const [workflowData, setWorkflowData] = useState<any[]>([]);
   const [loadingWorkflow, setLoadingWorkflow] = useState(false);
 
@@ -56,13 +57,13 @@ export default function InventoryWorkflowDrawer({
       });
       setWorkflowData(extractApiList(data));
     } catch (e: any) {
-      console.error("Lỗi tải trạng thái quy trình duyệt:", e);
+      console.warn("Lỗi tải trạng thái quy trình duyệt:", e instanceof Error ? e.message : e);
       message.error(e?.message || "Không thể tải quy trình duyệt chi tiết.");
       setWorkflowData([]);
     } finally {
       setLoadingWorkflow(false);
     }
-  }, [subId, displayMode]);
+  }, [subId, displayMode, message]);
 
   useEffect(() => {
     if (open && subId) {
@@ -136,7 +137,7 @@ export default function InventoryWorkflowDrawer({
         onWorkflowUpdated();
       }
     } catch (e: any) {
-      console.error("Lỗi lưu quyết định duyệt:", e);
+      console.warn("Lỗi lưu quyết định duyệt:", e instanceof Error ? e.message : e);
       message.error(e?.message || "Lưu quyết định duyệt thất bại!");
     } finally {
       setSavingRowDetail(false);

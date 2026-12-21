@@ -71,6 +71,8 @@ export const viTranslations = {
     replaceTaskAssignment: "Thay thế người duyệt",
     declarations: "Khai báo",
     declareClients: "Khai báo Đối tượng",
+    declarePaymentTerms: "Điều khoản thanh toán",
+    vcontractHistory: "Lịch sử Vcontract",
   },
   pageTitles: {
     mainContracts: "Hợp đồng CĐT",
@@ -91,6 +93,8 @@ export const viTranslations = {
     invoices: "Quản lý Hóa đơn & IPC",
     replaceTaskAssignment: "Cập nhật / Thay thế Người duyệt",
     declareClients: "Khai báo Đối tượng",
+    declarePaymentTerms: "Khai báo Điều khoản thanh toán",
+    vcontractHistory: "Lịch sử Vcontract",
   },
   table: {
     stt: "STT",
@@ -626,6 +630,7 @@ export const viTranslations = {
     messages: {
       selectAtLeastOne: "Vui lòng chọn ít nhất 1 dòng vật tư để tạo IPC",
       createSuccess: "Đã tạo thành công hồ sơ {code}",
+      createSuccessNoCode: "Đã tạo IPC thành công. Vui lòng kiểm tra danh sách để xem mã từ API.",
       submitApprovalSuccess: "Đã trình duyệt thành công hồ sơ {code}",
     },
   },

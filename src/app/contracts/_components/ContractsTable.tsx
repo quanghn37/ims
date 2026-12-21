@@ -268,7 +268,7 @@ export default function ContractsTable({
             statusCode !== undefined &&
             statusCode !== null &&
             String(statusCode).trim() !== "";
-          const isApproved = hasStatus && Number(statusCode) === 3;
+          const isApproved = hasStatus && Number(statusCode) === 1;
           const isDraftRow = hasStatus && Number(statusCode) === 0;
           const isNotAddendum =
             String((record as any).IsAddendum ?? "").trim().toUpperCase() === "N";

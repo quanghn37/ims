@@ -203,7 +203,6 @@ export function usePriceCompare({
           TaxRate: 0.08,
           Remarks: row.Remarks || "",
           Stage: "plan",
-          StartProcessNow: "No",
           ApplyDefinedAssignment: "Yes",
         };
         if (row.Orgcode) {

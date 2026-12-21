@@ -11,7 +11,7 @@ import {
   Input,
   InputNumber,
   Select,
-  message,
+  App,
 } from "antd";
 import { ReloadOutlined, CheckCircleOutlined, SearchOutlined } from "@ant-design/icons";
 import { IconScale } from "@tabler/icons-react";
@@ -45,6 +45,7 @@ export default function StockInReconcileModal({
   onSuccess,
 }: StockInReconcileModalProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const isEn = language === "en";
   const numLocale = isEn ? "en-US" : "vi-VN";
 
@@ -129,7 +130,7 @@ export default function StockInReconcileModal({
         );
       }
     } catch (err: any) {
-      console.error("Lỗi đối chiếu đơn hàng:", err);
+      console.warn("Lỗi đối chiếu đơn hàng:", err instanceof Error ? err.message : err);
       message.error(
         err?.message ||
           (isEn
@@ -139,7 +140,7 @@ export default function StockInReconcileModal({
     } finally {
       setLoadingReconcile(false);
     }
-  }, [contractId, transactionId, isEn]);
+  }, [contractId, transactionId, isEn, message]);
 
   useEffect(() => {
     if (open) {
@@ -176,7 +177,7 @@ export default function StockInReconcileModal({
     if (nextVal > 0) {
       setSelectedPoRowKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
     }
-  }, [poItems, isEn]);
+  }, [poItems, isEn, message]);
 
   // Cập nhật Orgcode trên từng dòng nếu PO chưa có sẵn
   const handleOrgcodeChange = useCallback((key: string, orgCode: string) => {
@@ -298,7 +299,6 @@ export default function StockInReconcileModal({
     try {
       await warehouseApi.createInventorySubmissionFromPo({
         TransactionId: Number(transactionId),
-        StartProcessNow: "No",
         ApplyDefinedAssignment: "Yes",
         Items: payloadItems,
       });
@@ -314,7 +314,7 @@ export default function StockInReconcileModal({
         onSuccess();
       }
     } catch (err: any) {
-      console.error("Lỗi khi thêm vật tư từ đơn hàng vào phiếu nhập:", err);
+      console.warn("Lỗi khi thêm vật tư từ đơn hàng vào phiếu nhập:", err instanceof Error ? err.message : err);
       message.error(
         err?.message ||
           (isEn

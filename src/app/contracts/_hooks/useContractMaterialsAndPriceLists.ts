@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Form, message } from "antd";
+import { App, Form } from "antd";
 import type { FormInstance } from "antd";
 import dayjs from "dayjs";
 import {
@@ -17,6 +17,7 @@ export function useContractMaterialsAndPriceLists(
   editingContract: any | null,
   form: FormInstance
 ) {
+  const { message } = App.useApp();
   const [isPriceListSectionExpanded, setIsPriceListSectionExpanded] = useState(true);
   const [assignedPriceLists, setAssignedPriceLists] = useState<PriceListItem[]>([]);
   const [availablePriceLists, setAvailablePriceLists] = useState<PriceListItem[]>([]);
@@ -260,7 +261,7 @@ export function useContractMaterialsAndPriceLists(
     } finally {
       setLoadingAvailable(false);
     }
-  }, []);
+  }, [message]);
 
   useEffect(() => {
     if (!effectiveClientId || !effectiveSubconOf) {

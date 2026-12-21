@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Input, Select, Button, Space, message } from "antd";
+import { Input, Select, Button, Space, App } from "antd";
 import { IconSearch, IconRefresh, IconPlus } from "@tabler/icons-react";
 import { ErpPageContainer } from "@/components/layout/ErpPageContainer";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
@@ -19,6 +19,7 @@ import ClientDetailForm from "./_components/ClientDetailForm";
 export default function ClientsDeclarationPage() {
   const { language } = useTranslation();
   const isEn = language === "en";
+  const { message } = App.useApp();
 
   // List state
   const [clients, setClients] = useState<ClientRecord[]>([]);
@@ -70,7 +71,7 @@ export default function ClientsDeclarationPage() {
         setLoading(false);
       }
     },
-    [isEn]
+    [isEn, message]
   );
 
   // Tự động tải danh sách khi mở trang hoặc thay đổi từ khóa (debounce 300ms)

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, Suspense, useCallback } from "react";
-import { Form, message, Spin } from "antd";
+import { App, Form, Spin } from "antd";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
@@ -33,6 +33,7 @@ const ClientLovModal = dynamic(() => import("@/components/lov/ClientLovModal"), 
 const MainContractLovModal = dynamic(() => import("@/components/lov/MainContractLovModal"), { ssr: false });
 
 function ContractsPageContent() {
+  const { message } = App.useApp();
   const { t } = useTranslation();
   const { user } = useAuth();
   const searchParams = useSearchParams();
@@ -328,7 +329,7 @@ function ContractsPageContent() {
     };
 
     loadSingleContract();
-  }, [inPlaceDetail.contractId, applyContractToForm]);
+  }, [inPlaceDetail.contractId, applyContractToForm, message]);
 
   // Khi action = create hoặc action = addendum
   useEffect(() => {

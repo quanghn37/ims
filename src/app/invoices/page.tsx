@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { message } from "antd";
+import { App } from "antd";
 import { IconFileText, IconScale } from "@tabler/icons-react";
 import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPageContainer";
 import { useTranslation } from "@/locales/LanguageContext";
@@ -13,6 +13,7 @@ import { IpcRecord, PaymentPrepItem } from "./types";
 
 export default function InvoicesPage() {
   const { t } = useTranslation();
+  const { message } = App.useApp();
   const [activeTab, setActiveTab] = useState<1 | 2>(1);
   const [loading, setLoading] = useState(true);
 
@@ -47,7 +48,7 @@ export default function InvoicesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [message]);
 
   useEffect(() => {
     fetchData();
@@ -59,13 +60,54 @@ export default function InvoicesPage() {
     setDrawerOpen(true);
   };
 
-  // Create a draft IPC from Tab 2
-  const handleCreateDraftIpc = (newIpc: IpcRecord) => {
-    const updatedList = [newIpc, ...ipcList];
-    setIpcList(updatedList);
-    invoicesApi.saveIpcList(updatedList);
-    setSelectedIpc(newIpc);
-    setDrawerOpen(true);
+  // Reload the API list and open the record only when the API identifies it.
+  const handleCreateDraftIpc = async (reference: {
+    paymentId?: number | string;
+    ipcCode?: string;
+    contractId?: number | string;
+  }): Promise<IpcRecord | null> => {
+    const refreshedList = await invoicesApi.getIpcList();
+    if (refreshedList.length > 0) {
+      setIpcList(refreshedList);
+    }
+
+    const previousPaymentIds = new Set(
+      ipcList
+        .filter((item) => String(item.ContractId) === String(reference.contractId))
+        .map((item) => String(item.PaymentId))
+    );
+    const paymentMatch =
+      reference.paymentId !== undefined
+        ? refreshedList.find(
+            (item) => String(item.PaymentId) === String(reference.paymentId)
+          )
+        : undefined;
+    const codeMatches =
+      reference.ipcCode && reference.contractId
+        ? refreshedList.filter(
+            (item) =>
+              String(item.ContractId) === String(reference.contractId) &&
+              (item.IpcId === reference.ipcCode ||
+                item.POCode === reference.ipcCode)
+          )
+        : [];
+    const newRecords = refreshedList.filter(
+      (item) =>
+        String(item.ContractId) === String(reference.contractId) &&
+        item.PaymentId !== undefined &&
+        item.PaymentId !== null &&
+        !previousPaymentIds.has(String(item.PaymentId))
+    );
+    const createdIpc =
+      paymentMatch ||
+      (codeMatches.length === 1 ? codeMatches[0] : null) ||
+      (newRecords.length === 1 ? newRecords[0] : null);
+
+    if (createdIpc) {
+      setSelectedIpc(createdIpc);
+      setDrawerOpen(true);
+    }
+    return createdIpc;
   };
 
   // Submit IPC for approval
@@ -81,7 +123,6 @@ export default function InvoicesPage() {
       return item;
     });
     setIpcList(updatedList);
-    invoicesApi.saveIpcList(updatedList);
     if (selectedIpc && selectedIpc.IpcId === ipcId) {
       setSelectedIpc({
         ...selectedIpc,
@@ -181,7 +222,6 @@ export default function InvoicesPage() {
               loading={loading}
               contracts={contracts}
               onCreateDraftIpc={handleCreateDraftIpc}
-              ipcList={ipcList}
             />
           )}
         </div>

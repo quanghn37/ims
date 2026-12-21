@@ -555,10 +555,12 @@ export default function OrderDetailItemsSection({
                 cancelText={t.common.cancel}
                 okButtonProps={{ danger: true }}
               >
-                <ActionIconButton
-                  action="delete"
-                  size="small"
-                />
+                <span>
+                  <ActionIconButton
+                    action="delete"
+                    size="small"
+                  />
+                </span>
               </Popconfirm>
             </Space>
           );

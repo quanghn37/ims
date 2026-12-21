@@ -99,7 +99,7 @@ export default function OrderExecutionTrackingModal({
   const statusCode = Number(order?.StatusCode ?? order?.Status);
   const statusName = String(order?.StatusName ?? order?.Status ?? "").trim().toLowerCase();
   const isOrderApproved =
-    statusCode === 3 ||
+    statusCode === 1 ||
     statusName === "đã duyệt" ||
     statusName === "da duyet" ||
     statusName === "approved";

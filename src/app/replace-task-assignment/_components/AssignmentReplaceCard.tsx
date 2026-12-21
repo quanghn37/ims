@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Button, Col, Modal, Row, Select, Tag, Typography, message } from "antd";
+import { App, Button, Col, Row, Select, Tag, Typography } from "antd";
 import {
   IconRefresh,
   IconCheck,
@@ -76,6 +76,7 @@ export default function AssignmentReplaceCard({
   syncData,
   onRequestMainContractLov,
 }: AssignmentReplaceCardProps) {
+  const { message, modal } = App.useApp();
   const { t } = useTranslation();
   const [subconOfId, setSubconOfId] = useState<number | null>(null);
   const [subconOfDisplay, setSubconOfDisplay] = useState<string>("");
@@ -162,7 +163,7 @@ export default function AssignmentReplaceCard({
       ? (rt.types as Record<string, string>)[effectiveType] || effectiveType
       : rt.allTypesLabel;
 
-    Modal.confirm({
+    modal.confirm({
       title: `${rt.confirmTitlePrefix} ${title}`,
       icon: <IconAlertTriangle size={20} style={{ color: "#f59e0b", marginRight: 8 }} />,
       width: 520,

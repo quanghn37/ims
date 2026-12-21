@@ -32,7 +32,7 @@ export default function StockOutItemModal({
       const res = await warehouseApi.getItems({ Keyword: keyword, PageNum: 1, PageSize: 50 });
       setCatalogItems(extractApiList<any>(res));
     } catch (err) {
-      console.error("Failed to fetch material catalog:", err);
+      console.warn("Failed to fetch material catalog:", err instanceof Error ? err.message : err);
       setCatalogItems([]);
     } finally {
       setLoadingCatalog(false);

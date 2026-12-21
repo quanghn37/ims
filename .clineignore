@@ -1,0 +1,19 @@
+# Thư mục hệ thống và build siêu nặng (Bắt buộc bỏ qua)
+node_modules/
+.next/
+.git/
+
+# File chứa thông tin nhạy cảm / API Key / Database (Bảo mật)
+.env.local
+.env.production
+!.env.example
+
+# File cache và lock dung lượng lớn (450 KB & 299 KB)
+tsconfig.tsbuildinfo
+package-lock.json
+
+# Tài liệu Word nhị phân (AI không đọc trực tiếp định dạng .docx tốt và dễ tốn token)
+*.docx
+
+# Tài nguyên tĩnh (tùy chọn, giúp tránh quét nhầm ảnh/font)
+public/

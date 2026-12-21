@@ -9,7 +9,7 @@ import {
   InputNumber,
   Select,
   Tag,
-  message,
+  App,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
@@ -43,6 +43,7 @@ export default function RequisitionPendingDrawer({
   onConfirm,
 }: RequisitionPendingDrawerProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   // State danh sách vật tư tồn kho
   const [pendingItems, setPendingItems] = useState<any[]>([]);
   const [loadingPending, setLoadingPending] = useState(false);
@@ -78,7 +79,7 @@ export default function RequisitionPendingDrawer({
         setApprovedBudgetList(list);
         return list;
       } catch (err) {
-        console.error("Lỗi khi tải danh sách Orgcode (Approved Budget):", err);
+        console.warn("Lỗi khi tải danh sách Orgcode (Approved Budget):", err instanceof Error ? err.message : err);
         return [];
       } finally {
         setLoadingApprovedBudget(false);
@@ -169,13 +170,13 @@ export default function RequisitionPendingDrawer({
           total,
         });
       } catch (err: any) {
-        console.error("Lỗi khi tải danh sách vật tư tồn kho:", err);
+        console.warn("Lỗi khi tải danh sách vật tư tồn kho:", err?.message || err);
         message.error(err?.message || "Không thể tải danh sách vật tư từ kho!");
       } finally {
         setLoadingPending(false);
       }
     },
-    [warehouseId, transactionId]
+    [warehouseId, transactionId, message]
   );
 
   // Kích hoạt khi mở Drawer
@@ -271,7 +272,6 @@ export default function RequisitionPendingDrawer({
             WSId: "",
             TransactionId: Number(transactionId),
             WorkType: "Inventory_request",
-            StartProcessNow: "No",
             MaterialId: Number(p.MaterialId),
             SubmissionName: p.ItemName || p.SubmissionName || "",
             Orgcode: chosenOrg,
@@ -306,8 +306,6 @@ export default function RequisitionPendingDrawer({
           Orgcode: apiItem.Orgcode || chosenOrg,
           OrgName: apiItem.OrgName || orgName,
           status: "PENDING",
-          startProcessNow: false,
-          StartProcessNow: "No",
           unitPrice: Number(apiItem.UnitPrice ?? p.AvgUnitCost ?? 0),
           avgUnitCost: Number(apiItem.UnitPrice ?? p.AvgUnitCost ?? 0),
         } as any);
@@ -327,7 +325,7 @@ export default function RequisitionPendingDrawer({
         setPendingItems((prev) => prev.filter((it) => !addedKeys.has(it._key)));
       }
     } catch (err: any) {
-      console.error("Lỗi khi thêm vật tư vào yêu cầu:", err);
+      console.warn("Lỗi khi thêm vật tư vào yêu cầu:", err?.message || err);
       message.error(err?.message || (language === "en" ? "Failed to add items to requisition!" : "Thêm vật tư vào yêu cầu thất bại!"));
     } finally {
       setSubmittingConfirm(false);

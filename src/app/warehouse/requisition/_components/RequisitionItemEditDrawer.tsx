@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { Drawer, Form, Button, Select, InputNumber, Input, Checkbox, message } from "antd";
+import { Drawer, Form, Button, Select, InputNumber, Input, App } from "antd";
 import { EditOutlined, CloseOutlined, SaveOutlined } from "@ant-design/icons";
 import { MaterialRequisitionItem } from "../../types";
 import { warehouseApi } from "../../api";
@@ -30,6 +30,7 @@ export default function RequisitionItemEditDrawer({
   onSave,
 }: RequisitionItemEditDrawerProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
 
@@ -68,7 +69,7 @@ export default function RequisitionItemEditDrawer({
           setInternalBudgetList(list);
         })
         .catch((err) => {
-          console.error("Lỗi khi tải danh sách Orgcode (Approved Budget) trong drawer:", err);
+          console.warn("Lỗi khi tải danh sách Orgcode (Approved Budget) trong drawer:", err instanceof Error ? err.message : err);
         })
         .finally(() => {
           setLoadingInternalBudgets(false);
@@ -125,7 +126,6 @@ export default function RequisitionItemEditDrawer({
         unit: editingItem.unit || "Cái",
         requestedQty: editingItem.requestedQty || 1,
         note: (editingItem as any).note || (editingItem as any).remarks || "",
-        startProcessNow: (editingItem as any).status === "APPROVED",
       });
     }
   }, [open, editingItem, form]);
@@ -170,7 +170,6 @@ export default function RequisitionItemEditDrawer({
           Remarks: vals.note || "",
           Orgcode: chosenOrgCode,
           OrgName: chosenOrgName,
-          StartProcessNow: vals.startProcessNow ? "Yes" : "No",
         });
       }
 
@@ -182,7 +181,7 @@ export default function RequisitionItemEditDrawer({
         OrgCode: chosenOrgCode,
         OrgName: chosenOrgName,
         orgName: chosenOrgName,
-        status: vals.startProcessNow ? "APPROVED" : editingItem.status || "PENDING",
+        status: editingItem.status || "PENDING",
         ...(vals.note ? { note: vals.note } : {}),
         ...(apiResponse?.Data?.Amount !== undefined
           ? { amount: Number(apiResponse.Data.Amount), Amount: Number(apiResponse.Data.Amount) }
@@ -193,7 +192,7 @@ export default function RequisitionItemEditDrawer({
       message.success(apiResponse?.Message || (language === "en" ? "Item updated successfully!" : "Cập nhật mặt hàng thành công!"));
       onClose();
     } catch (e: any) {
-      console.error("Lỗi cập nhật dòng vật tư yêu cầu:", e);
+      console.warn("Lỗi cập nhật dòng vật tư yêu cầu:", e?.message || e);
       message.error(e?.message || (language === "en" ? "Failed to update item!" : "Cập nhật mặt hàng không thành công!"));
     } finally {
       setSubmitting(false);
@@ -401,15 +400,6 @@ export default function RequisitionItemEditDrawer({
               padding: "10px 12px",
             }}
           />
-        </Form.Item>
-
-        {/* Trình duyệt? (Ẩn theo yêu cầu UI) */}
-        <Form.Item
-          name="startProcessNow"
-          valuePropName="checked"
-          hidden
-        >
-          <Checkbox />
         </Form.Item>
       </Form>
     </Drawer>

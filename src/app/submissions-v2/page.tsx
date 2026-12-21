@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Button, Input, Select, DatePicker, Space, message } from "antd";
+import { App, Button, Input, Select, DatePicker, Space } from "antd";
 import dayjs, { Dayjs } from "dayjs";
 import {
   IconRefresh,
@@ -22,6 +22,7 @@ import { useTranslation } from "@/locales/LanguageContext";
 const { RangePicker } = DatePicker;
 
 export default function SubmissionsV2Page() {
+  const { message } = App.useApp();
   const { language } = useTranslation();
   const isEn = language === "en";
 
@@ -232,7 +233,7 @@ export default function SubmissionsV2Page() {
         setLoading(false);
       }
     },
-    [workType, dateRange, searchKeyword, language, statusesWithRole, workTypes, isEn]
+    [workType, dateRange, searchKeyword, language, statusesWithRole, workTypes, isEn, message]
   );
 
   const fetchSubmissionsRef = useRef(fetchSubmissions);

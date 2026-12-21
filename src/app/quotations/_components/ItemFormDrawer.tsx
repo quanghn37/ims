@@ -10,7 +10,6 @@ import {
   Input,
   InputNumber,
   Divider,
-  Checkbox,
   Typography,
   Space,
   Row,
@@ -307,7 +306,6 @@ export default function ItemFormDrawer({
             UnitPrice: 0,
             Unit: "Cái",
             Remarks: "",
-            StartProcessNow: false,
           }}
         >
           <Form.Item name="ItemDate" hidden>
@@ -328,9 +326,6 @@ export default function ItemFormDrawer({
             rules={[{ required: true, message: t.itemDrawer.itemNameRequired }]}
           >
             <Input />
-          </Form.Item>
-          <Form.Item name="StartProcessNow" valuePropName="checked" hidden>
-            <Checkbox />
           </Form.Item>
 
           {/* KHUNG THÔNG TIN VẬT TƯ DẠNG COMPACT BORDERED GRID (GIỐNG I. THÔNG TIN CHUNG) */}

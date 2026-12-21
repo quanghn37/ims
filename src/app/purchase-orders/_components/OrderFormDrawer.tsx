@@ -167,7 +167,7 @@ export default function OrderFormDrawer({
   const statusCode = Number(localStatusCode ?? editingOrder?.StatusCode ?? editingOrder?.Status);
   const statusName = String(localStatusName ?? editingOrder?.StatusName ?? editingOrder?.Status ?? "").trim().toLowerCase();
   const isApproved =
-    statusCode === 3 ||
+    statusCode === 1 ||
     statusName === "đã duyệt" ||
     statusName === "da duyet" ||
     statusName === "approved";
@@ -214,7 +214,7 @@ export default function OrderFormDrawer({
       );
 
       // Cập nhật trạng thái hiển thị qua state sạch (không mutate prop trực tiếp)
-      const nextSubmittedStatus = res?.Data?.Status ?? res?.Data?.StatusCode ?? 1;
+      const nextSubmittedStatus = res?.Data?.Status ?? res?.Data?.StatusCode ?? 2;
       const nextSubmittedName = res?.Data?.StatusName || (language === "en" ? "Pending Approval" : "Chờ duyệt");
       setLocalStatusCode(nextSubmittedStatus);
       setLocalStatusName(nextSubmittedName);
@@ -372,7 +372,7 @@ export default function OrderFormDrawer({
             rawStatus !== undefined &&
             rawStatus !== null &&
             String(rawStatus).trim() !== "" &&
-            Number(rawStatus) === 1 && (
+            Number(rawStatus) === 2 && (
               <Popconfirm
                 title={
                   t.contract?.cancelApprovalConfirm ||

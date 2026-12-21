@@ -109,7 +109,7 @@ export default function RequisitionEditTab({
         setApprovedBudgetList(list);
         return list;
       } catch (err) {
-        console.error("Lỗi khi tải danh sách Orgcode (Approved Budget):", err);
+        console.warn("Lỗi khi tải danh sách Orgcode (Approved Budget):", err instanceof Error ? err.message : err);
         return [];
       } finally {
         setLoadingApprovedBudget(false);
@@ -538,7 +538,7 @@ export default function RequisitionEditTab({
 
       await onSave(savedData, false);
     } catch (err: any) {
-      console.error("Lỗi khi lưu phiếu yêu cầu:", err);
+      console.warn("Lỗi khi lưu phiếu yêu cầu:", err?.message || err);
       message.error(err?.message || "Lưu phiếu yêu cầu thất bại!");
     } finally {
       setSubmitting(false);
@@ -630,7 +630,7 @@ export default function RequisitionEditTab({
           message.success(t.requisition.deleteItemSuccess);
         }
       } catch (err: any) {
-        console.error("Lỗi khi xóa vật tư yêu cầu:", err);
+        console.warn("Lỗi khi xóa vật tư yêu cầu:", err?.message || err);
         message.error(err?.message || t.requisition.deleteItemFailed);
       }
     },

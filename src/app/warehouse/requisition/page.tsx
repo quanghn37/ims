@@ -7,7 +7,7 @@ import {
   Input,
   Select,
   Space,
-  message,
+  App,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
 import {
@@ -31,6 +31,7 @@ import { ErpPageContainer, ErpDetailContainer } from "@/components/layout/ErpPag
 
 export default function MaterialRequisitionPage() {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const [requisitions, setRequisitions] = useState<MaterialRequisition[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -151,14 +152,14 @@ export default function MaterialRequisitionPage() {
         });
         return mapped;
       } catch (err: any) {
-        console.error("Lỗi khi tải danh sách phiếu yêu cầu xuất:", err);
+        console.warn("Lỗi khi tải danh sách phiếu yêu cầu xuất:", err?.message || err);
         message.error(err?.message || "Không thể tải danh sách phiếu yêu cầu xuất");
         return [];
       } finally {
         setLoading(false);
       }
     },
-    []
+    [message]
   );
 
   useEffect(() => {
@@ -220,7 +221,7 @@ export default function MaterialRequisitionPage() {
         fetchRequisitions(pagination.current, pagination.pageSize, searchKeyword);
         return;
       } catch (err: any) {
-        console.error("Lỗi xóa phiếu yêu cầu:", err);
+        console.warn("Lỗi xóa phiếu yêu cầu:", err?.message || err);
         message.error(err?.message || "Không thể xóa phiếu yêu cầu");
       }
     }

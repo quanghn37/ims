@@ -173,7 +173,6 @@ export function useOrderSubmissionItem({
       UnitPrice: 0,
       Unit: "Cái",
       Remarks: "",
-      StartProcessNow: false,
     });
     const currentOrder = selectedOrder || editingOrder;
     const targetSubconOf =
@@ -256,7 +255,6 @@ export function useOrderSubmissionItem({
         UnitPrice: Number(record.UnitPrice || 0),
         TaxRate: Number(record.TaxRate ?? 0.08),
         Remarks: record.Remarks && record.Remarks !== record.Description ? record.Remarks : "",
-        StartProcessNow: false,
       });
       const currentOrder = selectedOrder || editingOrder;
       const targetSubconOf =
@@ -334,7 +332,6 @@ export function useOrderSubmissionItem({
           Qnty: Number(values.Qnty || 1),
           TaxRate: Number(values.TaxRate ?? 0.08),
           Remarks: values.Remarks || "",
-          StartProcessNow: "No",
           ApplyDefinedAssignment: "Yes",
           Stage: "plan",
         };
@@ -374,33 +371,12 @@ export function useOrderSubmissionItem({
           payload.UpdateMode = "Create_PurchaseorderSubmission";
         }
 
-        try {
-          await purchaseOrdersApi.upsertSubmission(
-            payload,
-            editingSubmissionItem
-              ? "Update_PurchaseorderSubmission"
-              : "Create_PurchaseorderSubmission"
-          );
-        } catch (err: any) {
-          if (
-            err?.message &&
-            err.message.includes("Task_TypicalAssignment") &&
-            payload.StartProcessNow === "Yes" &&
-            payload.Orgcode
-          ) {
-            const retryPayload = { ...payload };
-            delete retryPayload.Orgcode;
-            delete retryPayload.Orgname;
-            await purchaseOrdersApi.upsertSubmission(
-              retryPayload,
-              editingSubmissionItem
-                ? "Update_PurchaseorderSubmission"
-                : "Create_PurchaseorderSubmission"
-            );
-          } else {
-            throw err;
-          }
-        }
+        await purchaseOrdersApi.upsertSubmission(
+          payload,
+          editingSubmissionItem
+            ? "Update_PurchaseorderSubmission"
+            : "Create_PurchaseorderSubmission"
+        );
 
         message.success(
           editingSubmissionItem

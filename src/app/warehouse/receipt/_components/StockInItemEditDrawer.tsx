@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Drawer, Form, Button, Input, InputNumber, Select, Checkbox, Divider, message } from "antd";
+import { Drawer, Form, Button, Input, InputNumber, Select, Divider, App } from "antd";
 import { EditOutlined, EyeOutlined, CloseOutlined, SaveOutlined } from "@ant-design/icons";
 import { StockInReceipt, StockItemDetail } from "../../types";
 import { warehouseApi } from "../../api";
@@ -30,6 +30,7 @@ export default function StockInItemEditDrawer({
   onOptimisticUpdate,
 }: StockInItemEditDrawerProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const [form] = Form.useForm();
   const [submittingEditItem, setSubmittingEditItem] = useState(false);
   const [internalBudgetList, setInternalBudgetList] = useState<any[]>([]);
@@ -210,7 +211,6 @@ export default function StockInItemEditDrawer({
         UnitPrice: unitPrice,
         TaxRate: rawTaxRate,
         Remarks: remarks,
-        StartProcessNow: false,
       });
     }
   }, [open, editingItem, effectiveBudgetList, form, rawTaxRate]);
@@ -285,7 +285,6 @@ export default function StockInItemEditDrawer({
             Orgname: newOrgName,
             OrgName: newOrgName,
             Remarks: values.Remarks || "",
-            StartProcessNow: values.StartProcessNow ? "Yes" : "No",
           });
           message.success(language === "en" ? "Item updated successfully!" : "Cập nhật mặt hàng thành công!");
           onClose();
@@ -296,7 +295,7 @@ export default function StockInItemEditDrawer({
             onOptimisticUpdate(editingItem.id, updatedPayload);
           }
         } catch (err: any) {
-          console.error("Lỗi cập nhật dòng vật tư:", err);
+          console.warn("Lỗi cập nhật dòng vật tư:", err instanceof Error ? err.message : err);
           message.error(err?.message || (language === "en" ? "Failed to update item" : "Cập nhật dòng vật tư không thành công"));
         } finally {
           setSubmittingEditItem(false);
@@ -550,11 +549,6 @@ export default function StockInItemEditDrawer({
               padding: "8px 12px",
             }}
           />
-        </Form.Item>
-
-        {/* Trình duyệt? (Ẩn theo yêu cầu UI) */}
-        <Form.Item name="StartProcessNow" valuePropName="checked" hidden>
-          <Checkbox />
         </Form.Item>
 
         {/* Khối tổng tiền (Summary Box) */}

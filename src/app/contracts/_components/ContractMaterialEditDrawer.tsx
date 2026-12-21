@@ -14,7 +14,7 @@ import {
   Space,
   Typography,
   Divider,
-  message,
+  App,
   Popconfirm,
 } from "antd";
 import { IconPencil, IconEye, IconTrash, IconDeviceFloppy } from "@tabler/icons-react";
@@ -48,6 +48,7 @@ export default function ContractMaterialEditDrawer({
   isTaskAssigned = false,
 }: ContractMaterialEditDrawerProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const [form] = Form.useForm();
 
   const watchedQnty = Form.useWatch("Qnty", form) ?? 0;

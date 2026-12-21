@@ -59,7 +59,6 @@ export interface UpsertSubmissionParams {
   TaxRate?: number;
   Remarks?: string;
   UpdateMode?: string;
-  StartProcessNow?: "Yes" | "No" | boolean;
   ApplyDefinedAssignment?: "Yes" | "No" | boolean;
   Stage?: "plan" | "processing" | "approved" | string;
   Orgcode?: string;

@@ -11,7 +11,7 @@ import {
   Tooltip,
   Space,
   Typography,
-  message,
+  App,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
 import {
@@ -76,6 +76,7 @@ export default function PendingPoReconcileTab({
   onReceiptCreated,
 }: PendingPoReconcileTabProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const isEn = language === "en";
 
   const [items, setItems] = useState<PendingPoItem[]>([]);
@@ -114,7 +115,7 @@ export default function PendingPoReconcileTab({
             );
           }
         })
-        .catch((err) => console.error("Lỗi tải danh mục kho:", err));
+        .catch((err) => console.warn("Lỗi tải danh mục kho:", err instanceof Error ? err.message : err));
     }
   }, [warehouseOptions, isEn]);
 
@@ -183,7 +184,7 @@ export default function PendingPoReconcileTab({
         });
       } catch (err: any) {
         if (requestId !== pendingRequestIdRef.current) return;
-        console.error("Lỗi tải danh sách đối chiếu đơn hàng:", err);
+        console.warn("Lỗi tải danh sách đối chiếu đơn hàng:", err instanceof Error ? err.message : err);
         message.error(err?.message || (isEn ? "Failed to load reconcile PO items" : "Không thể tải danh sách đối chiếu đơn hàng"));
         setItems([]);
       } finally {
@@ -192,7 +193,7 @@ export default function PendingPoReconcileTab({
         }
       }
     },
-    [isEn]
+    [isEn, message]
   );
 
   useEffect(() => {
@@ -249,7 +250,7 @@ export default function PendingPoReconcileTab({
         return item;
       })
     );
-  }, [items, isEn]);
+  }, [items, isEn, message]);
 
   // Cập nhật giá trị ghi chú
   const handleRemarksChange = useCallback((key: string, val: string) => {
@@ -361,7 +362,6 @@ export default function PendingPoReconcileTab({
     try {
       const res = await warehouseApi.createInventoryReceiptFromPoItems({
         ContractId: contractId,
-        StartProcessNow: "No",
         WSId: "",
         Items: payloadItems,
       });
@@ -383,7 +383,7 @@ export default function PendingPoReconcileTab({
       const newTransaction = res?.Data?.Transactions?.[0] || res?.Data;
       onReceiptCreated?.(newTransaction, first);
     } catch (err: any) {
-      console.error("Lỗi tạo phiếu nhập kho từ đơn hàng PO:", err);
+      console.warn("Lỗi tạo phiếu nhập kho từ đơn hàng PO:", err instanceof Error ? err.message : err);
       message.error(err?.message || (isEn ? "Failed to create goods receipt!" : "Tạo phiếu nhập kho thất bại!"));
     } finally {
       setCreatingReceipt(false);

@@ -14,7 +14,7 @@ import {
   Col,
   Tooltip,
   Popconfirm,
-  message,
+  App,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
 import { PlusOutlined } from "@ant-design/icons";
@@ -56,6 +56,7 @@ export default function StockOutEditTab({
   onUpdateEditingIssue,
 }: StockOutEditTabProps) {
   const { t, language } = useTranslation();
+  const { message } = App.useApp();
   const { user } = useAuth();
   const currentUserName = user?.FullName || user?.LogIn || "";
   const [form] = Form.useForm();
@@ -389,7 +390,7 @@ export default function StockOutEditTab({
 
       fetchSubmissions(Number(rawId));
     } catch (err: any) {
-      console.error("Lỗi trình duyệt phiếu xuất kho:", err);
+      console.warn("Lỗi trình duyệt phiếu xuất kho:", err instanceof Error ? err.message : err);
       message.error(err?.message || "Trình duyệt phiếu xuất kho thất bại!");
     } finally {
       setSubmittingApproval(false);
@@ -444,7 +445,7 @@ export default function StockOutEditTab({
 
       fetchSubmissions(Number(rawId));
     } catch (err: any) {
-      console.error("Lỗi gỡ trình duyệt phiếu xuất kho:", err);
+      console.warn("Lỗi gỡ trình duyệt phiếu xuất kho:", err instanceof Error ? err.message : err);
       message.error(err?.message || "Gỡ trình duyệt phiếu xuất kho thất bại!");
     } finally {
       setCancellingApproval(false);
@@ -495,7 +496,7 @@ export default function StockOutEditTab({
 
       fetchSubmissions(Number(rawId));
     } catch (err: any) {
-      console.error("Lỗi gỡ xác nhận phiếu xuất kho:", err);
+      console.warn("Lỗi gỡ xác nhận phiếu xuất kho:", err instanceof Error ? err.message : err);
       message.error(err?.message || "Gỡ xác nhận phiếu xuất kho thất bại!");
     } finally {
       setUnconfirming(false);
@@ -553,7 +554,7 @@ export default function StockOutEditTab({
     }
     setItems((prev) => prev.filter((it) => it.id !== itemId));
     message.success("Đã xóa dòng vật tư!");
-  }, [fetchSubmissions, getEditingTransId]);
+  }, [fetchSubmissions, getEditingTransId, message]);
 
   // Submit toàn bộ phiếu xuất
   const handleSubmit = async (values: any) => {
@@ -601,7 +602,7 @@ export default function StockOutEditTab({
 
       await onSave(payload);
     } catch (e: any) {
-      console.error("Lỗi lưu phiếu xuất kho:", e);
+      console.warn("Lỗi lưu phiếu xuất kho:", e instanceof Error ? e.message : e);
       message.error(e?.message || "Lưu phiếu xuất kho thất bại!");
     } finally {
       setSubmitting(false);

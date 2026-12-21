@@ -4,8 +4,6 @@ import { extractApiList, getStoredSession, API_BASE_URL } from "@/lib/api-client
 import { getFeatureData, postFeatureData } from "@/lib/feature-api";
 import { IpcRecord, PaymentPrepItem } from "./types";
 
-const STORAGE_KEY_IPC = "consims_ipc_list";
-
 function isUnauthorizedApiError(error: unknown): boolean {
   if (!error || typeof error !== "object" || !("response" in error)) return false;
   const response = error.response;
@@ -144,8 +142,7 @@ export const invoicesApi = {
               : String(item.CreatedDate).split("T")[0];
           }
 
-          // Mã IPC: POCode ("IPC 13" / "IPC-5078") hoặc IPC-PaymentId
-          const ipcId = item.POCode || (item.PaymentId ? `IPC-${item.PaymentId}` : "IPC");
+          const ipcId = item.POCode ? String(item.POCode) : "";
 
           // Tên đối tượng / Nhà cung cấp
           const vendorName = item.VendorName || item.VenName || item.ContractName || "---";
@@ -181,27 +178,6 @@ export const invoicesApi = {
           };
         });
 
-        // Chỉ ghép thêm IPC tạo mới tạm thời từ Tab 2 (nếu có trong phiên)
-        if (typeof window !== "undefined") {
-          const stored = localStorage.getItem(STORAGE_KEY_IPC);
-          if (stored) {
-            try {
-              const localList: IpcRecord[] = JSON.parse(stored);
-              const localOnly = localList.filter(
-                (loc) =>
-                  !mappedList.some(
-                    (apiItem) =>
-                      (loc.PaymentId && apiItem.PaymentId === loc.PaymentId) ||
-                      (loc.IpcId && apiItem.IpcId === loc.IpcId)
-                  )
-              );
-              if (localOnly.length > 0) {
-                return [...localOnly, ...mappedList];
-              }
-            } catch {}
-          }
-        }
-
         return mappedList;
       }
     } catch (err) {
@@ -215,12 +191,6 @@ export const invoicesApi = {
   getIpcById: async (ipcId: string): Promise<IpcRecord | null> => {
     const list = await invoicesApi.getIpcList();
     return list.find((it) => it.IpcId === ipcId || String(it.PaymentId) === ipcId) || null;
-  },
-
-  saveIpcList: (list: IpcRecord[]) => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_KEY_IPC, JSON.stringify(list));
-    }
   },
 
   getPendingReceiptItems: async (contractId?: number | string | null): Promise<PaymentPrepItem[]> => {

@@ -29,7 +29,6 @@ export const warehouseApi = {
       WSId?: string;
       TransactionId: number | string;
       WorkType?: string;
-      StartProcessNow?: "Yes" | "No" | string;
       MaterialId: number | string;
       SubmissionName: string;
       Orgcode: string;
@@ -45,7 +44,6 @@ export const warehouseApi = {
       {
         WSId: "",
         WorkType: "Inventory_request",
-        StartProcessNow: "No",
         ...params,
       },
       mode
@@ -58,13 +56,11 @@ export const warehouseApi = {
     Orgcode?: string;
     OrgCode?: string;
     OrgName?: string;
-    StartProcessNow?: "Yes" | "No" | string;
     [key: string]: any;
   }) =>
     postFeatureData<T>(
       "api/upsert-inventory-submission",
       {
-        StartProcessNow: "No",
         ...params,
       },
       "Update_InventorySubmission"
@@ -88,13 +84,11 @@ export const warehouseApi = {
     UnitPrice: number;
     TaxRate?: number;
     Remarks?: string;
-    StartProcessNow?: "Yes" | "No" | string;
     [key: string]: any;
   }) =>
     postFeatureData<T>(
       "api/upsert-inventory-submission",
       {
-        StartProcessNow: "No",
         ...params,
       },
       "Update_InventorySubmission"
@@ -184,7 +178,6 @@ export const warehouseApi = {
 
   createInventorySubmissionFromPo: <T = any>(params: {
     TransactionId: number | string;
-    StartProcessNow: "Yes" | "No" | string;
     ApplyDefinedAssignment?: "Yes" | "No" | string;
     Items: Array<{
       MaterialId: number | string;
@@ -268,7 +261,6 @@ export const warehouseApi = {
 
   createInventoryReceiptFromPoItems: <T = any>(params: {
     ContractId: number | string;
-    StartProcessNow?: "Yes" | "No" | string;
     WSId?: string;
     Items: Array<{
       MaterialId: number | string;
@@ -284,7 +276,6 @@ export const warehouseApi = {
       "api/create-inventory-receipt",
       {
         WSId: "",
-        StartProcessNow: "No",
         ...params,
       },
       "create_from_selected_po_items"
@@ -528,6 +519,27 @@ export const warehouseApi = {
         Keyword: "",
         PageNum: 1,
         PageSize: 50,
+        WSId: "",
+        ...params,
+        StocktakeId: !isNaN(Number(params.StocktakeId))
+          ? Number(params.StocktakeId)
+          : params.StocktakeId,
+      },
+      options
+    ),
+
+  getStocktakeAdjustmentDocs: <T = any>(
+    params: {
+      StocktakeId: number | string;
+      WSId?: string;
+      [key: string]: any;
+    },
+    options?: { skipCache?: boolean; ttlMs?: number }
+  ) =>
+    getFeatureData<T>(
+      "api/get-inventory-stocktake",
+      {
+        DisplayMode: "adjustment_docs",
         WSId: "",
         ...params,
         StocktakeId: !isNaN(Number(params.StocktakeId))

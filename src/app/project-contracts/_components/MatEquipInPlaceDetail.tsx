@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { Form, message, Spin } from "antd";
+import { App, Form, Spin } from "antd";
 import dayjs from "dayjs";
 import ContractFormDrawer from "@/app/contracts/_components/ContractFormDrawer";
 import { contractsApi } from "@/app/contracts/api";
@@ -37,6 +37,7 @@ export default function MatEquipInPlaceDetail({
   onClose,
   onSuccess,
 }: MatEquipInPlaceDetailProps) {
+  const { message } = App.useApp();
   const { language } = useTranslation();
   const { user } = useAuth();
   const currentUserId = user?.LogIn || "";
@@ -281,7 +282,7 @@ export default function MatEquipInPlaceDetail({
       };
       loadSingle();
     }
-  }, [action, contractId, parentId, parentRecord, applyContractToForm]);
+  }, [action, contractId, parentId, parentRecord, applyContractToForm, message]);
 
   // Xử lý lưu hợp đồng / phụ lục
   const handleSubmitContract = async (values: any) => {

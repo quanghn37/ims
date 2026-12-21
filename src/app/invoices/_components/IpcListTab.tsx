@@ -213,7 +213,7 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         const targetVal = filterVal.trim().toLowerCase();
 
         if (colKey === "IpcId") {
-          const val = (item.IpcId || item.POCode || (item.PaymentId ? `IPC-${item.PaymentId}` : "")).toLowerCase();
+          const val = String(item.IpcId || item.POCode || "").toLowerCase();
           if (!val.includes(targetVal)) return false;
         } else if (colKey === "ContractCode") {
           const val = (item.ContractCode || "").toLowerCase();
@@ -269,7 +269,7 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         align: "left",
         render: (val: string, record: IpcRecord) => (
           <span style={{ color: "#008f89", fontWeight: 700, fontFamily: "monospace" }}>
-            {val || record.POCode || (record.PaymentId ? `IPC-${record.PaymentId}` : "---")}
+            {val || record.POCode || "---"}
           </span>
         ),
       },

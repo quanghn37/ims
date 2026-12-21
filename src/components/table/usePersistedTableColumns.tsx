@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import type { ColumnsType, ColumnType } from "antd/es/table";
-import { message } from "antd";
+import { App } from "antd";
 import ColumnSettingsPopover, { ColumnSettingItem } from "./ColumnSettingsPopover";
 import { writeLocalStorageJson } from "@/lib/table-utils";
 
@@ -29,6 +29,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
   minColumnWidth = 60,
   defaultScrollX = 1200,
 }: UsePersistedTableColumnsProps<T>) {
+  const { message } = App.useApp();
   const configStorageKey = `${tableKey}_columns_config_v1`;
   const widthsStorageKey = `${tableKey}_columns_widths_v1`;
   // Lưu cả vào khóa gốc không có hậu tố _vX để khi nâng phiên bản cột (vd _v2 -> _v4) độ rộng người dùng đã kéo không bị mất
@@ -275,7 +276,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
     } catch (e) {
       console.error(`[${tableKey}] Lỗi reset cột:`, e);
     }
-  }, [defaultConfigs, configStorageKey, widthsStorageKey, baseWidthsStorageKey, baseTableKey, tableKey]);
+  }, [defaultConfigs, configStorageKey, widthsStorageKey, baseWidthsStorageKey, baseTableKey, tableKey, message]);
 
   const handleShowAllColumns = useCallback(() => {
     const next = columnConfigs.map((c) => ({ ...c, visible: true }));

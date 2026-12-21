@@ -76,7 +76,7 @@ export default function StockCardDrawer({
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) return JSON.parse(saved);
     } catch (e) {
-      console.error(e);
+      console.warn(e instanceof Error ? e.message : e);
     }
     return {};
   });

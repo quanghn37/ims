@@ -676,7 +676,6 @@ function PurchaseOrdersPageContent() {
             Unit: item.Unit || "",
             Remarks: item.Remarks || "",
             SourceId: item.SourceId ? String(item.SourceId) : (values.SourceId ? String(values.SourceId) : ""),
-            StartProcessNow: item.StartProcessNow || "No",
             ApplyDefinedAssignment: "Yes",
           };
           if (item.Orgcode) {
@@ -698,22 +697,7 @@ function PurchaseOrdersPageContent() {
               isEditItem ? "Update_PurchaseorderSubmission" : "Create_PurchaseorderSubmission"
             );
           } catch (err: any) {
-            if (
-              err?.message &&
-              err.message.includes("Task_TypicalAssignment") &&
-              payload.StartProcessNow === "Yes" &&
-              payload.Orgcode
-            ) {
-              const retryPayload = { ...payload };
-              delete retryPayload.Orgcode;
-              delete retryPayload.Orgname;
-              await purchaseOrdersApi.upsertSubmission(
-                retryPayload,
-                isEditItem ? "Update_PurchaseorderSubmission" : "Create_PurchaseorderSubmission"
-              );
-            } else {
-              console.error("Error saving PO item:", err);
-            }
+            console.error("Error saving PO item:", err);
           }
         }
       }
@@ -853,7 +837,6 @@ function PurchaseOrdersPageContent() {
       formData.append("file", importFileList[0].originFileObj || importFileList[0]);
       formData.append("ContractId", String(selectedOrder.ContractId));
       formData.append("Stage", "plan");
-      formData.append("StartProcessNow", "No");
       formData.append("ApplyDefinedAssignment", "Yes");
       await purchaseOrdersApi.importSubmission(formData);
       message.success("Tải lên và xử lý file Excel thành công!");
