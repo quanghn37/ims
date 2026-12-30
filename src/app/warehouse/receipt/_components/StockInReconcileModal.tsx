@@ -13,8 +13,7 @@ import {
   Select,
   App,
 } from "antd";
-import { ReloadOutlined, CheckCircleOutlined, SearchOutlined } from "@ant-design/icons";
-import { IconScale } from "@tabler/icons-react";
+import { IconScale, IconRefresh, IconCircleCheck, IconSearch } from "@tabler/icons-react";
 import { warehouseApi } from "../../api";
 import { extractApiList } from "@/lib/api-client";
 import ResizableTitle from "@/components/table/ResizableTitle";
@@ -653,7 +652,7 @@ export default function StockInReconcileModal({
             </Button>
             <Button
               type="primary"
-              icon={<CheckCircleOutlined />}
+              icon={<IconCircleCheck size={16} strokeWidth={1.8} />}
               style={{
                 ...(selectedPoRowKeys.length > 0
                   ? {
@@ -695,7 +694,7 @@ export default function StockInReconcileModal({
       >
         <Space size={10}>
           <Input
-            prefix={<SearchOutlined style={{ color: "#94A3B8" }} />}
+            prefix={<IconSearch size={15} strokeWidth={1.8} style={{ color: "#94A3B8" }} />}
             placeholder={
               isEn
                 ? "Search item code, name, budget code..."
@@ -715,7 +714,7 @@ export default function StockInReconcileModal({
         </Space>
 
         <Button
-          icon={<ReloadOutlined style={{ color: "#008f89" }} />}
+          icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
           onClick={fetchPoReconcile}
           loading={loadingReconcile}
           style={{ height: 32, borderRadius: 6, borderColor: "#dce5e6", color: "#334155" }}

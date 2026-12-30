@@ -84,7 +84,7 @@ export default function ContractPriceListReconcileModal({
       );
       setExpandedRowKeys(allParentKeys);
     } catch (err) {
-      console.error("Lỗi khi mở modal đối chiếu:", err);
+      console.warn("Lỗi khi mở modal đối chiếu:", (err as { message?: unknown })?.message || err);
       message.error(language === "en" ? "Unable to load price lists for reconciliation." : "Không thể tải danh sách bảng giá để đối chiếu.");
     } finally {
       setLoadingTree(false);

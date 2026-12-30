@@ -45,7 +45,7 @@ export default function UserSelectField({
         const list = extractApiList<ClientUserItem>(res);
         setUsers(list);
       } catch (err) {
-        console.error("Lỗi tải danh sách người dùng:", err);
+        console.warn("Lỗi tải danh sách người dùng:", (err as { message?: unknown })?.message || err);
       } finally {
         setLoading(false);
       }

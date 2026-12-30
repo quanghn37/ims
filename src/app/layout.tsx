@@ -4,7 +4,8 @@ import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { AuthProvider } from "@/lib/auth-context";
 import { LanguageProvider } from "@/locales/LanguageContext";
 import { AntdLocaleProvider } from "@/locales/AntdLocaleProvider";
-import { ErpLayout } from "@/components/layout/ErpLayout";
+import { ErpLayoutGate } from "@/components/layout/ErpLayoutGate";
+import { ErpAiCopilot } from "@/components/common/ErpAiCopilot";
 
 export const metadata = {
   title: "ConsIMS System",
@@ -23,7 +24,8 @@ export default function RootLayout({
           <LanguageProvider>
             <AntdLocaleProvider>
               <AuthProvider>
-                <ErpLayout>{children}</ErpLayout>
+                <ErpLayoutGate>{children}</ErpLayoutGate>
+                <ErpAiCopilot />
               </AuthProvider>
             </AntdLocaleProvider>
           </LanguageProvider>

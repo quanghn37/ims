@@ -42,7 +42,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         sessionStorage.removeItem("consims_session");
       } catch (error) {
-        console.error("Error clearing session in this tab:", error);
+        console.warn("Error clearing session in this tab:", (error as { message?: unknown })?.message || error);
       }
       setUser(null);
       if (window.location.pathname !== "/login") {

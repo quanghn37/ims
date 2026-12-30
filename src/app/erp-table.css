@@ -5,9 +5,9 @@
 /* 1. Header bảng */
 .ant-table-wrapper .ant-table-thead > tr > th {
   background-color: #f7fbfa !important;
-  color: #475569 !important;
+  color: #111827 !important;
   font-size: 12.5px !important;
-  font-weight: 600 !important;
+  font-weight: 700 !important;
   line-height: 16px !important;
   border-color: #dce5e6 !important;
   padding: 6px 10px !important;
@@ -30,6 +30,16 @@
 /* Khống chế mọi phần tử con trong ô (span, a, p, Typography) không xuống dòng */
 .ant-table-wrapper .ant-table-tbody > tr > td * {
   white-space: nowrap !important;
+}
+
+/* Số chứng từ / link trong bảng: chữ thường màu xanh dương */
+.ant-table-wrapper .ant-table-tbody > tr > td a {
+  color: #0075eb !important;
+  font-weight: 400 !important;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr > td a:hover {
+  text-decoration: underline !important;
 }
 
 .ant-table-wrapper .ant-table-tbody > tr > td .ant-typography {

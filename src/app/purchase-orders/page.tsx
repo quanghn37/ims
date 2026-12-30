@@ -209,7 +209,7 @@ function PurchaseOrdersPageContent() {
       });
       setOrderDrawerItems(mapped);
     } catch (e: any) {
-      console.error("Error fetching order items:", e);
+      console.warn("Error fetching order items:", e?.message || e);
     } finally {
       setLoadingDrawerItems(false);
     }
@@ -454,7 +454,7 @@ function PurchaseOrdersPageContent() {
         applyOrderToForm(found);
       }
     } catch (e) {
-      console.error("Lỗi làm mới đơn hàng:", e);
+      console.warn("Lỗi làm mới đơn hàng:", (e as { message?: unknown })?.message || e);
     }
   }, [editingOrder?.ContractId, inPlaceDetail.orderId, applyOrderToForm]);
 
@@ -483,7 +483,7 @@ function PurchaseOrdersPageContent() {
           message.error("Không tìm thấy thông tin đơn hàng.");
         }
       } catch (e) {
-        console.error("Lỗi tải đơn hàng:", e);
+        console.warn("Lỗi tải đơn hàng:", (e as { message?: unknown })?.message || e);
         message.error("Không thể tải thông tin đơn hàng.");
       } finally {
         setLoadingSingleOrder(false);
@@ -569,7 +569,7 @@ function PurchaseOrdersPageContent() {
         })
       );
     } catch (err: any) {
-      console.error("Error deleting order item:", err);
+      console.warn("Error deleting order item:", err?.message || err);
       message.error(err.message || "Không thể xóa: Mặt hàng đang trong quy trình duyệt hoặc bạn không có quyền.");
     }
   };
@@ -647,7 +647,7 @@ function PurchaseOrdersPageContent() {
               "delete_purchaseordersubmission"
             );
           } catch (delErr) {
-            console.error("Error committing delete submission:", delErr);
+            console.warn("Error committing delete submission:", (delErr as { message?: unknown })?.message || delErr);
           }
         }
         setDeletedDrawerItemIds([]);
@@ -697,7 +697,7 @@ function PurchaseOrdersPageContent() {
               isEditItem ? "Update_PurchaseorderSubmission" : "Create_PurchaseorderSubmission"
             );
           } catch (err: any) {
-            console.error("Error saving PO item:", err);
+            console.warn("Error saving PO item:", err?.message || err);
           }
         }
       }
@@ -724,7 +724,7 @@ function PurchaseOrdersPageContent() {
           targetContractId = Number(refreshedOrder.ContractId);
         }
       } catch (err) {
-        console.error("Error fetching refreshed order:", err);
+        console.warn("Error fetching refreshed order:", (err as { message?: unknown })?.message || err);
       }
 
       if (refreshedOrder) {
@@ -790,7 +790,7 @@ function PurchaseOrdersPageContent() {
       }
       fetchOrders(pagination.current, pagination.pageSize);
     } catch (e: any) {
-      console.error("Lỗi xóa đơn hàng:", e);
+      console.warn("Lỗi xóa đơn hàng:", e?.message || e);
       message.error(e?.message || "Xóa đơn hàng thất bại.");
     } finally {
       setDeletingOrder(false);

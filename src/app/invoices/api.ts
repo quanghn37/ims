@@ -2,7 +2,7 @@ import dayjs from "dayjs";
 import { contractsApi } from "@/app/contracts/api";
 import { extractApiList, getStoredSession, API_BASE_URL } from "@/lib/api-client";
 import { getFeatureData, postFeatureData } from "@/lib/feature-api";
-import { IpcRecord, PaymentPrepItem } from "./types";
+import { IpcRecord, IpcPendingItemsResponse, PaymentPrepItem } from "./types";
 
 function isUnauthorizedApiError(error: unknown): boolean {
   if (!error || typeof error !== "object" || !("response" in error)) return false;
@@ -18,7 +18,7 @@ export const invoicesApi = {
         Language: session?.Language || "en",
         LogIn: session?.LogIn || "",
         SessionId: session?.SessionId || "",
-        DisplayMode: "mat_equip",
+        DisplayMode: "subcontracts",
         Keyword: "",
         ClientId: session?.ClientId || "",
         WSId: (session as any)?.WSId || "",
@@ -33,6 +33,7 @@ export const invoicesApi = {
           ...item,
           ContractId: item.ContractId,
           ContractCode: item.ContractCode,
+          ContractType: item.ContractType || item.Type || "",
           VenName: item.Venname || item.VenName || "",
           Venname: item.Venname || item.VenName || "",
           MainCode: item.MainCode || item.OwnerContractCode || "",
@@ -53,22 +54,26 @@ export const invoicesApi = {
     return [];
   },
 
-  getIpcList: async (filterParams?: {
+  getIpcListPaged: async (filterParams?: {
     ContractId?: string | number;
     ApprovalStatus?: string;
     FromDate?: string;
     ToDate?: string;
     Keyword?: string;
+    PageNum?: number;
     PageSize?: number;
     CreatedBy?: string;
     Language?: string;
-  }): Promise<IpcRecord[]> => {
+  }): Promise<{ items: IpcRecord[]; totalRows: number; pageNum: number; pageSize: number }> => {
     const session = getStoredSession();
     const activeLang =
       filterParams?.Language ||
       (typeof window !== "undefined" ? localStorage.getItem("consims_lang") : null) ||
       session?.Language ||
       "vi";
+
+    const pageNum = filterParams?.PageNum || 1;
+    const pageSize = filterParams?.PageSize || 50;
 
     const params = {
       WSId: (session as any)?.WSId || "",
@@ -79,14 +84,15 @@ export const invoicesApi = {
       ContractId: filterParams?.ContractId && filterParams.ContractId !== "ALL" ? String(filterParams.ContractId) : "",
       FromDate: filterParams?.FromDate || "",
       ToDate: filterParams?.ToDate || "",
-      PageSize: filterParams?.PageSize || 1000,
+      PageNum: pageNum,
+      PageSize: pageSize,
       Keyword: filterParams?.Keyword || "",
       CreatedBy: filterParams?.CreatedBy || "All",
       DisplayMode: "po_list_by_web",
     };
 
     try {
-      let res = await getFeatureData("api/get-ipc-list", params, { skipCache: true });
+      let res: any = await getFeatureData("api/get-ipc-list", params, { skipCache: true });
       let list = extractApiList(res);
 
       // Nếu proxy / axios chưa nhận được mảng, thử gọi trực tiếp qua fetch nội bộ
@@ -99,6 +105,7 @@ export const invoicesApi = {
               const json = await fetchRes.json();
               const directList = extractApiList(json);
               if (Array.isArray(directList) && directList.length > 0) {
+                res = json;
                 list = directList;
               }
             }
@@ -110,13 +117,16 @@ export const invoicesApi = {
 
       if (Array.isArray(list) && list.length > 0) {
         const mappedList: IpcRecord[] = list.map((item: any) => {
-          // Chuẩn hóa trạng thái duyệt
-          const rawStatus = item.ApprovalStatus || "Chưa làm";
+          // Chuẩn hóa trạng thái duyệt (ưu tiên StatusCode / StatusName từ API)
+          const rawStatus = item.StatusName || item.ApprovalStatus || "Chưa làm";
           const lowerStatus = String(rawStatus).toLowerCase();
-          let statusCode: number | string = 0;
+          let statusCode: number | string = item.StatusCode !== undefined && item.StatusCode !== null ? item.StatusCode : 0;
           let statusName = rawStatus;
 
-          if (lowerStatus.includes("chờ") || lowerStatus.includes("review") || lowerStatus.includes("in-review")) {
+          if (item.StatusCode !== undefined && item.StatusCode !== null) {
+            statusCode = Number(item.StatusCode);
+            statusName = item.StatusName || rawStatus;
+          } else if (lowerStatus.includes("chờ") || lowerStatus.includes("review") || lowerStatus.includes("in-review")) {
             statusCode = 2;
             statusName = activeLang === "en" ? "In-Review" : "Chờ duyệt";
           } else if (lowerStatus.includes("đã duyệt") || lowerStatus.includes("approved")) {
@@ -143,11 +153,7 @@ export const invoicesApi = {
           }
 
           const ipcId = item.POCode ? String(item.POCode) : "";
-
-          // Tên đối tượng / Nhà cung cấp
           const vendorName = item.VendorName || item.VenName || item.ContractName || "---";
-
-          // Diễn giải / Tên đợt thanh toán
           const description = item.POName || item.RemarksOnPOApproval || item.Description || "---";
 
           return {
@@ -160,15 +166,21 @@ export const invoicesApi = {
             DocDate: docDate,
             PaymentDate: item.PaymentDate ? String(item.PaymentDate).split("T")[0] : docDate,
             PaymentTerms: item.PaymentTerms || item.PayTerms || "",
-            IsEContract: item.IsEContract === true,
+            IsEContract: item.IsEContract === true || item.IsVContract === true,
             Description: description,
             ProposedAmount: Number(item.ProposedAmount ?? item.TotalAmount ?? item.Amount ?? item.SubTotal ?? 0),
             ApprovedAmount: item.ApprovedAmount != null ? Number(item.ApprovedAmount) : null,
             Status: statusCode,
+            StatusCode: statusCode,
             StatusName: statusName,
             CurrentAssignee: item.CreatedBy || item.CurrentAssignee || "---",
             POCode: item.POCode,
             POName: item.POName,
+            PONo: item.PONo || "",
+            IsAssigned: item.IsAssigned || "",
+            IsVContract: item.IsVContract ?? null,
+            VContractStatus: item.VContractStatus || "",
+            RemarksOnPOApproval: item.RemarksOnPOApproval || "",
             CreatedBy: item.CreatedBy,
             CreatedDate: item.CreatedDate,
             ContractName: item.ContractName,
@@ -178,14 +190,34 @@ export const invoicesApi = {
           };
         });
 
-        return mappedList;
+        const totalRows = Number(res?.TotalRows ?? res?.NRows ?? mappedList.length);
+        return {
+          items: mappedList,
+          totalRows,
+          pageNum,
+          pageSize,
+        };
       }
     } catch (err) {
-      console.error("Lỗi gọi API get-ipc-list:", err);
+      console.warn("Lỗi gọi API get-ipc-list:", (err as { message?: unknown })?.message || err);
     }
 
-    // Không fallback sang mock data: Trả về mảng rỗng nếu không có dữ liệu từ API
-    return [];
+    return { items: [], totalRows: 0, pageNum, pageSize };
+  },
+
+  getIpcList: async (filterParams?: {
+    ContractId?: string | number;
+    ApprovalStatus?: string;
+    FromDate?: string;
+    ToDate?: string;
+    Keyword?: string;
+    PageNum?: number;
+    PageSize?: number;
+    CreatedBy?: string;
+    Language?: string;
+  }): Promise<IpcRecord[]> => {
+    const res = await invoicesApi.getIpcListPaged(filterParams);
+    return res.items;
   },
 
   getIpcById: async (ipcId: string): Promise<IpcRecord | null> => {
@@ -193,119 +225,202 @@ export const invoicesApi = {
     return list.find((it) => it.IpcId === ipcId || String(it.PaymentId) === ipcId) || null;
   },
 
-  getPendingReceiptItems: async (contractId?: number | string | null): Promise<PaymentPrepItem[]> => {
-    if (!contractId) return [];
+  getItemsForIpc: async (
+    contractId?: number | string | null,
+    options?: {
+      DisplayMode?: string;
+      PaymentId?: number | string;
+      WorkGroup?: string;
+      Keyword?: string;
+      PageNum?: number;
+      PageSize?: number;
+      Language?: string;
+    }
+  ): Promise<IpcPendingItemsResponse> => {
+    const emptyResult: IpcPendingItemsResponse = {
+      items: [],
+      totalRows: 0,
+      pageNum: options?.PageNum || 1,
+      pageSize: options?.PageSize || 50,
+      totalPages: 0,
+    };
+    if (!contractId) return emptyResult;
+
     const targetContractId = Number(contractId) || contractId;
+    const session = getStoredSession();
+    const activeLang =
+      options?.Language ||
+      (typeof window !== "undefined" ? localStorage.getItem("consims_lang") : null) ||
+      session?.Language ||
+      "vi";
+
+    const params = {
+      LogIn: session?.LogIn || "",
+      WSId: (session as any)?.WSId || "",
+      SessionId: session?.SessionId || "",
+      DisplayMode: options?.DisplayMode || "available_for_create",
+      ContractId: targetContractId,
+      ...(options?.PaymentId ? { PaymentId: Number(options.PaymentId) || options.PaymentId } : {}),
+      WorkGroup: options?.WorkGroup || "ALL",
+      Keyword: options?.Keyword || "",
+      PageNum: options?.PageNum || 1,
+      PageSize: options?.PageSize || 50,
+      Language: activeLang,
+    };
+
     try {
-      const session = getStoredSession();
-      const params = {
-        WSId: (session as any)?.WSId || "",
-        LogIn: session?.LogIn || "",
-        SessionId: session?.SessionId || "",
-        ContractId: targetContractId,
-        Language: "vi",
-        DisplayMode: "get_submission_for_po_drafting",
-        PageSize: 1000,
-        Keyword: "",
-        Stage: "implement",
-        FromDate: "",
-        ToDate: "",
-        WorkGroup: "all",
-      };
-
-      let res: any;
-      try {
-        res = await getFeatureData("api/get-submission-for-po", params, { skipCache: true });
-      } catch (err) {
-        console.warn("Lỗi gọi API get-submission-for-po:", err);
-      }
-
+      const res: any = await getFeatureData("api/get-item-for-ipc", params, { skipCache: true });
       const list = extractApiList(res);
+
       if (Array.isArray(list)) {
-        return list.map((item: any, index: number) => {
-          // SL nhập kho (Received Qty): Lấy từ SubmittedQnty hoặc ApprovedReceiptQnty hoặc ApprovedQnty
-          const proposedQty = Number(item.SubmittedQnty ?? item.ApprovedReceiptQnty ?? item.ProposedQty ?? item.ApprovedQnty ?? 0);
-          // SL đã lên bill (Billed Qty): Lấy từ InvoicedQnty hoặc BilledQty (mặc định 0 nếu chưa lên bill)
-          const billedQty = Number(item.InvoicedQnty ?? item.BilledQty ?? 0);
-          // Đơn giá: Lấy từ SubmittedUnitPrice hoặc ApprovedUnitPrice
-          const unitPrice = Number(item.SubmittedUnitPrice ?? item.ApprovedUnitPrice ?? item.UnitPrice ?? 0);
-          // SL hóa đơn (Billing Qty) = SL nhập kho - SL đã lên bill
-          const invoiceQty = Math.max(0, Number((proposedQty - billedQty).toFixed(4)));
-          // Thành tiền (Amount): Nếu trùng SL nhập kho thì ưu tiên SubmittedAmount từ backend, hoặc tính invoiceQty * unitPrice
-          const amount = item.SubmittedAmount && invoiceQty === proposedQty ? Number(item.SubmittedAmount) : Math.round(invoiceQty * unitPrice);
+        const items: PaymentPrepItem[] = list.map((item: any, index: number) => {
+          const approvedQnty = Number(item.ApprovedQnty ?? 0);
+          const invoicedQnty = Number(item.InvoicedQnty ?? 0);
+          const remainingQnty =
+            item.RemainingQnty !== undefined && item.RemainingQnty !== null
+              ? Number(item.RemainingQnty)
+              : Math.max(0, Number((approvedQnty - invoicedQnty).toFixed(4)));
+          const unitPrice = Number(item.UnitPrice ?? 0);
+          const remainingAmount =
+            item.RemainingAmount !== undefined && item.RemainingAmount !== null
+              ? Number(item.RemainingAmount)
+              : Number((remainingQnty * unitPrice).toFixed(2));
 
-          // Số phiếu nhập: Ưu tiên DocNo, nếu không có lấy Code hoặc ReceiptCode
-          const receiptCode = (item.DocNo && String(item.DocNo).trim()) ? String(item.DocNo).trim() : (item.Code || item.ReceiptCode || "---");
+          const workType = item.WorkType ? String(item.WorkType).trim() : "construction_work";
+          const costType = item.CostType
+            ? String(item.CostType).trim()
+            : Number(item.Multiplier) < 0
+              ? "deduction"
+              : "add";
+          const multiplier =
+            item.Multiplier !== undefined && item.Multiplier !== null
+              ? Number(item.Multiplier)
+              : costType.toLowerCase() === "deduction"
+                ? -1
+                : 1;
 
-          // Ngày lập / Ngày nhập
-          let receiptDate = "---";
+          const docNo = item.DocNo ? String(item.DocNo).trim() : "";
+          const orderCode = item.OrderCode ? String(item.OrderCode).trim() : "";
+          const receiptCode = docNo || orderCode || "---";
+
+          let submissionDate = "---";
           if (item.SubmissionDate) {
-            receiptDate = dayjs(item.SubmissionDate).isValid()
+            submissionDate = dayjs(item.SubmissionDate).isValid()
               ? dayjs(item.SubmissionDate).format("YYYY-MM-DD")
               : String(item.SubmissionDate).split("T")[0];
           }
 
-          // OrgCode / WBS: ưu tiên WBS, nếu rỗng thì lấy OrgCode hoặc sinh theo 2.1.SubmissionId
-          const orgCode = item.WBS || item.OrgCode || (item.SubmissionId ? `2.1.${item.SubmissionId}` : "---");
+          const orgCode = item.OrgCode ? String(item.OrgCode).trim() : "";
+          const orgName = item.OrgName ? String(item.OrgName).trim() : "";
+          const itemCode = item.ItemCode ? String(item.ItemCode).trim() : "";
+          const submissionName = item.SubmissionName ? String(item.SubmissionName).trim() : "";
+          const unit = item.Unit ? String(item.Unit).trim() : "---";
+          const remarks = item.Remarks ? String(item.Remarks).trim() : "";
 
-          // OrgName: ưu tiên WorkName, nếu rỗng thì lấy theo WorkType ("Nhập kho")
-          const orgName = (item.WorkName && String(item.WorkName).trim())
-            ? item.WorkName
-            : (item.WorkType?.toLowerCase().includes("inventory") ? "Nhập kho" : (item.WorkType || "---"));
-
-          // Mã vật tư: ItemCode hoặc MaterialCode
-          const materialCode = item.ItemCode || item.MaterialCode || "---";
-
-          // Tên vật tư: SubmissionName hoặc MaterialName
-          const materialName = item.SubmissionName || item.MaterialName || "---";
+          const hasKeyParts =
+            item.SubmissionId !== null && item.SubmissionId !== undefined ||
+            item.TransactionId !== null && item.TransactionId !== undefined ||
+            item.MaterialId !== null && item.MaterialId !== undefined;
+          const uniqueId = hasKeyParts
+            ? `${workType}_${item.SubmissionId ?? ""}_${item.TransactionId ?? ""}_${item.MaterialId ?? ""}`
+            : `${workType}_row_${params.PageNum}_${index}`;
 
           return {
-            id: item.SubmissionId || item.TransactionId || `sub_${targetContractId}_${index}`,
+            id: uniqueId,
             ContractId: targetContractId,
-            ContractCode: item.ContractCode || item.Code || "",
-            DocNo: item.DocNo || "",
-            OrgCode: orgCode,
-            OrgName: orgName,
-            ReceiptDate: receiptDate,
+            ContractCode: item.ContractCode ? String(item.ContractCode).trim() : "",
+            DocNo: docNo,
+            OrderCode: orderCode,
+            OrgCode: orgCode || "---",
+            OrgName: orgName || "---",
+            ReceiptDate: submissionDate,
             ReceiptCode: receiptCode,
-            MaterialCode: materialCode,
-            MaterialName: materialName,
-            Unit: item.Unit || "---",
-            ProposedQty: proposedQty,
-            ApprovedQty: billedQty,
+            MaterialCode: itemCode || "---",
+            MaterialName: submissionName || "---",
+            Unit: unit || "---",
+            ProposedQty: approvedQnty,
+            ApprovedQty: invoicedQnty,
             UnitPrice: unitPrice,
-            InvoiceQty: invoiceQty,
-            Amount: amount,
+            InvoiceQty: remainingQnty,
+            Amount: remainingAmount,
             ReceiptStatus: "Đã duyệt",
             ReceiptStatusCode: 1,
-            WorkType: item.WorkType || item.ApprovedWorkCat || "inventory_receipt",
-            WBS: item.WBS,
-            Code: item.Code || item.WBS || orgCode,
-            SubmissionDate: item.SubmissionDate || receiptDate,
-            ItemCode: item.ItemCode,
-            WorkName: item.WorkName,
-            SubmissionName: item.SubmissionName,
-            TransactionId: item.TransactionId,
-            MaterialId: item.MaterialId,
-            InvoicedQnty: item.InvoicedQnty,
-            ApprovedReceiptQnty: item.ApprovedReceiptQnty,
-            SubmittedQnty: item.SubmittedQnty,
-            SubmittedUnitPrice: item.SubmittedUnitPrice,
-            SubmittedAmount: item.SubmittedAmount,
-            ApprovedQnty: item.ApprovedQnty,
-            ApprovedUnitPrice: item.ApprovedUnitPrice,
-            ApprovedAmount: item.ApprovedAmount,
-            RemarksOnApproval: item.RemarksOnApproval,
-            ApprovedWorkCat: item.ApprovedWorkCat || item.WorkType || "inventory_receipt",
-            BillQnty: Number(item.ApprovedQnty ?? item.SubmittedQnty ?? 0),
+            WorkType: workType,
+            CostType: costType,
+            Multiplier: multiplier,
+            WBS: orgCode,
+            Code: orgCode,
+            SubmissionDate: submissionDate,
+            ItemCode: itemCode,
+            WorkName: orgName,
+            SubmissionName: submissionName,
+            SubmissionId: item.SubmissionId ?? null,
+            TransactionId: item.TransactionId ?? null,
+            MaterialId: item.MaterialId ?? null,
+            InvoicedQnty: invoicedQnty,
+            RemainingQnty: remainingQnty,
+            RemainingAmount: remainingAmount,
+            ApprovedQnty: approvedQnty,
+            ApprovedUnitPrice: unitPrice,
+            ApprovedAmount: remainingAmount,
+            Remarks: remarks,
+            RemarksOnApproval: remarks,
+            ApprovedWorkCat: workType,
+            BillQnty: remainingQnty,
           };
         });
+
+        const totalRows = Number(res?.TotalRows ?? res?.NRows ?? items.length);
+        const pageNum = Number(res?.PageNum ?? params.PageNum);
+        const pageSize = Number(res?.PageSize ?? params.PageSize);
+        const totalPages = Number(res?.TotalPages ?? (pageSize > 0 ? Math.ceil(totalRows / pageSize) : 1));
+
+        return {
+          items,
+          totalRows,
+          pageNum,
+          pageSize,
+          totalPages,
+        };
       }
-      return [];
-    } catch (e) {
-      console.error("Lỗi khi tải danh sách phiếu nhập chờ thanh toán:", e);
+      return emptyResult;
+    } catch (e: any) {
+      console.warn("Lỗi khi tải danh sách hạng mục lập IPC:", e?.message || e);
+      return emptyResult;
+    }
+  },
+
+  getWorkTypes: async (lang?: string): Promise<Array<{ Id: number | string; Alias: string; Description: string }>> => {
+    const session = getStoredSession();
+    const activeLang =
+      lang ||
+      (typeof window !== "undefined" ? localStorage.getItem("consims_lang") : null) ||
+      session?.Language ||
+      "vi";
+    try {
+      const res: any = await getFeatureData(
+        "api/get-work-type",
+        {
+          UpdateMode: "create_submission",
+          DisplayMode: "reviewing",
+          Language: activeLang,
+          LogIn: session?.LogIn || "",
+          SessionId: session?.SessionId || "",
+          WSId: (session as any)?.WSId || "",
+        },
+        { skipCache: true }
+      );
+      const list = extractApiList<{ Id: number | string; Alias: string; Description: string }>(res);
+      return Array.isArray(list) ? list : [];
+    } catch (e: any) {
+      console.warn("Lỗi gọi API get-work-type:", e?.message || e);
       return [];
     }
+  },
+
+  getPendingReceiptItems: async (contractId?: number | string | null): Promise<PaymentPrepItem[]> => {
+    const res = await invoicesApi.getItemsForIpc(contractId, { PageNum: 1, PageSize: 50, WorkGroup: "ALL" });
+    return res.items;
   },
 
   createIpc: async (payload: {
@@ -313,32 +428,186 @@ export const invoicesApi = {
     POName?: string;
     PaymentDate?: string;
     Remarks?: string;
+    PerformedAmount?: number;
+    AddedAmount?: number;
+    DeductedAmount?: number;
+    AdvPaymentDeduction?: number;
+    RetentionAmount?: number;
+    OtherDeduct?: number;
+    TotalAmount?: number;
+    IsVContract?: number;
+    Language?: string;
     SelectedItems: Array<{
       WorkType: string;
       SubmissionId: number | string;
-      InvoicedQnty: number;
-      UnitPrice: number;
+      TransactionId?: number | string | null;
+      MaterialId?: number | string | null;
+      InvoicedQnty?: number;
+      UnitPrice?: number;
       Amount: number;
+      TaxRate?: number;
+      TaxAmount?: number;
+      Remarks?: string;
     }>;
     [key: string]: any;
   }) => {
     const session = getStoredSession();
+    const activeLang =
+      payload.Language ||
+      (typeof window !== "undefined" ? localStorage.getItem("consims_lang") : null) ||
+      session?.Language ||
+      "vi";
     const { ContractId, SelectedItems, ...rest } = payload;
     const params = {
-      UpdateMode: "create_ipc_from_selected",
-      ContractId: Number(ContractId) || ContractId,
       LogIn: session?.LogIn || "",
-      SessionId: session?.SessionId || "",
       WSId: (session as any)?.WSId || "",
-      Language: session?.Language || "vi",
+      SessionId: session?.SessionId || "",
+      Language: activeLang,
+      ContractId: Number(ContractId) || ContractId,
       POName: payload.POName || "",
       PaymentDate: payload.PaymentDate || dayjs().format("YYYY-MM-DD"),
       Remarks: payload.Remarks || "",
+      PerformedAmount: payload.PerformedAmount ?? 0,
+      AddedAmount: payload.AddedAmount ?? 0,
+      DeductedAmount: payload.DeductedAmount ?? 0,
+      AdvPaymentDeduction: payload.AdvPaymentDeduction ?? 0,
+      RetentionAmount: payload.RetentionAmount ?? 0,
+      OtherDeduct: payload.OtherDeduct ?? 0,
+      TotalAmount: payload.TotalAmount ?? 0,
+      IsVContract: payload.IsVContract ?? 0,
       SelectedItems,
       ...rest,
     };
 
-    return await postFeatureData("api/create-ipc", params, "create_ipc_from_selected");
+    return await postFeatureData("api/create-ipc-direct", params);
+  },
+
+  manageIpcItems: async (payload: {
+    PaymentId: number | string;
+    UpdateMode: string;
+    SelectedItems: Array<{ WorkType: string; SubmissionId: number | string }>;
+    Language?: string;
+  }) => {
+    const session = getStoredSession();
+    const activeLang =
+      payload.Language ||
+      (typeof window !== "undefined" ? localStorage.getItem("consims_lang") : null) ||
+      session?.Language ||
+      "vi";
+    const params = {
+      LogIn: session?.LogIn || "",
+      WSId: (session as any)?.WSId || "",
+      SessionId: session?.SessionId || "",
+      PaymentId: Number(payload.PaymentId) || payload.PaymentId,
+      UpdateMode: payload.UpdateMode,
+      Language: activeLang,
+      SelectedItems: payload.SelectedItems,
+    };
+    return await postFeatureData("api/manage-ipc-items", params, payload.UpdateMode);
+  },
+
+  updateIpcInfo: async (payload: {
+    PaymentId: number | string;
+    POName: string;
+    PaymentDate: string;
+    Remarks: string;
+    IsVContract: number;
+    PaymentTerms?: string;
+    Language?: string;
+  }) => {
+    const session = getStoredSession();
+    const activeLang =
+      payload.Language ||
+      (typeof window !== "undefined" ? localStorage.getItem("consims_lang") : null) ||
+      session?.Language ||
+      "vi";
+    const params = {
+      LogIn: session?.LogIn || "",
+      WSId: (session as any)?.WSId || "",
+      SessionId: session?.SessionId || "",
+      Language: activeLang,
+      PaymentId: Number(payload.PaymentId) || payload.PaymentId,
+      UpdateMode: "update_ipc",
+      POName: payload.POName,
+      PaymentDate: payload.PaymentDate,
+      Remarks: payload.Remarks,
+      IsVContract: payload.IsVContract,
+      ...(payload.PaymentTerms ? { PaymentTerms: payload.PaymentTerms } : {}),
+    };
+    return await postFeatureData("api/manage-ipc-items", params, "update_ipc");
+  },
+
+  deleteIpc: async (paymentId: number | string, lang?: string) => {
+    const session = getStoredSession();
+    const activeLang =
+      lang ||
+      (typeof window !== "undefined" ? localStorage.getItem("consims_lang") : null) ||
+      session?.Language ||
+      "vi";
+    const params = {
+      LogIn: session?.LogIn || "",
+      WSId: (session as any)?.WSId || "",
+      SessionId: session?.SessionId || "",
+      Language: activeLang,
+      PaymentId: Number(paymentId) || paymentId,
+      UpdateMode: "delete_ipc",
+    };
+    return await postFeatureData("api/manage-ipc-items", params, "delete_ipc");
+  },
+
+  addIpcItems: async (payload: {
+    PaymentId: number | string;
+    SelectedItems: Array<{
+      WorkType: string;
+      SubmissionId: number | string;
+      TransactionId?: number | string | null;
+      MaterialId?: number | string | null;
+      InvoicedQnty?: number;
+      UnitPrice?: number;
+      Amount: number;
+      Remarks?: string;
+    }>;
+    Language?: string;
+  }) => {
+    const session = getStoredSession();
+    const activeLang =
+      payload.Language ||
+      (typeof window !== "undefined" ? localStorage.getItem("consims_lang") : null) ||
+      session?.Language ||
+      "vi";
+    const params = {
+      LogIn: session?.LogIn || "",
+      WSId: (session as any)?.WSId || "",
+      SessionId: session?.SessionId || "",
+      Language: activeLang,
+      PaymentId: Number(payload.PaymentId) || payload.PaymentId,
+      UpdateMode: "add_items",
+      SelectedItems: payload.SelectedItems,
+    };
+    return await postFeatureData("api/manage-ipc-items", params, "add_items");
+  },
+
+  upsertVatInvoice: async (payload: {
+    PaymentId: number | string;
+    UseTempoVATInvoiceNum?: string;
+    Invoices: Array<{
+      Type: string;
+      SubmissionId: number | string;
+      TaxRate: number;
+      InvoiceNo: string;
+    }>;
+  }) => {
+    const session = getStoredSession();
+    const params = {
+      WSId: (session as any)?.WSId || "",
+      LogIn: session?.LogIn || "",
+      SessionId: session?.SessionId || "",
+      UseTempoVATInvoiceNum: payload.UseTempoVATInvoiceNum || "No",
+      PaymentId: Number(payload.PaymentId) || payload.PaymentId,
+      UpdateMode: "update_vat_invoice",
+      Invoices: payload.Invoices,
+    };
+    return await postFeatureData("api/upsert-vat-invoice", params, "update_vat_invoice");
   },
 
   getIpcDetail: async (paymentId: number | string, lang?: string) => {

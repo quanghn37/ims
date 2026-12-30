@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { Input, Select, Button, Space, App } from "antd";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { Input, Select, Button, Space, App, Tag } from "antd";
+import type { InputRef } from "antd";
 import { IconSearch, IconRefresh, IconPlus } from "@tabler/icons-react";
 import { ErpPageContainer } from "@/components/layout/ErpPageContainer";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
@@ -31,12 +32,16 @@ export default function ClientsDeclarationPage() {
     pageSize: 20,
     total: 0,
   });
+  const pageSizeRef = useRef(20);
+  pageSizeRef.current = pagination.pageSize;
 
   // In-place Detail View state (KHÔNG dùng Drawer trượt theo quy chuẩn GEMINI.md)
   const [viewMode, setViewMode] = useState<"list" | "detail">("list");
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
+  const [prefillTaxId, setPrefillTaxId] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const searchInputRef = useRef<InputRef>(null);
 
   const fetchClients = useCallback(
     async (page = 1, pageSize = 20, keyword = "") => {
@@ -45,6 +50,8 @@ export default function ClientsDeclarationPage() {
         const res = await clientsDeclarationApi.getClientList({
           Keyword: keyword.trim(),
           Page: page,
+          PageNum: page,
+          PageIndex: page,
           PageSize: pageSize,
           InMain: null,
           DisplayMode: "full_list",
@@ -62,7 +69,7 @@ export default function ClientsDeclarationPage() {
           total,
         });
       } catch (err: any) {
-        console.error("Lỗi tải danh sách đối tượng:", err);
+        console.warn("Lỗi tải danh sách đối tượng:", err?.message || err);
         message.error(
           err?.message ||
             (isEn ? "Failed to load business partners." : "Không thể tải danh sách đối tượng.")
@@ -77,10 +84,10 @@ export default function ClientsDeclarationPage() {
   // Tự động tải danh sách khi mở trang hoặc thay đổi từ khóa (debounce 300ms)
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      fetchClients(1, pagination.pageSize, searchKeyword);
+      fetchClients(1, pageSizeRef.current, searchKeyword);
     }, searchKeyword ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [searchKeyword, pagination.pageSize, fetchClients]);
+  }, [searchKeyword, fetchClients]);
 
   // Lọc theo nhóm đối tượng trên tập đang hiển thị
   const filteredClients = useMemo(() => {
@@ -94,11 +101,13 @@ export default function ClientsDeclarationPage() {
   }, [clients, groupFilter]);
 
   const handleOpenEdit = useCallback((record: ClientRecord) => {
+    setPrefillTaxId("");
     setEditingClient(record);
     setViewMode("detail");
   }, []);
 
-  const handleOpenCreate = () => {
+  const handleOpenCreate = (initialTax = "") => {
+    setPrefillTaxId(initialTax);
     setEditingClient(null);
     setViewMode("detail");
   };
@@ -106,7 +115,31 @@ export default function ClientsDeclarationPage() {
   const handleCloseDetail = () => {
     setViewMode("list");
     setEditingClient(null);
+    setPrefillTaxId("");
   };
+
+  const handleResetFilters = () => {
+    setSearchKeyword("");
+    setGroupFilter("ALL");
+  };
+
+  // Phím tắt `/` để focus ô tìm kiếm ở màn hình danh sách
+  useEffect(() => {
+    if (viewMode !== "list") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement | null)?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewMode]);
+
+  const hasActiveFilters = Boolean(searchKeyword.trim()) || groupFilter !== "ALL";
 
   const handleSaveClient = async (values: ClientFormPayload) => {
     setSaving(true);
@@ -163,6 +196,7 @@ export default function ClientsDeclarationPage() {
     return (
       <ClientDetailForm
         client={editingClient}
+        initialTaxId={prefillTaxId}
         saving={saving}
         deleting={deleting}
         onSave={handleSaveClient}
@@ -189,16 +223,33 @@ export default function ClientsDeclarationPage() {
       >
         <Space size={8} wrap>
           <Input
+            ref={searchInputRef}
             allowClear
             value={searchKeyword}
             onChange={(e) => setSearchKeyword(e.target.value)}
             prefix={<IconSearch size={15} style={{ color: "#94a3b8" }} />}
+            suffix={
+              !searchKeyword ? (
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: "#94a3b8",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 4,
+                    padding: "0 5px",
+                    lineHeight: "18px",
+                  }}
+                >
+                  /
+                </span>
+              ) : null
+            }
             placeholder={
               isEn
                 ? "Search code, partner name, Tax ID, phone..."
                 : "Tìm mã đối tượng, tên đối tượng, MST, SĐT..."
             }
-            style={{ width: 320, height: 32, borderRadius: 6 }}
+            style={{ width: 340, height: 32, borderRadius: 6 }}
           />
 
           <Select
@@ -244,7 +295,7 @@ export default function ClientsDeclarationPage() {
           <Button
             type="primary"
             icon={<IconPlus size={15} strokeWidth={2} />}
-            onClick={handleOpenCreate}
+            onClick={() => handleOpenCreate("")}
             style={{
               background: "#008f89",
               borderColor: "#008f89",
@@ -263,10 +314,62 @@ export default function ClientsDeclarationPage() {
         </Space>
       </div>
 
+      {/* Thanh Filter Chips khi đang lọc */}
+      {hasActiveFilters && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+            marginBottom: 8,
+            flexShrink: 0,
+          }}
+        >
+          <span style={{ fontSize: 12, color: "#64748b" }}>
+            {isEn ? "Active filters:" : "Đang lọc:"}
+          </span>
+          {searchKeyword.trim() && (
+            <Tag
+              closable
+              onClose={() => setSearchKeyword("")}
+              style={{ borderRadius: 99, fontSize: 12, marginInlineEnd: 0 }}
+            >
+              {isEn ? "Keyword" : "Từ khóa"}: {searchKeyword.trim()}
+            </Tag>
+          )}
+          {groupFilter !== "ALL" && (
+            <Tag
+              closable
+              onClose={() => setGroupFilter("ALL")}
+              style={{ borderRadius: 99, fontSize: 12, marginInlineEnd: 0 }}
+            >
+              {isEn ? "Group" : "Nhóm"}: {groupFilter}
+            </Tag>
+          )}
+          <Button
+            type="link"
+            size="small"
+            onClick={handleResetFilters}
+            style={{ padding: "0 4px", fontSize: 12, color: "#008f89" }}
+          >
+            {isEn ? "Clear all" : "Xóa tất cả"}
+          </Button>
+        </div>
+      )}
+
       {/* Bảng danh sách Full Canvas */}
       <ClientsTable
         dataSource={filteredClients}
         loading={loading}
+        hasActiveFilters={hasActiveFilters}
+        searchKeyword={searchKeyword}
+        onResetFilters={handleResetFilters}
+        onCreateFromEmpty={() => {
+          const kw = searchKeyword.trim();
+          const looksLikeTaxId = /^\d{10,14}(-\d{3})?$/.test(kw);
+          handleOpenCreate(looksLikeTaxId ? kw : "");
+        }}
         pagination={pagination}
         onPageChange={(page, pageSize) => {
           fetchClients(page, pageSize, searchKeyword);

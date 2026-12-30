@@ -14,12 +14,7 @@ import {
   App,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
-import {
-  SearchOutlined,
-  ReloadOutlined,
-  CloseCircleOutlined,
-} from "@ant-design/icons";
-import { IconBan } from "@tabler/icons-react";
+import { IconBan, IconSearch, IconRefresh, IconCircleX } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { ErpPageContainer } from "@/components/layout/ErpPageContainer";
 import ResizableTitle from "@/components/table/ResizableTitle";
@@ -167,7 +162,7 @@ export default function OrderProcessingPage() {
         });
       } catch (err: any) {
         if (requestId !== pendingRequestIdRef.current) return;
-        console.error("Lỗi tải danh sách xử lý đơn hàng:", err);
+        console.warn("Lỗi tải danh sách xử lý đơn hàng:", err?.message || err);
         message.error(
           err?.message ||
             (isEn ? "Failed to load pending purchase order items" : "Không thể tải danh sách đơn hàng chờ xử lý")
@@ -406,7 +401,7 @@ export default function OrderProcessingPage() {
         searchKeyword
       );
     } catch (err: any) {
-      console.error("Lỗi hủy số lượng đơn hàng:", err);
+      console.warn("Lỗi hủy số lượng đơn hàng:", err?.message || err);
       message.error(
         err?.message ||
           (isEn ? "Failed to cancel purchase order items!" : "Hủy số lượng đơn hàng thất bại!")
@@ -818,11 +813,11 @@ export default function OrderProcessingPage() {
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 onPressEnter={handleSearch}
                 style={{ width: 250, height: 36, borderRadius: 8, fontSize: 13.5 }}
-                prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />}
+                prefix={<IconSearch size={15} strokeWidth={1.8} style={{ color: "#bfbfbf" }} />}
               />
 
               <Button
-                icon={<ReloadOutlined style={{ color: "#008f89" }} />}
+                icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
                 onClick={() => {
                   setSelectedPoFilter(undefined);
                   handleRefresh();
@@ -844,7 +839,7 @@ export default function OrderProcessingPage() {
               <Button
                 type="primary"
                 danger
-                icon={<CloseCircleOutlined />}
+                icon={<IconCircleX size={16} strokeWidth={1.8} />}
                 style={{
                   height: 36,
                   borderRadius: 8,

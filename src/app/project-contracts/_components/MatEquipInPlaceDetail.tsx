@@ -77,7 +77,7 @@ export default function MatEquipInPlaceDetail({
       });
       setClientList(extractApiList(data));
     } catch (e) {
-      console.error("Error fetching clients:", e);
+      console.warn("Error fetching clients:", (e as { message?: unknown })?.message || e);
     } finally {
       setLoadingClients(false);
     }
@@ -103,7 +103,7 @@ export default function MatEquipInPlaceDetail({
         total: extractTotalRows(data, list.length),
       });
     } catch (e) {
-      console.error("Error fetching main contracts:", e);
+      console.warn("Error fetching main contracts:", (e as { message?: unknown })?.message || e);
       message.error("Không thể tải danh sách Hợp đồng CĐT.");
     } finally {
       setLoadingMainContracts(false);
@@ -244,7 +244,7 @@ export default function MatEquipInPlaceDetail({
               applyParent(parent);
             }
           } catch (e) {
-            console.error("Lỗi tải HĐ gốc tạo phụ lục:", e);
+            console.warn("Lỗi tải HĐ gốc tạo phụ lục:", (e as { message?: unknown })?.message || e);
           } finally {
             setLoadingSingleContract(false);
           }
@@ -274,7 +274,7 @@ export default function MatEquipInPlaceDetail({
             message.error("Không tìm thấy thông tin hợp đồng này.");
           }
         } catch (err) {
-          console.error("Lỗi tải chi tiết hợp đồng:", err);
+          console.warn("Lỗi tải chi tiết hợp đồng:", (err as { message?: unknown })?.message || err);
           if (!parentRecord) message.error("Không thể tải thông tin hợp đồng.");
         } finally {
           setLoadingSingleContract(false);

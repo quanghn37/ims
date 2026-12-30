@@ -162,7 +162,7 @@ function QuotationsPageContent() {
       });
       setClientList(extractApiList(data));
     } catch (e) {
-      console.error("Error fetching clients:", e);
+      console.warn("Error fetching clients:", (e as { message?: unknown })?.message || e);
     } finally {
       setLoadingClients(false);
     }
@@ -188,7 +188,7 @@ function QuotationsPageContent() {
         total: extractTotalRows(data, list.length),
       });
     } catch (e) {
-      console.error("Error fetching main contracts:", e);
+      console.warn("Error fetching main contracts:", (e as { message?: unknown })?.message || e);
       message.error("Không thể tải danh sách Hợp đồng CĐT.");
     } finally {
       setLoadingMainContracts(false);
@@ -349,7 +349,7 @@ function QuotationsPageContent() {
           message.error("Không tìm thấy thông tin bảng giá này.");
         }
       } catch (err) {
-        console.error("Lỗi tải chi tiết bảng giá:", err);
+        console.warn("Lỗi tải chi tiết bảng giá:", (err as { message?: unknown })?.message || err);
         message.error("Không thể tải thông tin bảng giá.");
       } finally {
         setLoadingSingleContract(false);
@@ -485,7 +485,7 @@ function QuotationsPageContent() {
             newContractId = Number(createdContract.ContractId);
           }
         } catch (err) {
-          console.error("Error fetching refreshed contract:", err);
+          console.warn("Error fetching refreshed contract:", (err as { message?: unknown })?.message || err);
         }
 
         if (createdContract) {

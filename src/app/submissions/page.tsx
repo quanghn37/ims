@@ -84,7 +84,7 @@ export default function SubmissionsPage() {
           if (dataWithRole.length > 0) setStatusesWithRole(dataWithRole);
         }
       } catch (err) {
-        console.error("Lỗi tải ProcessingStatusList:", err);
+        console.warn("Lỗi tải ProcessingStatusList:", (err as { message?: unknown })?.message || err);
       }
     };
     fetchStatuses();
@@ -111,7 +111,7 @@ export default function SubmissionsPage() {
           setContracts(data);
         }
       } catch (err) {
-        console.error("Lỗi tải danh sách Hợp đồng:", err);
+        console.warn("Lỗi tải danh sách Hợp đồng:", (err as { message?: unknown })?.message || err);
       } finally {
         if (isMounted) setLoadingContracts(false);
       }
@@ -173,7 +173,7 @@ export default function SubmissionsPage() {
           }
         }
       } catch (err) {
-        console.error("Lỗi tải danh mục Loại công việc:", err);
+        console.warn("Lỗi tải danh mục Loại công việc:", (err as { message?: unknown })?.message || err);
       } finally {
         if (isMounted) setLoadingWorkTypes(false);
       }
@@ -366,7 +366,7 @@ export default function SubmissionsPage() {
 
       setRows(mappedRows);
     } catch (err) {
-      console.error("Lỗi tải danh sách đệ trình:", err);
+      console.warn("Lỗi tải danh sách đệ trình:", (err as { message?: unknown })?.message || err);
       message.error(isEn ? "Failed to load submissions!" : "Không thể tải danh sách đệ trình!");
     } finally {
       setLoadingRows(false);
@@ -443,7 +443,7 @@ export default function SubmissionsPage() {
         }
       }
     } catch (e) {
-      console.error("Lỗi khi lấy default date cho workType:", e);
+      console.warn("Lỗi khi lấy default date cho workType:", (e as { message?: unknown })?.message || e);
     }
 
     fetchSubmissions(val, newDates);

@@ -10,9 +10,8 @@ import {
   IconCheck,
 } from "@tabler/icons-react";
 import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import { useTranslation } from "@/locales/LanguageContext";
-
-const STORAGE_KEY_CONTRACT_LOV = "INVOICES_CONTRACT_LOV_COL_WIDTHS";
 
 const defaultColWidths: Record<string, number> = {
   stt: 50,
@@ -44,33 +43,6 @@ export const ContractLovModal: React.FC<ContractLovModalProps> = ({
   const [keyword, setKeyword] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
-
-  // Quản lý độ rộng cột ResizableTitle & lưu localStorage
-  const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
-    if (typeof window === "undefined") return defaultColWidths;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_CONTRACT_LOV);
-      if (saved) return { ...defaultColWidths, ...JSON.parse(saved) };
-    } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột Contract LOV:", e);
-    }
-    return defaultColWidths;
-  });
-
-  const handleResize = useCallback(
-    (colKey: string) => (_: any, { size }: { size: { width: number } }) => {
-      setColWidths((prev) => {
-        const updated = { ...prev, [colKey]: Math.max(size.width, 40) };
-        try {
-          localStorage.setItem(STORAGE_KEY_CONTRACT_LOV, JSON.stringify(updated));
-        } catch {
-          // Best-effort: Lưu cấu hình độ rộng cột vào localStorage
-        }
-        return updated;
-      });
-    },
-    []
-  );
 
   const filteredContracts = useMemo(() => {
     if (!keyword.trim()) return contracts;
@@ -207,25 +179,11 @@ export const ContractLovModal: React.FC<ContractLovModalProps> = ({
     [language, currentPage, pageSize, t, handleSelect]
   );
 
-  // Hợp nhất độ rộng cột đã lưu & gắn sự kiện kéo resize
-  const mergedColumns = useMemo(() => {
-    return baseColumns.map((col: any) => {
-      const colKey = String(col.key || col.dataIndex);
-      const currentWidth = colWidths[colKey] || col.width || 100;
-      return {
-        ...col,
-        width: currentWidth,
-        onHeaderCell: (column: any) => ({
-          width: column.width,
-          onResize: handleResize(colKey),
-        }),
-      };
-    });
-  }, [baseColumns, colWidths, handleResize]);
-
-  const totalScrollX = useMemo(() => {
-    return mergedColumns.reduce((sum, col: any) => sum + (Number(col.width) || 100), 0);
-  }, [mergedColumns]);
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "invoices_contract_lov_v1",
+    columns: baseColumns as any,
+    defaultScrollX: 1095,
+  });
 
   return (
     <Modal
@@ -322,15 +280,16 @@ export const ContractLovModal: React.FC<ContractLovModalProps> = ({
         {/* Bảng dữ liệu chuẩn ERP: .erp-detail-table, bordered, ResizableTitle, font thường #123443 */}
         <Table
           className="erp-detail-table"
+          tableLayout="fixed"
           bordered
           size="small"
           loading={loading}
           dataSource={pagedContracts}
-          columns={mergedColumns}
+          columns={tableColumns}
           components={{ header: { cell: ResizableTitle } }}
           rowKey={(r) => r.ContractId ?? r.ContractCode ?? JSON.stringify(r)}
           pagination={false}
-          scroll={{ x: totalScrollX, y: 360 }}
+          scroll={{ x: scrollX, y: 360 }}
           onRow={(record) => ({
             onClick: (e) => {
               const target = e.target as HTMLElement;

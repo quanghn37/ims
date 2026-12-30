@@ -468,6 +468,7 @@ export default function StockOutPage() {
 
       {/* Main Table */}
       <Table
+        bordered
         loading={loading}
         className="stockin-main-table erp-full-table"
         tableLayout="fixed"

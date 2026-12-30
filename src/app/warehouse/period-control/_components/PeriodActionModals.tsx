@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal, Button, Input, Table, Space, Typography, App } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import { LockOutlined, UnlockOutlined, CheckCircleOutlined, ExclamationCircleOutlined, HistoryOutlined } from "@ant-design/icons";
+import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import {
   WarehousePeriodControlItem,
   formatPeriodDisplay,
@@ -38,6 +41,59 @@ export function ClosePeriodModal({
 
   const isBulk = targets.length > 1;
   const firstPeriod = targets[0] ? formatPeriodDisplay(targets[0].Period) : "";
+
+  const baseColumns: ColumnsType<WarehousePeriodControlItem> = useMemo(
+    () => [
+      {
+        title: isEn ? "Period" : "Kỳ kho",
+        dataIndex: "Period",
+        key: "Period",
+        width: 88,
+        align: "center",
+        render: (val: string) => (
+          <span style={{ fontFamily: "monospace", fontWeight: 600, color: "#008f89" }}>
+            {formatPeriodDisplay(val)}
+          </span>
+        ),
+      },
+      {
+        title: isEn ? "Warehouse" : "Kho",
+        key: "warehouse",
+        width: 240,
+        render: (_: any, r: WarehousePeriodControlItem) => (
+          <div>
+            <span style={{ fontFamily: "monospace", color: "#1e293b", marginRight: 6 }}>
+              {r.WarehouseCode}
+            </span>
+            <span style={{ color: "#123443" }}>{r.WarehouseName}</span>
+          </div>
+        ),
+      },
+      {
+        title: isEn ? "Materials" : "SL VT",
+        dataIndex: "TotalMaterials",
+        key: "TotalMaterials",
+        width: 75,
+        align: "right",
+        render: (v: number) => Number(v || 0).toLocaleString(numLocale),
+      },
+      {
+        title: isEn ? "Closing Value" : "Giá trị tồn cuối",
+        dataIndex: "TotalClosingValue",
+        key: "TotalClosingValue",
+        width: 135,
+        align: "right",
+        render: (v: number) => Number(v || 0).toLocaleString(numLocale),
+      },
+    ],
+    [isEn, numLocale]
+  );
+
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "warehouse_period_close_modal_v1",
+    columns: baseColumns,
+    defaultScrollX: 540,
+  });
 
   return (
     <Modal
@@ -115,51 +171,15 @@ export function ClosePeriodModal({
 
         <Table
           className="erp-detail-table"
+          tableLayout="fixed"
+          components={{ header: { cell: ResizableTitle } }}
           size="small"
           bordered
           pagination={false}
           rowKey="key"
           dataSource={targets}
-          scroll={{ y: 220 }}
-          columns={[
-            {
-              title: isEn ? "Period" : "Kỳ kho",
-              dataIndex: "Period",
-              width: 88,
-              align: "center",
-              render: (val: string) => (
-                <span style={{ fontFamily: "monospace", fontWeight: 600, color: "#008f89" }}>
-                  {formatPeriodDisplay(val)}
-                </span>
-              ),
-            },
-            {
-              title: isEn ? "Warehouse" : "Kho",
-              key: "warehouse",
-              render: (_: any, r: WarehousePeriodControlItem) => (
-                <div>
-                  <span style={{ fontFamily: "monospace", color: "#1e293b", marginRight: 6 }}>
-                    {r.WarehouseCode}
-                  </span>
-                  <span style={{ color: "#123443" }}>{r.WarehouseName}</span>
-                </div>
-              ),
-            },
-            {
-              title: isEn ? "Materials" : "SL VT",
-              dataIndex: "TotalMaterials",
-              width: 75,
-              align: "right",
-              render: (v: number) => Number(v || 0).toLocaleString(numLocale),
-            },
-            {
-              title: isEn ? "Closing Value" : "Giá trị tồn cuối",
-              dataIndex: "TotalClosingValue",
-              width: 135,
-              align: "right",
-              render: (v: number) => Number(v || 0).toLocaleString(numLocale),
-            },
-          ]}
+          scroll={{ x: scrollX, y: 220 }}
+          columns={tableColumns}
         />
 
         <div>

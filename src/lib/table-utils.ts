@@ -17,7 +17,7 @@ export function readLocalStorageJson<T>(key: string, fallback: T): T {
     const serialized = localStorage.getItem(key);
     return serialized ? JSON.parse(serialized) as T : fallback;
   } catch (error) {
-    console.error(`Lỗi đọc cấu hình localStorage [${key}]:`, error);
+    console.warn(`Lỗi đọc cấu hình localStorage [${key}]:`, (error as { message?: unknown })?.message || error);
     return fallback;
   }
 }
@@ -28,7 +28,7 @@ export function writeLocalStorageJson(key: string, value: unknown): boolean {
     localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch (error) {
-    console.error(`Lỗi lưu cấu hình localStorage [${key}]:`, error);
+    console.warn(`Lỗi lưu cấu hình localStorage [${key}]:`, (error as { message?: unknown })?.message || error);
     return false;
   }
 }

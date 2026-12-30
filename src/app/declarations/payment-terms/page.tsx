@@ -57,7 +57,7 @@ export default function PaymentTermsDeclarationPage() {
           total,
         });
       } catch (err: any) {
-        console.error("Lỗi tải danh sách điều khoản thanh toán:", err);
+        console.warn("Lỗi tải danh sách điều khoản thanh toán:", err?.message || err);
         message.error(
           err?.message ||
             (isEn ? "Failed to load payment terms." : "Không thể tải danh sách điều khoản thanh toán.")

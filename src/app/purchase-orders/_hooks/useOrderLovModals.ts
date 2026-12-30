@@ -56,7 +56,7 @@ export function useOrderLovModals(form: any) {
       });
       setClientList(extractApiList(data));
     } catch (e) {
-      console.error("Error fetching client list:", e);
+      console.warn("Error fetching client list:", (e as { message?: unknown })?.message || e);
     } finally {
       setLoadingClients(false);
     }
@@ -80,7 +80,7 @@ export function useOrderLovModals(form: any) {
         total: extractTotalRows(data, list.length),
       });
     } catch (e) {
-      console.error("Error fetching contract ref list:", e);
+      console.warn("Error fetching contract ref list:", (e as { message?: unknown })?.message || e);
     } finally {
       setLoadingContractRef(false);
     }
@@ -112,7 +112,7 @@ export function useOrderLovModals(form: any) {
           return [];
         }
       } catch (e) {
-        console.error("Error fetching price lists:", e);
+        console.warn("Error fetching price lists:", (e as { message?: unknown })?.message || e);
         return [];
       } finally {
         setLoadingPriceListRef(false);
@@ -131,7 +131,7 @@ export function useOrderLovModals(form: any) {
       });
       setWarehouseList(extractApiList<WarehouseItem>(data));
     } catch (e) {
-      console.error("Error fetching warehouse list:", e);
+      console.warn("Error fetching warehouse list:", (e as { message?: unknown })?.message || e);
     } finally {
       setLoadingWarehouses(false);
     }

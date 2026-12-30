@@ -18,41 +18,77 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(true);
 
   const [ipcList, setIpcList] = useState<IpcRecord[]>([]);
+  const [ipcTotalRows, setIpcTotalRows] = useState<number>(0);
+  const [ipcPageNum, setIpcPageNum] = useState<number>(1);
+  const [ipcPageSize, setIpcPageSize] = useState<number>(50);
   const [pendingItems, setPendingItems] = useState<PaymentPrepItem[]>([]);
+  const [pendingTotalRows, setPendingTotalRows] = useState<number>(0);
   const [contracts, setContracts] = useState<any[]>([]);
+  const [tab2Loaded, setTab2Loaded] = useState(false);
+  const [tab2Loading, setTab2Loading] = useState(false);
 
   const [selectedIpc, setSelectedIpc] = useState<IpcRecord | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Load initial data
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [ipcs, contractData] = await Promise.all([
-        invoicesApi.getIpcList(),
-        invoicesApi.getContracts(),
-      ]);
-      setIpcList(ipcs);
-      setContracts(contractData);
-
-      const targetContractId = contractData[0]?.ContractId;
-      if (targetContractId) {
-        const items = await invoicesApi.getPendingReceiptItems(targetContractId);
-        setPendingItems(items);
-      } else {
-        setPendingItems([]);
+  // Chỉ gọi api/get-ipc-list khi vào trang hoặc lọc danh sách IPC
+  const fetchIpcList = useCallback(
+    async (filterParams?: {
+      ApprovalStatus?: string;
+      FromDate?: string;
+      ToDate?: string;
+      Keyword?: string;
+      PageNum?: number;
+      PageSize?: number;
+    }) => {
+      setLoading(true);
+      try {
+        const res = await invoicesApi.getIpcListPaged({
+          PageNum: filterParams?.PageNum || 1,
+          PageSize: filterParams?.PageSize || 50,
+          ...filterParams,
+        });
+        setIpcList(res.items);
+        setIpcTotalRows(res.totalRows);
+        setIpcPageNum(res.pageNum);
+        setIpcPageSize(res.pageSize);
+      } catch (error: any) {
+        console.warn("Lỗi tải danh sách Hóa đơn / IPC:", error?.message || error);
+        message.error("Không thể tải danh sách hóa đơn/IPC");
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error("Lỗi tải dữ liệu Hóa đơn / IPC:", error);
-      message.error("Không thể tải danh sách hóa đơn/IPC");
-    } finally {
-      setLoading(false);
-    }
-  }, [message]);
+    },
+    [message]
+  );
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    fetchIpcList();
+  }, [fetchIpcList]);
+
+  // Chỉ tải danh sách hợp đồng & dữ liệu Tab 2 khi người dùng chuyển sang Tab Chờ lập hóa đơn
+  useEffect(() => {
+    if (activeTab !== 2 || tab2Loaded) return;
+    let isMounted = true;
+    const loadTab2Data = async () => {
+      setTab2Loading(true);
+      try {
+        const contractData = await invoicesApi.getContracts();
+        if (!isMounted) return;
+        setContracts(contractData);
+        setPendingItems([]);
+        setPendingTotalRows(0);
+        setTab2Loaded(true);
+      } catch (error: any) {
+        console.warn("Lỗi tải dữ liệu Tab Chờ lập hóa đơn:", error?.message || error);
+      } finally {
+        if (isMounted) setTab2Loading(false);
+      }
+    };
+    loadTab2Data();
+    return () => {
+      isMounted = false;
+    };
+  }, [activeTab, tab2Loaded]);
 
   // Open detail drawer for an IPC
   const handleSelectIpc = (ipc: IpcRecord) => {
@@ -140,7 +176,7 @@ export default function InvoicesPage() {
           onClose={() => setDrawerOpen(false)}
           ipc={selectedIpc}
           onSubmitApproval={handleSubmitApproval}
-          onRefresh={fetchData}
+          onRefresh={fetchIpcList}
           contracts={contracts}
         />
       </ErpDetailContainer>
@@ -210,16 +246,20 @@ export default function InvoicesPage() {
           {activeTab === 1 ? (
             <IpcListTab
               ipcList={ipcList}
+              totalRows={ipcTotalRows}
+              pageNum={ipcPageNum}
+              pageSize={ipcPageSize}
               loading={loading}
-              onRefresh={fetchData}
+              onRefresh={fetchIpcList}
+              onFilterChange={fetchIpcList}
               onSelectIpc={handleSelectIpc}
               onNavigateToTab2={() => setActiveTab(2)}
-              contracts={contracts}
             />
           ) : (
             <PaymentPrepTab
               items={pendingItems}
-              loading={loading}
+              totalRows={pendingTotalRows}
+              loading={tab2Loading}
               contracts={contracts}
               onCreateDraftIpc={handleCreateDraftIpc}
             />

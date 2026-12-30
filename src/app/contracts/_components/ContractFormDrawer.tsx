@@ -29,8 +29,8 @@ import {
   IconArrowBackUp,
   IconCoins,
   IconSignature,
+  IconChevronDown,
 } from "@tabler/icons-react";
-import { CaretDownOutlined } from "@ant-design/icons";
 import { AttachmentFile, PriceListItem } from "../types";
 import ContractPriceListsSection from "./ContractPriceListsSection";
 import ContractAttachmentsModal from "./ContractAttachmentsModal";
@@ -222,7 +222,7 @@ export default function ContractFormDrawer({
       })
       .catch((err) => {
         if (cancelled) return;
-        console.error("Không thể tải giá trị điều chỉnh hợp đồng:", err);
+        console.warn("Không thể tải giá trị điều chỉnh hợp đồng:", err?.message || err);
         setContractAdjustmentFromApi(null);
       });
     return () => {
@@ -443,7 +443,7 @@ export default function ContractFormDrawer({
             WorkType: workType,
           })
           .catch((err) => {
-            console.error("Lỗi tải quy trình duyệt hợp đồng:", err);
+            console.warn("Lỗi tải quy trình duyệt hợp đồng:", err?.message || err);
             return null;
           }),
         contractsApi
@@ -455,7 +455,7 @@ export default function ContractFormDrawer({
             { skipCache: true }
           )
           .catch((err) => {
-            console.error("Lỗi tải thông tin trạng thái hợp đồng mới nhất:", err);
+            console.warn("Lỗi tải thông tin trạng thái hợp đồng mới nhất:", err?.message || err);
             return null;
           }),
       ]);
@@ -498,7 +498,7 @@ export default function ContractFormDrawer({
       // Tự động đồng bộ làm mới bảng danh sách bên ngoài
       onRefreshContracts?.();
     } catch (err: any) {
-      console.error("Lỗi cập nhật quy trình duyệt và trạng thái hợp đồng:", err);
+      console.warn("Lỗi cập nhật quy trình duyệt và trạng thái hợp đồng:", err?.message || err);
     } finally {
       setLoadingWorkflow(false);
     }
@@ -1082,7 +1082,7 @@ export default function ContractFormDrawer({
               <Form.Item name="Currency" style={{ margin: 0 }}>
                 <Select
                   variant="borderless"
-                  suffixIcon={<CaretDownOutlined style={{ fontSize: 10, color: "#94a3b8" }} />}
+                  suffixIcon={<IconChevronDown size={13} strokeWidth={1.8} style={{ color: "#94a3b8" }} />}
                   style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                   options={[
                     { value: "VND", label: "VND" },
@@ -1105,7 +1105,7 @@ export default function ContractFormDrawer({
                 <Select
                   variant="borderless"
                   allowClear
-                  suffixIcon={<CaretDownOutlined style={{ fontSize: 10, color: "#94a3b8" }} />}
+                  suffixIcon={<IconChevronDown size={13} strokeWidth={1.8} style={{ color: "#94a3b8" }} />}
                   placeholder={t.contract.contractCategory}
                   style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                   options={[

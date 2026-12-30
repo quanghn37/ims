@@ -24,8 +24,8 @@ import {
   IconArrowBackUp,
   IconSearch,
   IconCircleX,
+  IconChevronDown,
 } from "@tabler/icons-react";
-import { CaretDownOutlined } from "@ant-design/icons";
 import { AttachmentFile } from "./types";
 import OrderAttachmentsModal from "./OrderAttachmentsModal";
 import { AttachmentFolderKey } from "@/components/common/ErpAttachmentsModal";
@@ -231,7 +231,7 @@ export default function OrderFormDrawer({
         await onRefreshOrder();
       }
     } catch (err: any) {
-      console.error("Lỗi trình duyệt đơn hàng:", err);
+      console.warn("Lỗi trình duyệt đơn hàng:", err?.message || err);
       message.error(err?.message || "Trình duyệt đơn hàng thất bại.");
     } finally {
       setSubmittingApproval(false);
@@ -287,7 +287,7 @@ export default function OrderFormDrawer({
         await onRefreshOrder();
       }
     } catch (err: any) {
-      console.error("Lỗi gỡ trình duyệt đơn hàng:", err);
+      console.warn("Lỗi gỡ trình duyệt đơn hàng:", err?.message || err);
       message.error(err?.message || "Gỡ trình duyệt đơn hàng thất bại.");
     } finally {
       setCancellingApproval(false);
@@ -780,7 +780,7 @@ export default function OrderFormDrawer({
                 <Form.Item name="Currency" style={{ margin: 0 }}>
                   <Select
                     variant="borderless"
-                    suffixIcon={<CaretDownOutlined style={{ fontSize: 10, color: "#94a3b8" }} />}
+                    suffixIcon={<IconChevronDown size={13} strokeWidth={1.8} style={{ color: "#94a3b8" }} />}
                     style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                     options={[
                       { value: "VND", label: "VND" },

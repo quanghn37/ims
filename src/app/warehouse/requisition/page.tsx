@@ -549,6 +549,7 @@ export default function MaterialRequisitionPage() {
 
       {/* Table */}
       <Table
+        bordered
         className="requisition-main-table erp-full-table"
         tableLayout="fixed"
         components={{ header: { cell: ResizableTitle } }}

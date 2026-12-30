@@ -22,6 +22,8 @@ import { warehouseApi } from "../../api";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
 import { MaterialRequisitionItem } from "../../types";
 import { useTranslation } from "@/locales/LanguageContext";
+import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 
 export interface RequisitionPendingDrawerProps {
   open: boolean;
@@ -333,7 +335,7 @@ export default function RequisitionPendingDrawer({
   };
 
   // Cấu hình cột hiển thị
-  const pendingColumns: ColumnsType<any> = useMemo(
+  const basePendingColumns: ColumnsType<any> = useMemo(
     () => [
       {
         title: "STT",
@@ -462,7 +464,6 @@ export default function RequisitionPendingDrawer({
           />
         ),
       },
-      Table.SELECTION_COLUMN,
     ],
     [
       pendingCurrentPage,
@@ -474,6 +475,17 @@ export default function RequisitionPendingDrawer({
       language,
       t,
     ]
+  );
+
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "warehouse_requisition_pending_drawer_v1",
+    columns: basePendingColumns,
+    defaultScrollX: 1115,
+  });
+
+  const pendingColumns = useMemo(
+    () => [...tableColumns, Table.SELECTION_COLUMN],
+    [tableColumns]
   );
 
   return (
@@ -635,6 +647,9 @@ export default function RequisitionPendingDrawer({
 
       {/* Bảng danh sách vật tư chờ yêu cầu */}
       <Table
+        className="erp-detail-table"
+        tableLayout="fixed"
+        components={{ header: { cell: ResizableTitle } }}
         rowKey="_key"
         size="small"
         loading={loadingPending}
@@ -656,7 +671,7 @@ export default function RequisitionPendingDrawer({
           onChange: (page, pageSize) =>
             fetchPendingItems(pendingKeyword.trim(), page, pageSize),
         }}
-        scroll={{ x: 1050, y: "calc(100vh - 250px)" }}
+        scroll={{ x: scrollX + 50, y: "calc(100vh - 250px)" }}
       />
     </Drawer>
   );

@@ -116,7 +116,7 @@ export default function OrderExecutionTrackingModal({
       setApiReceiptList(Array.isArray(detailData?.ReceiptList) ? detailData.ReceiptList : []);
       setApiCancelList(Array.isArray(detailData?.CancellationList) ? detailData.CancellationList : []);
     } catch (err) {
-      console.error("Lỗi gọi API get-poexecution-tracking (detail):", err);
+      console.warn("Lỗi gọi API get-poexecution-tracking (detail):", (err as { message?: unknown })?.message || err);
     } finally {
       setFetching(false);
     }

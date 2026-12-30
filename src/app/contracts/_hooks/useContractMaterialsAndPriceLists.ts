@@ -104,7 +104,7 @@ export function useContractMaterialsAndPriceLists(
               });
             }
           } catch (err) {
-            console.error("Lỗi khi tải chi tiết vật tư hợp đồng từ api/get-matequipsubmission:", err);
+            console.warn("Lỗi khi tải chi tiết vật tư hợp đồng từ api/get-matequipsubmission:", (err as { message?: unknown })?.message || err);
           }
         }
 
@@ -153,7 +153,7 @@ export function useContractMaterialsAndPriceLists(
                   TaxAmount: it.TaxAmount !== undefined ? Number(it.TaxAmount) : undefined,
                 }));
               } catch (err) {
-                console.error(`Lỗi khi tải chi tiết vật tư bảng giá ${pl.code}:`, err);
+                console.warn(`Lỗi khi tải chi tiết vật tư bảng giá ${pl.code}:`, (err as { message?: unknown })?.message || err);
                 return [];
               }
             })
@@ -163,7 +163,7 @@ export function useContractMaterialsAndPriceLists(
 
         setMaterialItems(items);
       } catch (err) {
-        console.error("Lỗi khi tải chi tiết vật tư hợp đồng:", err);
+        console.warn("Lỗi khi tải chi tiết vật tư hợp đồng:", (err as { message?: unknown })?.message || err);
       } finally {
         setLoadingMaterials(false);
       }
@@ -256,7 +256,7 @@ export function useContractMaterialsAndPriceLists(
       const assignedIds = new Set(assignedPriceListsRef.current.map((a) => String(a.id)));
       setAvailablePriceLists(mapped.filter((item) => !assignedIds.has(String(item.id))));
     } catch (err: any) {
-      console.error("Lỗi tải bảng giá chưa chọn:", err);
+      console.warn("Lỗi tải bảng giá chưa chọn:", err?.message || err);
       message.error("Không thể tải danh sách bảng giá khả dụng.");
     } finally {
       setLoadingAvailable(false);
@@ -389,7 +389,7 @@ export function useContractMaterialsAndPriceLists(
         fetchAvailableQuotations(effectiveClientId, effectiveSubconOf, cId);
       }
     } catch (err: any) {
-      console.error("Lỗi khi đối chiếu mặt hàng:", err);
+      console.warn("Lỗi khi đối chiếu mặt hàng:", err?.message || err);
       message.error(err.message || "Đối chiếu mặt hàng thất bại.");
     }
   };
@@ -438,7 +438,7 @@ export function useContractMaterialsAndPriceLists(
         fetchMaterialsForContract(cId, assignedPriceLists);
       }
     } catch (err: any) {
-      console.error("Lỗi xóa mặt hàng:", err);
+      console.warn("Lỗi xóa mặt hàng:", err?.message || err);
       message.error(err.message || "Xóa mặt hàng thất bại.");
     }
   };
@@ -482,7 +482,7 @@ export function useContractMaterialsAndPriceLists(
       }
       return true;
     } catch (err: any) {
-      console.error("Lỗi khi cập nhật chi tiết hợp đồng:", err);
+      console.warn("Lỗi khi cập nhật chi tiết hợp đồng:", err?.message || err);
       message.error(err.message || "Cập nhật chi tiết hợp đồng thất bại");
       return false;
     }
@@ -503,7 +503,7 @@ export function useContractMaterialsAndPriceLists(
           "remove_pricelist"
         );
       } catch (err: any) {
-        console.error("Lỗi khi bỏ bảng giá khỏi hợp đồng:", err);
+        console.warn("Lỗi khi bỏ bảng giá khỏi hợp đồng:", err?.message || err);
         message.error(err.message || "Không thể xóa bảng giá khỏi hợp đồng.");
         return;
       }

@@ -25,7 +25,7 @@ export const submissionsApi = {
       });
       return extractApiList<ProcessingStatusItem>(response);
     } catch (error) {
-      console.error("Lỗi gọi API get-processing-status-list:", error);
+      console.warn("Lỗi gọi API get-processing-status-list:", (error as { message?: unknown })?.message || error);
       return [];
     }
   },
@@ -43,7 +43,7 @@ export const submissionsApi = {
       });
       return extractApiList<ProcessingStatusWithRoleItem>(response);
     } catch (error) {
-      console.error("Lỗi gọi API get-processing-status-list with role:", error);
+      console.warn("Lỗi gọi API get-processing-status-list with role:", (error as { message?: unknown })?.message || error);
       return [];
     }
   },
@@ -65,7 +65,7 @@ export const submissionsApi = {
       });
       return extractApiList<ContractOptionItem>(response);
     } catch (error) {
-      console.error("Lỗi gọi API get-contract-list:", error);
+      console.warn("Lỗi gọi API get-contract-list:", (error as { message?: unknown })?.message || error);
       return [];
     }
   },
@@ -82,7 +82,7 @@ export const submissionsApi = {
       });
       return extractApiList<WorkTypeItem>(response);
     } catch (error) {
-      console.error("Lỗi gọi API get-work-type:", error);
+      console.warn("Lỗi gọi API get-work-type:", (error as { message?: unknown })?.message || error);
       return [];
     }
   },
@@ -120,7 +120,7 @@ export const submissionsApi = {
       }
       return null;
     } catch (error) {
-      console.error("Lỗi gọi API get-default-date:", error);
+      console.warn("Lỗi gọi API get-default-date:", (error as { message?: unknown })?.message || error);
       return null;
     }
   },
@@ -154,7 +154,7 @@ export const submissionsApi = {
       );
       return extractApiList(response);
     } catch (error) {
-      console.error("Lỗi gọi API get-submisson-for-reviewer:", error);
+      console.warn("Lỗi gọi API get-submisson-for-reviewer:", (error as { message?: unknown })?.message || error);
       return [];
     }
   },
@@ -184,7 +184,7 @@ export const submissionsApi = {
       );
       return extractApiList(response);
     } catch (error) {
-      console.error("Lỗi gọi API get-submisson-for-reviewer-test:", error);
+      console.warn("Lỗi gọi API get-submisson-for-reviewer-test:", (error as { message?: unknown })?.message || error);
       return [];
     }
   },
@@ -199,7 +199,7 @@ export const submissionsApi = {
       }
       return { success: true };
     } catch (error) {
-      console.error("Lỗi lưu phê duyệt đệ trình:", error);
+      console.warn("Lỗi lưu phê duyệt đệ trình:", (error as { message?: unknown })?.message || error);
       throw error;
     }
   },
@@ -214,7 +214,7 @@ export const submissionsApi = {
       }
       return { success: true };
     } catch (error) {
-      console.error("Lỗi duyệt nhanh đệ trình:", error);
+      console.warn("Lỗi duyệt nhanh đệ trình:", (error as { message?: unknown })?.message || error);
       throw error;
     }
   },

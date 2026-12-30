@@ -1564,6 +1564,7 @@ export default function RequisitionEditTab({
           }
         >
           <Table
+            bordered
             className="erp-detail-table"
             tableLayout="fixed"
             components={{ header: { cell: ResizableTitle } }}

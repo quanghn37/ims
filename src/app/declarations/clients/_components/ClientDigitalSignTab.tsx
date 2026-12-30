@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import {
   Form,
   Row,
   Col,
   Input,
+  Select,
   DatePicker,
   Button,
   Space,
@@ -20,12 +21,15 @@ import {
   IconRefresh,
   IconPlus,
   IconSignature,
-  IconSearch,
 } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { extractApiList } from "@/lib/api-client";
 import { useTranslation } from "@/locales/LanguageContext";
-import { clientsDeclarationApi } from "../api";
+import {
+  clientsDeclarationApi,
+  EsignCategory,
+  EsignOptionItem,
+} from "../api";
 import { ClientContactRecord, normalizeClientContact } from "../types";
 
 const { Text } = Typography;
@@ -43,6 +47,9 @@ export default function ClientDigitalSignTab({
   const isEn = language === "en";
   const { message } = App.useApp();
   const [form] = Form.useForm();
+  const watchedCustomerType = Form.useWatch("CustomerType", form);
+  const watchedCityCode = Form.useWatch("CityCode", form);
+  const watchedDistrictCode = Form.useWatch("DistrictCode", form);
 
   const [contact, setContact] = useState<ClientContactRecord | null>(null);
   const [loading, setLoading] = useState(false);
@@ -51,22 +58,64 @@ export default function ClientDigitalSignTab({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  // Danh mục LOV từ /api/get-esign-data theo Category
+  const [customerTypes, setCustomerTypes] = useState<EsignOptionItem[]>([]);
+  const [docTypes, setDocTypes] = useState<EsignOptionItem[]>([]);
+  const [cities, setCities] = useState<EsignOptionItem[]>([]);
+  const [districts, setDistricts] = useState<EsignOptionItem[]>([]);
+  const [wards, setWards] = useState<EsignOptionItem[]>([]);
+  const [loadingLov, setLoadingLov] = useState<Record<EsignCategory, boolean>>({
+    CUSTOMER_TYPE: false,
+    ID_DOC_TYPE: false,
+    CITY: false,
+    DISTRICT: false,
+    WARD: false,
+  });
+
+  const fetchEsignCategory = useCallback(
+    async (category: EsignCategory, parentCode = "") => {
+      setLoadingLov((prev) => ({ ...prev, [category]: true }));
+      try {
+        const res = await clientsDeclarationApi.getEsignData({
+          Category: category,
+          ParentCode: parentCode,
+          Keyword: "",
+          Language: language,
+        });
+        const list = extractApiList<any>(res)
+          .map((item) => ({
+            Code: String(item?.Code ?? "").trim(),
+            Name: String(item?.Name ?? "").trim(),
+            ParentCode: item?.ParentCode ?? null,
+          }))
+          .filter((item) => item.Code && item.Name);
+
+        if (category === "CUSTOMER_TYPE") setCustomerTypes(list);
+        else if (category === "ID_DOC_TYPE") setDocTypes(list);
+        else if (category === "CITY") setCities(list);
+        else if (category === "DISTRICT") setDistricts(list);
+        else if (category === "WARD") setWards(list);
+      } catch (err: any) {
+        console.warn(`Lỗi tải danh mục ${category}:`, err?.message || err);
+      } finally {
+        setLoadingLov((prev) => ({ ...prev, [category]: false }));
+      }
+    },
+    [language]
+  );
+
   const syncFormWithContact = useCallback(
     (rec: ClientContactRecord | null) => {
       if (rec) {
         form.setFieldsValue({
           CustomerType:
-            rec.CustomerType !== undefined && rec.CustomerType !== null
-              ? rec.CustomerTypeName
-                ? `${rec.CustomerType} - ${rec.CustomerTypeName}`
-                : String(rec.CustomerType)
-              : "",
+            rec.CustomerType !== undefined && rec.CustomerType !== null && String(rec.CustomerType).trim() !== ""
+              ? String(rec.CustomerType).trim()
+              : undefined,
           DocumentType:
-            rec.DocumentType !== undefined && rec.DocumentType !== null
-              ? rec.DocumentTypeName
-                ? `${rec.DocumentType} - ${rec.DocumentTypeName}`
-                : String(rec.DocumentType)
-              : "",
+            rec.DocumentType !== undefined && rec.DocumentType !== null && String(rec.DocumentType).trim() !== ""
+              ? String(rec.DocumentType).trim()
+              : undefined,
           DocumentNumber: rec.DocumentNumber || "",
           DocumentIssuedDate:
             rec.DocumentIssuedDate && dayjs(rec.DocumentIssuedDate).isValid()
@@ -74,21 +123,9 @@ export default function ClientDigitalSignTab({
               : null,
           IssueAuthority: rec.IssueAuthority || "",
           Email: rec.Email || "",
-          CityCode: rec.CityCode
-            ? rec.CityName
-              ? `${rec.CityCode} - ${rec.CityName}`
-              : rec.CityCode
-            : "",
-          DistrictCode: rec.DistrictCode
-            ? rec.DistrictName
-              ? `${rec.DistrictCode} - ${rec.DistrictName}`
-              : rec.DistrictCode
-            : "",
-          WardCode: rec.WardCode
-            ? rec.WardName
-              ? `${rec.WardCode} - ${rec.WardName}`
-              : rec.WardCode
-            : "",
+          CityCode: rec.CityCode ? String(rec.CityCode).trim() : undefined,
+          DistrictCode: rec.DistrictCode ? String(rec.DistrictCode).trim() : undefined,
+          WardCode: rec.WardCode ? String(rec.WardCode).trim() : undefined,
           Address: rec.Address || "",
         });
       } else {
@@ -111,14 +148,36 @@ export default function ClientDigitalSignTab({
         setContact(normalized);
         setIsCreating(false);
         syncFormWithContact(normalized);
+        if (
+          normalized.CustomerType !== undefined &&
+          normalized.CustomerType !== null &&
+          String(normalized.CustomerType).trim() !== ""
+        ) {
+          fetchEsignCategory("ID_DOC_TYPE", String(normalized.CustomerType).trim());
+        } else {
+          setDocTypes([]);
+        }
+        if (normalized.CityCode) {
+          fetchEsignCategory("DISTRICT", normalized.CityCode);
+        } else {
+          setDistricts([]);
+        }
+        if (normalized.DistrictCode) {
+          fetchEsignCategory("WARD", normalized.DistrictCode);
+        } else {
+          setWards([]);
+        }
       } else {
         setContact(null);
         setIsCreating(false);
         syncFormWithContact(null);
+        setDocTypes([]);
+        setDistricts([]);
+        setWards([]);
       }
       setHasLoaded(true);
     } catch (err: any) {
-      console.error("Lỗi tải thông tin ký số:", err);
+      console.warn("Lỗi tải thông tin ký số:", err?.message || err);
       message.error(
         err?.message ||
           (isEn
@@ -128,62 +187,193 @@ export default function ClientDigitalSignTab({
     } finally {
       setLoading(false);
     }
-  }, [clientId, isEn, message, syncFormWithContact]);
+  }, [clientId, fetchEsignCategory, isEn, message, syncFormWithContact]);
 
   // Reset khi chuyển sang ClientID khác
   useEffect(() => {
     setHasLoaded(false);
     setContact(null);
     setIsCreating(false);
+    setDocTypes([]);
+    setDistricts([]);
+    setWards([]);
     form.resetFields();
   }, [clientId, form]);
 
-  // Lazy-load: chỉ gọi get-client-contacts khi người dùng mở Tab Thông tin ký số
+  // Lazy-load: chỉ gọi get-client-contacts & danh mục gốc khi người dùng mở Tab Thông tin ký số
   useEffect(() => {
     if (active && clientId && !hasLoaded) {
       fetchContact();
+      fetchEsignCategory("CUSTOMER_TYPE");
+      fetchEsignCategory("CITY");
     }
-  }, [active, clientId, hasLoaded, fetchContact]);
+  }, [active, clientId, hasLoaded, fetchContact, fetchEsignCategory]);
+
+  const buildSelectOptions = useCallback(
+    (
+      list: EsignOptionItem[],
+      fallbackCode?: string | number | null,
+      fallbackName?: string
+    ) => {
+      const map = new Map<string, string>();
+      list.forEach((item) => {
+        if (item.Code) map.set(item.Code, item.Name || item.Code);
+      });
+      const fbCode =
+        fallbackCode !== undefined && fallbackCode !== null
+          ? String(fallbackCode).trim()
+          : "";
+      if (fbCode && !map.has(fbCode)) {
+        map.set(fbCode, fallbackName?.trim() || fbCode);
+      }
+      return Array.from(map.entries()).map(([value, label]) => ({
+        value,
+        label,
+      }));
+    },
+    []
+  );
+
+  const customerTypeOptions = useMemo(
+    () => buildSelectOptions(customerTypes, contact?.CustomerType, contact?.CustomerTypeName),
+    [buildSelectOptions, customerTypes, contact?.CustomerType, contact?.CustomerTypeName]
+  );
+  const docTypeOptions = useMemo(() => {
+    const sameParent =
+      watchedCustomerType !== undefined &&
+      contact?.CustomerType !== undefined &&
+      contact?.CustomerType !== null &&
+      String(watchedCustomerType).trim() === String(contact.CustomerType).trim();
+    return buildSelectOptions(
+      docTypes,
+      sameParent ? contact?.DocumentType : undefined,
+      sameParent ? contact?.DocumentTypeName : undefined
+    );
+  }, [
+    buildSelectOptions,
+    docTypes,
+    watchedCustomerType,
+    contact?.CustomerType,
+    contact?.DocumentType,
+    contact?.DocumentTypeName,
+  ]);
+  const cityOptions = useMemo(
+    () => buildSelectOptions(cities, contact?.CityCode, contact?.CityName),
+    [buildSelectOptions, cities, contact?.CityCode, contact?.CityName]
+  );
+  const districtOptions = useMemo(() => {
+    const sameParent =
+      Boolean(watchedCityCode) &&
+      Boolean(contact?.CityCode) &&
+      String(watchedCityCode).trim() === String(contact?.CityCode).trim();
+    return buildSelectOptions(
+      districts,
+      sameParent ? contact?.DistrictCode : undefined,
+      sameParent ? contact?.DistrictName : undefined
+    );
+  }, [
+    buildSelectOptions,
+    districts,
+    watchedCityCode,
+    contact?.CityCode,
+    contact?.DistrictCode,
+    contact?.DistrictName,
+  ]);
+  const wardOptions = useMemo(() => {
+    const sameParent =
+      Boolean(watchedDistrictCode) &&
+      Boolean(contact?.DistrictCode) &&
+      String(watchedDistrictCode).trim() === String(contact?.DistrictCode).trim();
+    return buildSelectOptions(
+      wards,
+      sameParent ? contact?.WardCode : undefined,
+      sameParent ? contact?.WardName : undefined
+    );
+  }, [
+    buildSelectOptions,
+    wards,
+    watchedDistrictCode,
+    contact?.DistrictCode,
+    contact?.WardCode,
+    contact?.WardName,
+  ]);
+
+  const filterSelectOption = (input: string, option?: { label?: unknown }) =>
+    String(option?.label || "")
+      .toLowerCase()
+      .includes(input.trim().toLowerCase());
+
+  const handleCustomerTypeChange = (nextCustomerType?: string) => {
+    form.setFieldsValue({ DocumentType: undefined });
+    setDocTypes([]);
+    if (nextCustomerType) {
+      fetchEsignCategory("ID_DOC_TYPE", nextCustomerType);
+    }
+  };
+
+  const handleCityChange = (nextCityCode?: string) => {
+    form.setFieldsValue({ DistrictCode: undefined, WardCode: undefined });
+    setDistricts([]);
+    setWards([]);
+    if (nextCityCode) {
+      fetchEsignCategory("DISTRICT", nextCityCode);
+    }
+  };
+
+  const handleDistrictChange = (nextDistrictCode?: string) => {
+    form.setFieldsValue({ WardCode: undefined });
+    setWards([]);
+    if (nextDistrictCode) {
+      fetchEsignCategory("WARD", nextDistrictCode);
+    }
+  };
 
   const handleStartCreate = () => {
     setIsCreating(true);
     syncFormWithContact(null);
   };
 
-  const extractCodePart = (raw: any) => {
-    const str = String(raw || "").trim();
-    if (!str) return "";
-    return str.includes(" - ") ? str.split(" - ")[0].trim() : str;
-  };
-
   const handleSave = async () => {
     try {
       const values = await form.validateFields();
       setSaving(true);
-      const rawCustomerType = extractCodePart(values.CustomerType);
-      const rawDocType = extractCodePart(values.DocumentType);
+      const rawCustomerType = String(values.CustomerType || "").trim();
+      const rawDocType = String(values.DocumentType || "").trim();
+      const rawCityCode = String(values.CityCode || "").trim();
+      const rawDistrictCode = String(values.DistrictCode || "").trim();
+      const rawWardCode = String(values.WardCode || "").trim();
+
+      const findName = (
+        opts: { value: string; label: string }[],
+        code: string
+      ) => opts.find((o) => o.value === code)?.label || "";
 
       const updated: ClientContactRecord = {
         ...(contact || {}),
         ContactID: contact?.ContactID,
         ClientID: clientId,
         CustomerType:
-          rawCustomerType && !isNaN(Number(rawCustomerType))
+          rawCustomerType !== "" && !isNaN(Number(rawCustomerType))
             ? Number(rawCustomerType)
             : rawCustomerType || null,
+        CustomerTypeName: findName(customerTypeOptions, rawCustomerType),
         DocumentType:
-          rawDocType && !isNaN(Number(rawDocType))
+          rawDocType !== "" && !isNaN(Number(rawDocType))
             ? Number(rawDocType)
             : rawDocType || null,
+        DocumentTypeName: findName(docTypeOptions, rawDocType),
         DocumentNumber: String(values.DocumentNumber || "").trim(),
         DocumentIssuedDate: values.DocumentIssuedDate
           ? values.DocumentIssuedDate.format("YYYY-MM-DD")
           : "",
         IssueAuthority: String(values.IssueAuthority || "").trim(),
         Email: String(values.Email || "").trim(),
-        CityCode: extractCodePart(values.CityCode),
-        DistrictCode: extractCodePart(values.DistrictCode),
-        WardCode: extractCodePart(values.WardCode),
+        CityCode: rawCityCode,
+        CityName: findName(cityOptions, rawCityCode),
+        DistrictCode: rawDistrictCode,
+        DistrictName: findName(districtOptions, rawDistrictCode),
+        WardCode: rawWardCode,
+        WardName: findName(wardOptions, rawWardCode),
         Address: String(values.Address || "").trim(),
       };
 
@@ -424,10 +614,15 @@ export default function ClientDigitalSignTab({
                     },
                   ]}
                 >
-                  <Input
-                    className="erp-mono-input"
-                    placeholder={isEn ? "Select CustomerType..." : "Chọn loại khách hàng (LOV)..."}
-                    suffix={<IconSearch size={15} style={{ color: "#008f89" }} />}
+                  <Select
+                    showSearch
+                    allowClear
+                    virtual={false}
+                    loading={loadingLov.CUSTOMER_TYPE}
+                    placeholder={isEn ? "Select customer type..." : "Chọn loại khách hàng..."}
+                    options={customerTypeOptions}
+                    filterOption={filterSelectOption}
+                    onChange={handleCustomerTypeChange}
                   />
                 </Form.Item>
               </Col>
@@ -443,10 +638,14 @@ export default function ClientDigitalSignTab({
                     },
                   ]}
                 >
-                  <Input
-                    className="erp-mono-input"
-                    placeholder={isEn ? "Select DocumentType..." : "Chọn loại giấy tờ (LOV)..."}
-                    suffix={<IconSearch size={15} style={{ color: "#008f89" }} />}
+                  <Select
+                    showSearch
+                    allowClear
+                    virtual={false}
+                    loading={loadingLov.ID_DOC_TYPE}
+                    placeholder={isEn ? "Select document type..." : "Chọn loại giấy tờ..."}
+                    options={docTypeOptions}
+                    filterOption={filterSelectOption}
                   />
                 </Form.Item>
               </Col>
@@ -537,10 +736,15 @@ export default function ClientDigitalSignTab({
                   name="CityCode"
                   label={isEn ? "City / Province" : "Tỉnh / Thành phố"}
                 >
-                  <Input
-                    className="erp-mono-input"
-                    placeholder={isEn ? "Select CityCode..." : "Chọn Tỉnh / Thành phố (LOV)..."}
-                    suffix={<IconSearch size={15} style={{ color: "#008f89" }} />}
+                  <Select
+                    showSearch
+                    allowClear
+                    virtual={false}
+                    loading={loadingLov.CITY}
+                    placeholder={isEn ? "Select city / province..." : "Chọn Tỉnh / Thành phố..."}
+                    options={cityOptions}
+                    filterOption={filterSelectOption}
+                    onChange={handleCityChange}
                   />
                 </Form.Item>
               </Col>
@@ -550,10 +754,15 @@ export default function ClientDigitalSignTab({
                   name="DistrictCode"
                   label={isEn ? "District" : "Quận / Huyện"}
                 >
-                  <Input
-                    className="erp-mono-input"
-                    placeholder={isEn ? "Select DistrictCode..." : "Chọn Quận / Huyện (LOV)..."}
-                    suffix={<IconSearch size={15} style={{ color: "#008f89" }} />}
+                  <Select
+                    showSearch
+                    allowClear
+                    virtual={false}
+                    loading={loadingLov.DISTRICT}
+                    placeholder={isEn ? "Select district..." : "Chọn Quận / Huyện..."}
+                    options={districtOptions}
+                    filterOption={filterSelectOption}
+                    onChange={handleDistrictChange}
                   />
                 </Form.Item>
               </Col>
@@ -563,10 +772,14 @@ export default function ClientDigitalSignTab({
                   name="WardCode"
                   label={isEn ? "Ward / Commune" : "Phường / Xã"}
                 >
-                  <Input
-                    className="erp-mono-input"
-                    placeholder={isEn ? "Select WardCode..." : "Chọn Phường / Xã (LOV)..."}
-                    suffix={<IconSearch size={15} style={{ color: "#008f89" }} />}
+                  <Select
+                    showSearch
+                    allowClear
+                    virtual={false}
+                    loading={loadingLov.WARD}
+                    placeholder={isEn ? "Select ward / commune..." : "Chọn Phường / Xã..."}
+                    options={wardOptions}
+                    filterOption={filterSelectOption}
                   />
                 </Form.Item>
               </Col>

@@ -59,7 +59,7 @@ export default function ProjectContractsTab() {
       });
       setContracts(res.items || []);
     } catch (err) {
-      console.error("Lỗi tải danh sách Hợp đồng Dự án:", err);
+      console.warn("Lỗi tải danh sách Hợp đồng Dự án:", (err as { message?: unknown })?.message || err);
       message.error(isEn ? "Failed to load project contracts" : "Lỗi tải danh sách Hợp đồng Dự án");
     } finally {
       setLoading(false);

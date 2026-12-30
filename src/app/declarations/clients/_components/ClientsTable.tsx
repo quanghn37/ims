@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import { Table, Tooltip } from "antd";
+import { Table, Tooltip, Empty, Button, Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { IconPlus, IconFilterOff } from "@tabler/icons-react";
 import ResizableTitle from "@/components/table/ResizableTitle";
 import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import ApprovalBadge from "@/components/common/ApprovalBadge";
@@ -13,6 +14,10 @@ import { ClientRecord, getClientGroupLabel } from "../types";
 interface ClientsTableProps {
   dataSource: ClientRecord[];
   loading: boolean;
+  hasActiveFilters?: boolean;
+  searchKeyword?: string;
+  onResetFilters?: () => void;
+  onCreateFromEmpty?: () => void;
   pagination: {
     current: number;
     pageSize: number;
@@ -25,6 +30,10 @@ interface ClientsTableProps {
 export default function ClientsTable({
   dataSource,
   loading,
+  hasActiveFilters = false,
+  searchKeyword = "",
+  onResetFilters,
+  onCreateFromEmpty,
   pagination,
   onPageChange,
   onEdit,
@@ -223,8 +232,16 @@ export default function ClientsTable({
 
   return (
     <div style={{ flex: "1 1 0%", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <style>{`
+        .erp-clients-table .ant-table-tbody > tr:nth-child(even) > td {
+          background-color: #fafcfd;
+        }
+        .erp-clients-table .ant-table-tbody > tr:hover > td {
+          background-color: #f0f9f8 !important;
+        }
+      `}</style>
       <Table<ClientRecord>
-        className="erp-full-table erp-detail-table"
+        className="erp-full-table erp-detail-table erp-clients-table"
         components={{ header: { cell: ResizableTitle } }}
         bordered
         size="small"
@@ -234,6 +251,52 @@ export default function ClientsTable({
         columns={tableColumns}
         dataSource={dataSource}
         scroll={{ x: scrollX, y: "100%" }}
+        locale={{
+          emptyText: hasActiveFilters ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                <span style={{ color: "#64748b", fontSize: 13 }}>
+                  {searchKeyword.trim()
+                    ? isEn
+                      ? `No business partners matched "${searchKeyword.trim()}"`
+                      : `Không tìm thấy đối tượng phù hợp với "${searchKeyword.trim()}"`
+                    : isEn
+                    ? "No business partners matched current filters"
+                    : "Không có đối tượng nào khớp với bộ lọc hiện tại"}
+                </span>
+              }
+            >
+              <Space size={8}>
+                {onResetFilters && (
+                  <Button
+                    size="small"
+                    icon={<IconFilterOff size={14} />}
+                    onClick={onResetFilters}
+                    style={{ borderRadius: 6 }}
+                  >
+                    {isEn ? "Clear filters" : "Xóa bộ lọc"}
+                  </Button>
+                )}
+                {onCreateFromEmpty && (
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<IconPlus size={14} />}
+                    onClick={onCreateFromEmpty}
+                    style={{
+                      background: "#008f89",
+                      borderColor: "#008f89",
+                      borderRadius: 6,
+                    }}
+                  >
+                    {isEn ? "Create New" : "Tạo mới"}
+                  </Button>
+                )}
+              </Space>
+            </Empty>
+          ) : undefined,
+        }}
         onRow={(record) => ({
           onClick: () => onEdit(record),
           style: { cursor: "pointer" },

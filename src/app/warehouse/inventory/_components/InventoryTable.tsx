@@ -19,7 +19,7 @@ import dayjs from "dayjs";
 import { InventoryBalanceItem } from "../../types";
 import { useTranslation } from "@/locales/LanguageContext";
 import ResizableTitle from "@/components/table/ResizableTitle";
-import { usePersistedColumnWidths } from "@/lib/table-utils";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 
 interface InventoryTableProps {
   items: InventoryBalanceItem[];
@@ -227,36 +227,11 @@ export default function InventoryTable({
     },
   ], [currentPage, pageSize, onOpenStockCard, t]);
 
-  const { columns, handleResizeColumn } = usePersistedColumnWidths(initialColumns, "inventory_table_widths_v2");
-
-  const mergedColumns = useMemo(() => columns.map((column, index) => {
-    const key = column.key || column.dataIndex;
-    if (key === "_spacer") {
-      return {
-        key: "_spacer",
-        title: "",
-        width: undefined,
-        render: () => null,
-      };
-    }
-    const isAction = key === "action";
-    return {
-      ...column,
-      width: isAction ? 80 : column.width,
-      onHeaderCell: (headerColumn: any) => ({
-        width: isAction ? 80 : headerColumn.width,
-        onResize: isAction ? undefined : handleResizeColumn(index),
-        style: isAction ? ({ padding: "4px 2px", textAlign: "center" } as React.CSSProperties) : undefined,
-      }),
-    };
-  }), [columns, handleResizeColumn]);
-
-  const scrollX = useMemo(() => {
-    return mergedColumns.reduce((sum, col) => {
-      if (col.key === "_spacer") return sum;
-      return sum + (Number(col.width) || 120);
-    }, 0);
-  }, [mergedColumns]);
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "warehouse_inventory_table_v2",
+    columns: initialColumns as any,
+    defaultScrollX: 1500,
+  });
 
   return (
     <div>
@@ -346,13 +321,14 @@ export default function InventoryTable({
         }}
       >
         <Table
+          bordered
           className="erp-full-table"
           tableLayout="fixed"
           components={{ header: { cell: ResizableTitle } }}
           size="middle"
           loading={loading}
           dataSource={items}
-          columns={mergedColumns as any}
+          columns={tableColumns}
           rowKey={(r) => `${r.BalanceId ?? r.MaterialId ?? r.ItemCode}_${r.WarehouseId}`}
           scroll={{ x: scrollX, y: "100%" }}
           pagination={{
@@ -369,11 +345,11 @@ export default function InventoryTable({
             const pageAvailableQty = pageData.reduce((acc, it) => acc + (Number(it.AvailableQty) || 0), 0);
             const pageTotalValue = pageData.reduce((acc, it) => acc + (Number(it.TotalCost) || 0), 0);
 
-            const onHandIndex = mergedColumns.findIndex(
+            const onHandIndex = tableColumns.findIndex(
               (col: any) => (col.key || col.dataIndex) === "OnHandQty"
             );
             const colSpanBeforeQty = onHandIndex > 0 ? onHandIndex : 1;
-            const remainingColumns = mergedColumns.slice(colSpanBeforeQty);
+            const remainingColumns = tableColumns.slice(colSpanBeforeQty);
 
             return (
               <Table.Summary.Row style={{ background: "#eef8f6" }}>

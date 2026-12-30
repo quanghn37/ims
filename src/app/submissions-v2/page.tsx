@@ -227,7 +227,7 @@ export default function SubmissionsV2Page() {
 
         setAllRows(mappedRows);
       } catch (error) {
-        console.error("Lỗi tải danh sách đệ trình:", error);
+        console.warn("Lỗi tải danh sách đệ trình:", (error as { message?: unknown })?.message || error);
         message.error(isEn ? "Failed to load submissions" : "Lỗi tải danh sách đệ trình");
       } finally {
         setLoading(false);
@@ -272,7 +272,7 @@ export default function SubmissionsV2Page() {
           fetchSubmissionsRef.current("all", newDates);
         }
       } catch (err) {
-        console.error("Lỗi map API get-work-type:", err);
+        console.warn("Lỗi map API get-work-type:", (err as { message?: unknown })?.message || err);
       }
     };
 
@@ -296,7 +296,7 @@ export default function SubmissionsV2Page() {
           }
         }
       } catch (err) {
-        console.error("Lỗi lấy ngày mặc định:", err);
+        console.warn("Lỗi lấy ngày mặc định:", (err as { message?: unknown })?.message || err);
       }
     }
   };

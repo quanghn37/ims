@@ -122,7 +122,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
       }
       return merged;
     } catch (e) {
-      console.error(`[${tableKey}] Lỗi đọc độ rộng cột từ localStorage:`, e);
+      console.warn(`[${tableKey}] Lỗi đọc độ rộng cột từ localStorage:`, (e as { message?: unknown })?.message || e);
       return {};
     }
   }, [baseTableKey, baseWidthsStorageKey, widthsStorageKey, tableKey]);
@@ -136,7 +136,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
         return mergeSavedConfigs(savedConfigs, defaultConfigs);
       }
     } catch (e) {
-      console.error(`[${tableKey}] Lỗi đọc cấu hình cột khi khởi tạo:`, e);
+      console.warn(`[${tableKey}] Lỗi đọc cấu hình cột khi khởi tạo:`, (e as { message?: unknown })?.message || e);
     }
     return defaultConfigs;
   });
@@ -163,7 +163,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
       widthsRef.current = loadedWidths;
       setColumnWidths(loadedWidths);
     } catch (e) {
-      console.error(`[${tableKey}] Lỗi đọc cấu hình cột từ localStorage:`, e);
+      console.warn(`[${tableKey}] Lỗi đọc cấu hình cột từ localStorage:`, (e as { message?: unknown })?.message || e);
     }
   }, [configStorageKey, defaultConfigs, mergeSavedConfigs, readSavedWidths, tableKey]);
 
@@ -274,7 +274,7 @@ export function usePersistedTableColumns<T extends Record<string, any>>({
       }
       message.success("Đã khôi phục thứ tự và kích thước cột mặc định!");
     } catch (e) {
-      console.error(`[${tableKey}] Lỗi reset cột:`, e);
+      console.warn(`[${tableKey}] Lỗi reset cột:`, (e as { message?: unknown })?.message || e);
     }
   }, [defaultConfigs, configStorageKey, widthsStorageKey, baseWidthsStorageKey, baseTableKey, tableKey, message]);
 

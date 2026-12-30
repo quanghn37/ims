@@ -152,13 +152,13 @@ export default function ContractCostModal({
         contractsApi
           .getContractualTypes({ Type: "payment_adjustment" })
           .catch((err) => {
-            console.error("Lỗi tải danh sách Work type:", err);
+            console.warn("Lỗi tải danh sách Work type:", err?.message || err);
             return null;
           }),
         contractsApi
           .getTypicalUnits({ Type: "payment_adjustment" })
           .catch((err) => {
-            console.error("Lỗi tải danh sách Đơn vị tính:", err);
+            console.warn("Lỗi tải danh sách Đơn vị tính:", err?.message || err);
             return null;
           }),
         budgetContractId
@@ -170,7 +170,7 @@ export default function ContractCostModal({
                 PageSize: 1000,
               })
               .catch((err) => {
-                console.error("Lỗi tải danh sách OrgCode:", err);
+                console.warn("Lỗi tải danh sách OrgCode:", err?.message || err);
                 return null;
               })
           : Promise.resolve(null),
@@ -181,7 +181,7 @@ export default function ContractCostModal({
                 DisplayMode: "deduction_by_contract",
               })
               .catch((err) => {
-                console.error("Lỗi tải danh sách chi phí điều chỉnh hợp đồng:", err);
+                console.warn("Lỗi tải danh sách chi phí điều chỉnh hợp đồng:", err?.message || err);
                 return null;
               })
           : Promise.resolve(null),
@@ -552,7 +552,7 @@ export default function ContractCostModal({
       const rawDeds = extractApiList<any>(dedRes);
       onChangeCostItems(mapDeductionsFromApi(rawDeds, workTypes));
     } catch (err) {
-      console.error("Lỗi tải lại danh sách chi phí điều chỉnh:", err);
+      console.warn("Lỗi tải lại danh sách chi phí điều chỉnh:", (err as { message?: unknown })?.message || err);
     } finally {
       setLoadingDeductions(false);
     }
@@ -727,7 +727,7 @@ export default function ContractCostModal({
         OverallApprovalStatus: res?.OverallApprovalStatus,
       });
     } catch (err: any) {
-      console.error("Lỗi tải quy trình phê duyệt chi phí:", err);
+      console.warn("Lỗi tải quy trình phê duyệt chi phí:", err?.message || err);
       setWorkflowData([]);
       message.error(
         err?.message ||

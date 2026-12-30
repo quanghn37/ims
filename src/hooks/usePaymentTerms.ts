@@ -230,7 +230,7 @@ export function usePaymentTerms(enabled = true) {
       const rows = await fetchPaymentTerms(forceRefresh);
       setPaymentTerms(rows);
     } catch (error) {
-      console.error("Failed to fetch payment terms:", error);
+      console.warn("Failed to fetch payment terms:", (error as { message?: unknown })?.message || error);
     } finally {
       setLoading(false);
     }

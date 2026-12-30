@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback, useEffect } from "react";
-import { Table, Input, Select, DatePicker, Button, Space, Popover } from "antd";
+import { Table, Input, Select, DatePicker, Button, Space, Popover, Pagination } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { IconSearch, IconRefresh, IconPlus, IconX, IconFilter } from "@tabler/icons-react";
 import dayjs from "dayjs";
@@ -9,7 +9,6 @@ import { renderStatusBadge, getStatusLabel } from "@/config/statusConfig";
 import { useTranslation } from "@/locales/LanguageContext";
 import ResizableTitle from "@/components/table/ResizableTitle";
 import ColumnFilterDropdown from "@/components/table/ColumnFilterDropdown";
-import ContractLovModal from "./ContractLovModal";
 import { IpcRecord } from "../types";
 
 const { RangePicker } = DatePicker;
@@ -18,38 +17,55 @@ const STORAGE_KEY_IPC_LIST_COL_WIDTHS = "IPC_LIST_COL_WIDTHS";
 
 const defaultColWidths: Record<string, number> = {
   stt: 55,
-  IpcId: 120,
-  ContractCode: 180,
+  IpcId: 110,
+  PONo: 145,
+  ContractCode: 185,
   VendorName: 230,
+  Type: 115,
   DocDate: 110,
+  CreatedDate: 110,
   Description: 240,
   ProposedAmount: 130,
   ApprovedAmount: 130,
   StatusName: 130,
+  IsAssigned: 95,
+  VContractStatus: 120,
   CurrentAssignee: 140,
 };
 
 interface IpcListTabProps {
   ipcList: IpcRecord[];
+  totalRows?: number;
+  pageNum?: number;
+  pageSize?: number;
   loading: boolean;
   onRefresh: () => void;
+  onFilterChange?: (filters: {
+    ApprovalStatus?: string;
+    FromDate?: string;
+    ToDate?: string;
+    Keyword?: string;
+    PageNum?: number;
+    PageSize?: number;
+  }) => void;
   onSelectIpc: (ipc: IpcRecord) => void;
   onNavigateToTab2: () => void;
-  contracts: Array<{ ContractId: number | string; ContractCode: string; VenName?: string; [key: string]: any }>;
 }
 
 export const IpcListTab: React.FC<IpcListTabProps> = ({
   ipcList,
+  totalRows = 0,
+  pageNum = 1,
+  pageSize = 50,
   loading,
   onRefresh,
+  onFilterChange,
   onSelectIpc,
   onNavigateToTab2,
-  contracts,
 }) => {
   const { t, language } = useTranslation();
+  const [contractKeyword, setContractKeyword] = useState("");
   const [searchKeyword, setSearchKeyword] = useState("");
-  const [selectedContract, setSelectedContract] = useState<string>("ALL");
-  const [isContractLovOpen, setIsContractLovOpen] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null);
 
@@ -65,7 +81,7 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
       const saved = localStorage.getItem(STORAGE_KEY_IPC_LIST_COL_WIDTHS);
       if (saved) return { ...defaultColWidths, ...JSON.parse(saved) };
     } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột danh sách IPC:", e);
+      console.warn("Lỗi đọc cấu hình kích thước cột danh sách IPC:", (e as { message?: unknown })?.message || e);
     }
     return defaultColWidths;
   });
@@ -90,41 +106,80 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
     return new Intl.NumberFormat("vi-VN").format(num);
   };
 
-  // Hợp đồng được chọn hiện tại
-  const currentContract = useMemo(() => {
-    if (selectedContract === "ALL") return null;
-    return contracts.find(
-      (c) => String(c.ContractId) === selectedContract || c.ContractCode === selectedContract
-    );
-  }, [contracts, selectedContract]);
+  const triggerApiFilter = useCallback(
+    (overrides?: {
+      contractKw?: string;
+      searchKw?: string;
+      status?: string;
+      dates?: [dayjs.Dayjs | null, dayjs.Dayjs | null] | null;
+      pageNum?: number;
+      pageSize?: number;
+    }) => {
+      const nextContractKw = overrides?.contractKw !== undefined ? overrides.contractKw : contractKeyword;
+      const nextSearchKw = overrides?.searchKw !== undefined ? overrides.searchKw : searchKeyword;
+      const nextStatus = overrides?.status !== undefined ? overrides.status : selectedStatus;
+      const nextDates = overrides?.dates !== undefined ? overrides.dates : dateRange;
+      const nextPageNum = overrides?.pageNum !== undefined ? overrides.pageNum : 1;
+      const nextPageSize = overrides?.pageSize !== undefined ? overrides.pageSize : pageSize;
+
+      const combinedKeyword = [nextContractKw.trim(), nextSearchKw.trim()].filter(Boolean).join(" ");
+      const fromDate = nextDates?.[0] ? nextDates[0].format("YYYY-MM-DD") : "";
+      const toDate = nextDates?.[1] ? nextDates[1].format("YYYY-MM-DD") : "";
+      const approvalStatus = nextStatus === "ALL" ? "All" : nextStatus;
+
+      if (onFilterChange) {
+        onFilterChange({
+          Keyword: combinedKeyword,
+          ApprovalStatus: approvalStatus,
+          FromDate: fromDate,
+          ToDate: toDate,
+          PageNum: nextPageNum,
+          PageSize: nextPageSize,
+        });
+      } else {
+        onRefresh();
+      }
+    },
+    [contractKeyword, searchKeyword, selectedStatus, dateRange, pageSize, onFilterChange, onRefresh]
+  );
 
   // Gợi ý lọc cho từng cột từ danh sách ipcList
   const columnSuggestions = useMemo(() => {
     const sets: Record<string, Set<string>> = {
       IpcId: new Set(),
+      PONo: new Set(),
       ContractCode: new Set(),
       VendorName: new Set(),
+      Type: new Set(),
       DocDate: new Set(),
+      CreatedDate: new Set(),
       Description: new Set(),
       ProposedAmount: new Set(),
       ApprovedAmount: new Set(),
       StatusName: new Set(),
+      IsAssigned: new Set(),
+      VContractStatus: new Set(),
       CurrentAssignee: new Set(),
     };
 
     ipcList.forEach((item) => {
       const ipcCode = item.IpcId || item.POCode;
       if (ipcCode) sets.IpcId.add(String(ipcCode).trim());
-
+      if (item.PONo) sets.PONo.add(String(item.PONo).trim());
       if (item.ContractCode) sets.ContractCode.add(String(item.ContractCode).trim());
 
       const vName = item.VendorName && item.VendorName !== "---" ? item.VendorName : item.ContractName;
       if (vName && vName !== "---") sets.VendorName.add(String(vName).trim());
+      if (item.Type) sets.Type.add(String(item.Type).trim());
 
       const d = item.DocDate || item.PaymentDate || item.CreatedDate;
       if (d) {
         const formatted = dayjs(d).isValid() ? dayjs(d).format("DD/MM/YYYY") : String(d).split("T")[0];
         if (formatted) sets.DocDate.add(formatted);
+      }
+      if (item.CreatedDate) {
+        const formatted = dayjs(item.CreatedDate).isValid() ? dayjs(item.CreatedDate).format("DD/MM/YYYY") : String(item.CreatedDate).split("T")[0];
+        if (formatted) sets.CreatedDate.add(formatted);
       }
 
       const desc = item.Description && item.Description !== "---" ? item.Description : item.POName;
@@ -135,6 +190,8 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
 
       const st = item.StatusName || item.ApprovalStatus;
       if (st) sets.StatusName.add(String(st).trim());
+      if (item.IsAssigned) sets.IsAssigned.add(String(item.IsAssigned).trim());
+      if (item.VContractStatus) sets.VContractStatus.add(String(item.VContractStatus).trim());
 
       const user = item.CurrentAssignee && item.CurrentAssignee !== "---" ? item.CurrentAssignee : item.CreatedBy;
       if (user && user !== "---") sets.CurrentAssignee.add(String(user).trim());
@@ -162,52 +219,10 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
     return () => window.removeEventListener("scroll", handleScroll, true);
   }, [openFilterKey]);
 
-  // Dữ liệu lọc kết hợp cả Toolbar + Column Filters
+  // Dữ liệu lọc theo từng tiêu đề cột trên Header (Toolbar đã gọi API get-ipc-list)
   const filteredData = useMemo(() => {
     return ipcList.filter((item) => {
-      // 1. Contract Filter (từ LOV Modal / Box)
-      if (selectedContract !== "ALL") {
-        if (
-          String(item.ContractId) !== selectedContract &&
-          item.ContractCode !== selectedContract &&
-          item.ContractName !== selectedContract
-        ) {
-          return false;
-        }
-      }
-
-      // 2. Status Filter (từ Toolbar)
-      if (selectedStatus !== "ALL") {
-        const statusMatch =
-          String(item.Status) === selectedStatus ||
-          item.StatusName?.toLowerCase() === selectedStatus.toLowerCase() ||
-          item.ApprovalStatus?.toLowerCase() === selectedStatus.toLowerCase();
-        if (!statusMatch) return false;
-      }
-
-      // 3. Search keyword (từ Toolbar)
-      if (searchKeyword.trim()) {
-        const kw = searchKeyword.trim().toLowerCase();
-        const matchIpc = item.IpcId?.toLowerCase().includes(kw) || item.POCode?.toLowerCase().includes(kw);
-        const matchDesc = item.Description?.toLowerCase().includes(kw) || item.POName?.toLowerCase().includes(kw);
-        const matchContract = item.ContractCode?.toLowerCase().includes(kw) || item.ContractName?.toLowerCase().includes(kw);
-        const matchVendor = item.VendorName?.toLowerCase().includes(kw);
-        const matchUser = item.CurrentAssignee?.toLowerCase().includes(kw) || item.CreatedBy?.toLowerCase().includes(kw);
-        if (!matchIpc && !matchDesc && !matchContract && !matchVendor && !matchUser) return false;
-      }
-
-      // 4. Date Range (từ Toolbar)
-      if (dateRange && dateRange[0] && dateRange[1]) {
-        const dateStr = item.DocDate || item.PaymentDate || item.CreatedDate;
-        if (dateStr) {
-          const itemDate = dayjs(dateStr);
-          if (itemDate.isValid() && (itemDate.isBefore(dateRange[0], "day") || itemDate.isAfter(dateRange[1], "day"))) {
-            return false;
-          }
-        }
-      }
-
-      // 5. Column Filters (từ từng tiêu đề cột trên Header)
+      // Column Filters (từ từng tiêu đề cột trên Header)
       for (const [colKey, filterVal] of Object.entries(columnFilters)) {
         if (!filterVal || !filterVal.trim()) continue;
         const targetVal = filterVal.trim().toLowerCase();
@@ -215,14 +230,24 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         if (colKey === "IpcId") {
           const val = String(item.IpcId || item.POCode || "").toLowerCase();
           if (!val.includes(targetVal)) return false;
+        } else if (colKey === "PONo") {
+          const val = (item.PONo || "").toLowerCase();
+          if (!val.includes(targetVal)) return false;
         } else if (colKey === "ContractCode") {
           const val = (item.ContractCode || "").toLowerCase();
           if (!val.includes(targetVal)) return false;
         } else if (colKey === "VendorName") {
           const val = (item.VendorName || item.ContractName || "").toLowerCase();
           if (!val.includes(targetVal)) return false;
+        } else if (colKey === "Type") {
+          const val = (item.Type || "").toLowerCase();
+          if (!val.includes(targetVal)) return false;
         } else if (colKey === "DocDate") {
           const d = item.DocDate || item.PaymentDate || item.CreatedDate;
+          const formatted = d && dayjs(d).isValid() ? dayjs(d).format("DD/MM/YYYY") : (d ? String(d).split("T")[0] : "");
+          if (!formatted.toLowerCase().includes(targetVal)) return false;
+        } else if (colKey === "CreatedDate") {
+          const d = item.CreatedDate;
           const formatted = d && dayjs(d).isValid() ? dayjs(d).format("DD/MM/YYYY") : (d ? String(d).split("T")[0] : "");
           if (!formatted.toLowerCase().includes(targetVal)) return false;
         } else if (colKey === "Description") {
@@ -239,6 +264,12 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         } else if (colKey === "StatusName") {
           const val = (item.StatusName || item.ApprovalStatus || "").toLowerCase();
           if (!val.includes(targetVal)) return false;
+        } else if (colKey === "IsAssigned") {
+          const val = (item.IsAssigned || "").toLowerCase();
+          if (!val.includes(targetVal)) return false;
+        } else if (colKey === "VContractStatus") {
+          const val = (item.VContractStatus || "").toLowerCase();
+          if (!val.includes(targetVal)) return false;
         } else if (colKey === "CurrentAssignee") {
           const val = (item.CurrentAssignee || item.CreatedBy || "").toLowerCase();
           if (!val.includes(targetVal)) return false;
@@ -247,7 +278,7 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
 
       return true;
     });
-  }, [ipcList, selectedContract, selectedStatus, searchKeyword, dateRange, columnFilters]);
+  }, [ipcList, columnFilters]);
 
   // Cột gốc hiển thị
   const baseColumns: ColumnsType<IpcRecord> = useMemo(
@@ -258,7 +289,7 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         width: defaultColWidths.stt,
         align: "center",
         render: (_: any, __: any, index: number) => (
-          <span style={{ color: "#64748b" }}>{index + 1}</span>
+          <span style={{ color: "#64748b" }}>{(pageNum - 1) * pageSize + index + 1}</span>
         ),
       },
       {
@@ -274,12 +305,32 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         ),
       },
       {
+        title: language === "vi" ? "Số chứng từ" : "PONo",
+        dataIndex: "PONo",
+        key: "PONo",
+        width: defaultColWidths.PONo,
+        align: "left",
+        render: (val: string, record: IpcRecord) => (
+          <span
+            onClick={() => onSelectIpc(record)}
+            style={{
+              fontFamily: "monospace",
+              color: "#1677ff",
+              fontWeight: 400,
+              cursor: "pointer",
+            }}
+          >
+            {val || "---"}
+          </span>
+        ),
+      },
+      {
         title: t("invoices.table.contractCode"),
         dataIndex: "ContractCode",
         key: "ContractCode",
         width: defaultColWidths.ContractCode,
         align: "left",
-        render: (val: string) => <span>{val || "---"}</span>,
+        render: (val: string) => <span style={{ fontFamily: "monospace" }}>{val || "---"}</span>,
       },
       {
         title: t("invoices.table.vendor"),
@@ -294,7 +345,15 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         },
       },
       {
-        title: t("invoices.table.dateCreated"),
+        title: language === "vi" ? "Loại HĐ" : "Type",
+        dataIndex: "Type",
+        key: "Type",
+        width: defaultColWidths.Type,
+        align: "left",
+        render: (val: string) => <span>{val || "---"}</span>,
+      },
+      {
+        title: language === "vi" ? "Ngày thanh toán" : "Payment Date",
         dataIndex: "DocDate",
         key: "DocDate",
         width: defaultColWidths.DocDate,
@@ -307,6 +366,18 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
             </span>
           );
         },
+      },
+      {
+        title: language === "vi" ? "Ngày tạo" : "Created Date",
+        dataIndex: "CreatedDate",
+        key: "CreatedDate",
+        width: defaultColWidths.CreatedDate,
+        align: "center",
+        render: (val: string) => (
+          <span>
+            {val && dayjs(val).isValid() ? dayjs(val).format("DD/MM/YYYY") : (val ? String(val).split("T")[0] : "---")}
+          </span>
+        ),
       },
       {
         title: t("invoices.table.desc"),
@@ -353,6 +424,22 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
           ),
       },
       {
+        title: language === "vi" ? "Giao việc" : "Assigned",
+        dataIndex: "IsAssigned",
+        key: "IsAssigned",
+        width: defaultColWidths.IsAssigned,
+        align: "center",
+        render: (val: string) => <span>{val || "---"}</span>,
+      },
+      {
+        title: "VContract",
+        dataIndex: "VContractStatus",
+        key: "VContractStatus",
+        width: defaultColWidths.VContractStatus,
+        align: "left",
+        render: (val: string) => <span>{val || "---"}</span>,
+      },
+      {
         title: t("invoices.table.assignee"),
         dataIndex: "CurrentAssignee",
         key: "CurrentAssignee",
@@ -364,7 +451,7 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         },
       },
     ],
-    [t, language]
+    [t, language, pageNum, pageSize]
   );
 
   // Meta cột đang mở Popover lọc
@@ -380,13 +467,18 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
   const mergedColumns = useMemo(() => {
     const filterableKeys = [
       "IpcId",
+      "PONo",
       "ContractCode",
       "VendorName",
+      "Type",
       "DocDate",
+      "CreatedDate",
       "Description",
       "ProposedAmount",
       "ApprovedAmount",
       "StatusName",
+      "IsAssigned",
+      "VContractStatus",
       "CurrentAssignee",
     ];
 
@@ -477,63 +569,24 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         }}
       >
         <Space wrap size={8}>
-          {/* LOV Hợp đồng: Popup lên giống tab chờ lập hóa đơn */}
+          {/* Nhập số hợp đồng (gọi api/get-ipc-list truyền Keyword) */}
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ fontSize: 12, color: "#64748b" }}>{t("invoices.filter.contract")}</span>
-            <div
-              onClick={() => setIsContractLovOpen(true)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                height: 28,
-                padding: "0 8px",
-                border: "1px solid #dce5e6",
-                borderRadius: 4,
-                backgroundColor: "#ffffff",
-                cursor: "pointer",
-                width: 260,
-                fontSize: 12,
-                boxShadow: "0 1px 2px rgba(0,0,0,0.02)",
+            <Input.Search
+              size="small"
+              allowClear
+              value={contractKeyword}
+              onChange={(e) => {
+                const val = e.target.value;
+                setContractKeyword(val);
+                if (!val) {
+                  triggerApiFilter({ contractKw: "" });
+                }
               }}
-              title={
-                currentContract
-                  ? `${currentContract.ContractCode}${currentContract.VenName ? ` - ${currentContract.VenName}` : ""}`
-                  : (selectedContract === "ALL"
-                      ? (language === "en" ? "All Contracts / Vendors" : "Tất cả Hợp đồng / NCC")
-                      : (language === "en" ? "Select contract..." : "Chọn hợp đồng..."))
-              }
-            >
-              <span
-                style={{
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  color: currentContract || selectedContract !== "ALL" ? "#1e293b" : "#64748b",
-                  maxWidth: 210,
-                  fontSize: 12,
-                }}
-              >
-                {currentContract
-                  ? `${currentContract.ContractCode}${currentContract.VenName ? ` - ${currentContract.VenName}` : ""}`
-                  : (selectedContract === "ALL"
-                      ? (language === "en" ? "All Contracts / Vendors" : "Tất cả Hợp đồng / NCC")
-                      : (language === "en" ? "Select contract..." : "Chọn hợp đồng..."))}
-              </span>
-              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                {selectedContract !== "ALL" && (
-                  <IconX
-                    size={13}
-                    style={{ color: "#94a3b8", cursor: "pointer" }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedContract("ALL");
-                    }}
-                  />
-                )}
-                <IconSearch size={14} style={{ color: "#008f89", flexShrink: 0 }} />
-              </div>
-            </div>
+              onSearch={(val) => triggerApiFilter({ contractKw: val })}
+              placeholder={language === "en" ? "Enter contract no..." : "Nhập số hợp đồng..."}
+              style={{ width: 220 }}
+            />
           </div>
 
           {/* Bộ lọc trạng thái */}
@@ -542,7 +595,10 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
             <Select
               size="small"
               value={selectedStatus}
-              onChange={setSelectedStatus}
+              onChange={(val) => {
+                setSelectedStatus(val);
+                triggerApiFilter({ status: val });
+              }}
               style={{ width: 130 }}
               options={[
                 { value: "ALL", label: t("invoices.filter.allStatuses") },
@@ -559,18 +615,28 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
             size="small"
             format="DD/MM/YYYY"
             value={dateRange}
-            onChange={(dates) => setDateRange(dates as any)}
+            onChange={(dates) => {
+              const nextDates = (dates as [dayjs.Dayjs | null, dayjs.Dayjs | null] | null) || null;
+              setDateRange(nextDates);
+              triggerApiFilter({ dates: nextDates });
+            }}
             style={{ width: 220 }}
             placeholder={[language === "en" ? "From date" : "Từ ngày", language === "en" ? "To date" : "Đến ngày"]}
           />
 
           {/* Tìm kiếm chung */}
-          <Input
+          <Input.Search
             size="small"
-            prefix={<IconSearch size={14} color="#94a3b8" />}
             placeholder={t("invoices.filter.searchPlaceholder")}
             value={searchKeyword}
-            onChange={(e) => setSearchKeyword(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setSearchKeyword(val);
+              if (!val) {
+                triggerApiFilter({ searchKw: "" });
+              }
+            }}
+            onSearch={(val) => triggerApiFilter({ searchKw: val })}
             style={{ width: 190 }}
             allowClear
           />
@@ -599,7 +665,7 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
             icon={<IconRefresh size={14} />}
             onClick={() => {
               setColumnFilters({});
-              onRefresh();
+              triggerApiFilter();
             }}
             loading={loading}
           >
@@ -633,12 +699,22 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
           size="small"
           loading={loading}
           pagination={false}
-          onRow={(record) => ({
-            onClick: () => onSelectIpc(record),
-            style: { cursor: "pointer" },
-          })}
           scroll={{ x: Math.max(totalScrollX, 1200), y: "100%" }}
         />
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+          <Pagination
+            size="small"
+            current={pageNum}
+            pageSize={pageSize}
+            total={totalRows}
+            showSizeChanger
+            pageSizeOptions={["20", "50", "100", "200"]}
+            showTotal={(total, range) => `${range[0]}-${range[1]} / ${total}`}
+            onChange={(nextPage, nextSize) =>
+              triggerApiFilter({ pageNum: nextPage, pageSize: nextSize })
+            }
+          />
+        </div>
       </div>
 
       {/* Popover lọc theo cột khi bấm vào tiêu đề (Label) */}
@@ -704,18 +780,6 @@ export const IpcListTab: React.FC<IpcListTabProps> = ({
         ) : null}
       </Popover>
 
-      {/* Contract LOV Popup Modal */}
-      <ContractLovModal
-        open={isContractLovOpen}
-        onClose={() => setIsContractLovOpen(false)}
-        contracts={contracts}
-        loading={loading}
-        onSelectContract={(contract) => {
-          const cId = String(contract.ContractId || contract.ContractCode);
-          setSelectedContract(cId);
-          setIsContractLovOpen(false);
-        }}
-      />
     </div>
   );
 };

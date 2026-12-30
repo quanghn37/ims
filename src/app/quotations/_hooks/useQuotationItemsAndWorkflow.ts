@@ -64,7 +64,7 @@ export function useQuotationItemsAndWorkflow(
       }));
       setAvailableItems(mapped);
     } catch (e) {
-      console.error("Error fetching items:", e);
+      console.warn("Error fetching items:", (e as { message?: unknown })?.message || e);
     } finally {
       setLoadingItems(false);
     }
@@ -418,7 +418,7 @@ export function useQuotationItemsAndWorkflow(
         );
       }
     } catch (e: any) {
-      console.error("Preview Excel Error:", e);
+      console.warn("Preview Excel Error:", e?.message || e);
       message.error(e.message || "Tải lên và kiểm tra file Excel thất bại.");
       setImportFileList([]);
       setPreviewResult(null);
@@ -460,7 +460,7 @@ export function useQuotationItemsAndWorkflow(
       }
       return true;
     } catch (e: any) {
-      console.error("Revalidate Import Error:", e);
+      console.warn("Revalidate Import Error:", e?.message || e);
       const errData = e?.data || e?.response?.data;
       if (errData && Array.isArray(errData.Data)) {
         setPreviewResult(buildPreviewState(errData, previewResult.cacheId));
@@ -514,7 +514,7 @@ export function useQuotationItemsAndWorkflow(
       fetchSubmissionsForContract(target.ContractId);
       return true;
     } catch (e: any) {
-      console.error("Execute Import Error:", e);
+      console.warn("Execute Import Error:", e?.message || e);
       const errData = e?.data || e?.response?.data;
       if (errData && Array.isArray(errData.Data)) {
         setPreviewResult(buildPreviewState(errData, previewResult.cacheId));

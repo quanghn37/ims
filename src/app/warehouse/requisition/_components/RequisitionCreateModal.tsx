@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Modal,
   Form,
@@ -27,6 +27,8 @@ import {
 import { warehouseApi } from "../../api";
 import { extractApiList } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 
 export interface RequisitionCreateModalProps {
   open: boolean;
@@ -144,130 +146,139 @@ export default function RequisitionCreateModal({
     }
   };
 
-  const columns: ColumnsType<MaterialRequisitionItem> = [
-    {
-      title: "STT",
-      key: "stt",
-      width: 50,
-      align: "center",
-      render: (_: any, __: any, idx: number) => idx + 1,
-    },
-    {
-      title: language === "en" ? "Item Code" : "Mã VT",
-      dataIndex: "itemCode",
-      key: "itemCode",
-      width: 130,
-      render: (val: string) => (
-        <span style={{ fontWeight: 600, color: "#008f89", fontFamily: "monospace" }}>{val}</span>
-      ),
-    },
-    {
-      title: t.lov.colItemName,
-      dataIndex: "itemName",
-      key: "itemName",
-      width: 250,
-      render: (val: string, record) => (
-        <Select
-          style={{ width: "100%" }}
-          showSearch
-          value={val || undefined}
-          placeholder={language === "en" ? "Select material..." : "Chọn vật tư..."}
-          onChange={(newVal) => {
-            const selected = catalogItems.find(
-              (m: any) =>
-                String(m.Description || m.ItemName || m.MaterialName || m.Name || "") === String(newVal)
-            );
-            if (selected) {
-              setItems((prev) =>
-                prev.map((i) =>
-                  i.id === record.id
-                    ? {
-                        ...i,
-                        itemCode: String(selected.SystemCode || selected.ItemCode || selected.Code || ""),
-                        itemName: String(selected.Description || selected.ItemName || selected.MaterialName || selected.Name || ""),
-                        unit: String(selected.Unit || ""),
-                        availableQty: Number(selected.AvailableQty ?? selected.OnHandQty ?? 0),
-                      }
-                    : i
-                )
+  const baseColumns: ColumnsType<MaterialRequisitionItem> = useMemo(
+    () => [
+      {
+        title: "STT",
+        key: "stt",
+        width: 50,
+        align: "center",
+        render: (_: any, __: any, idx: number) => idx + 1,
+      },
+      {
+        title: language === "en" ? "Item Code" : "Mã VT",
+        dataIndex: "itemCode",
+        key: "itemCode",
+        width: 130,
+        render: (val: string) => (
+          <span style={{ fontWeight: 600, color: "#008f89", fontFamily: "monospace" }}>{val}</span>
+        ),
+      },
+      {
+        title: t.lov.colItemName,
+        dataIndex: "itemName",
+        key: "itemName",
+        width: 250,
+        render: (val: string, record: MaterialRequisitionItem) => (
+          <Select
+            style={{ width: "100%" }}
+            showSearch
+            value={val || undefined}
+            placeholder={language === "en" ? "Select material..." : "Chọn vật tư..."}
+            onChange={(newVal) => {
+              const selected = catalogItems.find(
+                (m: any) =>
+                  String(m.Description || m.ItemName || m.MaterialName || m.Name || "") === String(newVal)
               );
-            }
-          }}
-          options={catalogItems.map((m: any) => {
-            const code = String(m.SystemCode || m.ItemCode || m.Code || "");
-            const name = String(m.Description || m.ItemName || m.MaterialName || m.Name || "");
-            return {
-              value: name,
-              label: code ? `${code} - ${name}` : name,
-            };
-          })}
-        />
-      ),
-    },
-    {
-      title: t.lov.colUnit,
-      dataIndex: "unit",
-      key: "unit",
-      width: 70,
-      align: "center",
-      render: (val: string) => val || (language === "en" ? "Pcs" : "Cái"),
-    },
-    {
-      title: language === "en" ? "Available Stock" : "Tồn khả dụng",
-      dataIndex: "availableQty",
-      key: "availableQty",
-      width: 100,
-      align: "right",
-      render: (val: number) => (
-        <span style={{ color: "#10B981" }}>{Number(val || 0).toLocaleString(language === "en" ? "en-US" : "vi-VN")}</span>
-      ),
-    },
-    {
-      title: language === "en" ? "Req Qty" : "SL Yêu cầu",
-      dataIndex: "requestedQty",
-      key: "requestedQty",
-      width: 110,
-      align: "right",
-      render: (val: number, record) => (
-        <InputNumber
-          min={1}
-          value={val}
-          onChange={(v) => handleItemChange(record.id, "requestedQty", v || 0)}
-          style={{ width: "100%" }}
-        />
-      ),
-    },
-    {
-      title: language === "en" ? "Work Area / Location" : "Vị trí thi công",
-      dataIndex: "workLocation",
-      key: "workLocation",
-      width: 130,
-      render: (val: string, record) => (
-        <Input
-          value={val}
-          onChange={(e) => handleItemChange(record.id, "workLocation", e.target.value)}
-          placeholder={language === "en" ? "e.g. Floor 3" : "vd: Tầng 3"}
-        />
-      ),
-    },
-    {
-      title: t.common.actions,
-      key: "action",
-      width: 60,
-      align: "center",
-      render: (_: any, record) => (
-        <Popconfirm
-          title={language === "en" ? "Delete this item?" : "Xóa dòng này?"}
-          onConfirm={() => handleRemoveItem(record.id)}
-          okText={t.common.delete}
-          cancelText={t.common.cancel}
-          okButtonProps={{ danger: true }}
-        >
-          <Button type="text" danger icon={<DeleteOutlined />} size="small" />
-        </Popconfirm>
-      ),
-    },
-  ];
+              if (selected) {
+                setItems((prev) =>
+                  prev.map((i) =>
+                    i.id === record.id
+                      ? {
+                          ...i,
+                          itemCode: String(selected.SystemCode || selected.ItemCode || selected.Code || ""),
+                          itemName: String(selected.Description || selected.ItemName || selected.MaterialName || selected.Name || ""),
+                          unit: String(selected.Unit || ""),
+                          availableQty: Number(selected.AvailableQty ?? selected.OnHandQty ?? 0),
+                        }
+                      : i
+                  )
+                );
+              }
+            }}
+            options={catalogItems.map((m: any) => {
+              const code = String(m.SystemCode || m.ItemCode || m.Code || "");
+              const name = String(m.Description || m.ItemName || m.MaterialName || m.Name || "");
+              return {
+                value: name,
+                label: code ? `${code} - ${name}` : name,
+              };
+            })}
+          />
+        ),
+      },
+      {
+        title: t.lov.colUnit,
+        dataIndex: "unit",
+        key: "unit",
+        width: 70,
+        align: "center",
+        render: (val: string) => val || (language === "en" ? "Pcs" : "Cái"),
+      },
+      {
+        title: language === "en" ? "Available Stock" : "Tồn khả dụng",
+        dataIndex: "availableQty",
+        key: "availableQty",
+        width: 100,
+        align: "right",
+        render: (val: number) => (
+          <span style={{ color: "#10B981" }}>{Number(val || 0).toLocaleString(language === "en" ? "en-US" : "vi-VN")}</span>
+        ),
+      },
+      {
+        title: language === "en" ? "Req Qty" : "SL Yêu cầu",
+        dataIndex: "requestedQty",
+        key: "requestedQty",
+        width: 110,
+        align: "right",
+        render: (val: number, record: MaterialRequisitionItem) => (
+          <InputNumber
+            min={1}
+            value={val}
+            onChange={(v) => handleItemChange(record.id, "requestedQty", v || 0)}
+            style={{ width: "100%" }}
+          />
+        ),
+      },
+      {
+        title: language === "en" ? "Work Area / Location" : "Vị trí thi công",
+        dataIndex: "workLocation",
+        key: "workLocation",
+        width: 130,
+        render: (val: string, record: MaterialRequisitionItem) => (
+          <Input
+            value={val}
+            onChange={(e) => handleItemChange(record.id, "workLocation", e.target.value)}
+            placeholder={language === "en" ? "e.g. Floor 3" : "vd: Tầng 3"}
+          />
+        ),
+      },
+      {
+        title: t.common.actions,
+        key: "action",
+        width: 60,
+        align: "center",
+        render: (_: any, record) => (
+          <Popconfirm
+            title={language === "en" ? "Delete this item?" : "Xóa dòng này?"}
+            onConfirm={() => handleRemoveItem(record.id)}
+            okText={t.common.delete}
+            cancelText={t.common.cancel}
+            okButtonProps={{ danger: true }}
+          >
+            <Button type="text" danger icon={<DeleteOutlined />} size="small" />
+          </Popconfirm>
+        ),
+      },
+    ],
+    [catalogItems, language, t]
+  );
+
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "warehouse_requisition_create_items_v1",
+    columns: baseColumns,
+    defaultScrollX: 900,
+  });
 
   return (
     <Modal
@@ -380,12 +391,16 @@ export default function RequisitionCreateModal({
           style={{ borderRadius: 8 }}
         >
           <Table
+            className="erp-detail-table"
+            tableLayout="fixed"
+            components={{ header: { cell: ResizableTitle } }}
             size="small"
             bordered
             rowKey="id"
-            columns={columns}
+            columns={tableColumns}
             dataSource={items}
             pagination={false}
+            scroll={{ x: scrollX }}
           />
         </Card>
       </Form>

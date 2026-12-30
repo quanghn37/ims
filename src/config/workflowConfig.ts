@@ -257,7 +257,7 @@ export async function fetchProcessingStatusesWithRole(
       statusCache.set(langKey, { time: Date.now(), data: list });
       return list;
     } catch (err) {
-      console.error("Lỗi khi tải get-processing-status-list (official_with_role):", err);
+      console.warn("Lỗi khi tải get-processing-status-list (official_with_role):", (err as { message?: unknown })?.message || err);
       return [];
     } finally {
       pendingPromises.delete(langKey);

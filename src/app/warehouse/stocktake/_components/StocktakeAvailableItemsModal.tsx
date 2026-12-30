@@ -3,13 +3,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Modal, Table, Input, Button, Space, Typography, Empty, App } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import {
-  SearchOutlined,
-  ReloadOutlined,
-  PlusOutlined,
-  CloseOutlined,
-} from "@ant-design/icons";
-import { IconPackage } from "@tabler/icons-react";
+import { IconPackage, IconSearch, IconRefresh, IconPlus, IconX } from "@tabler/icons-react";
 import ResizableTitle from "@/components/table/ResizableTitle";
 import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 import { extractApiList, extractTotalRows } from "@/lib/api-client";
@@ -351,7 +345,7 @@ export default function StocktakeAvailableItemsModal({
 
           <Space size={8}>
             <Button
-              icon={<CloseOutlined />}
+              icon={<IconX size={16} strokeWidth={1.8} />}
               onClick={onClose}
               style={{
                 height: 32,
@@ -364,7 +358,7 @@ export default function StocktakeAvailableItemsModal({
             </Button>
             <Button
               type="primary"
-              icon={<PlusOutlined />}
+              icon={<IconPlus size={16} strokeWidth={2} />}
               loading={submitting}
               disabled={selectedMaterialIds.length === 0}
               onClick={handleAddSelected}
@@ -407,11 +401,11 @@ export default function StocktakeAvailableItemsModal({
             placeholder={
               isEn ? "Search by item code, item name..." : "Tìm theo mã vật tư, tên vật tư..."
             }
-            prefix={<SearchOutlined style={{ color: "#94A3B8" }} />}
+            prefix={<IconSearch size={15} strokeWidth={1.8} style={{ color: "#94A3B8" }} />}
             style={{ width: 320, height: 32, borderRadius: 6 }}
           />
           <Button
-            icon={<SearchOutlined />}
+            icon={<IconSearch size={15} strokeWidth={1.8} />}
             onClick={() => fetchAvailableItems(1, pagination.pageSize, keyword)}
             style={{
               height: 32,
@@ -423,7 +417,7 @@ export default function StocktakeAvailableItemsModal({
             {isEn ? "Search" : "Tìm kiếm"}
           </Button>
           <Button
-            icon={<ReloadOutlined style={{ color: "#008f89" }} />}
+            icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
             loading={loading}
             onClick={() => {
               setKeyword("");

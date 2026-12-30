@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { Button, Input, Popconfirm, Popover, Space, Table, Typography } from "antd";
+import { Button, Input, Popconfirm, Popover, Space, Table, Tooltip, Typography } from "antd";
 import {
-  IconCircleX,
+  IconFilter,
   IconPlus,
   IconRefresh,
   IconSearch,
@@ -57,6 +57,7 @@ export default function ContractsTable({
 }: ContractsTableProps) {
   const { t, language } = useTranslation();
   const isEn = language === "en";
+  const [filterOpen, setFilterOpen] = useState(false);
   const { formatTerm } = usePaymentTerms(true);
   const initialMainColumns = useMemo(
     () => [
@@ -436,60 +437,186 @@ export default function ContractsTable({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          marginBottom: 14,
+          marginBottom: 10,
+          gap: 12,
+          flexWrap: "wrap",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: 1, minWidth: 260 }}>
           <Input
             placeholder={t.contract.searchPlaceholder}
-            prefix={<IconSearch size={16} strokeWidth={1.8} style={{ color: "#94A3B8" }} />}
+            prefix={<IconSearch size={15} strokeWidth={1.8} style={{ color: "#94A3B8" }} />}
             value={searchKeyword}
             onChange={(event) => setSearchKeyword(event.target.value)}
             allowClear
             style={{
               width: 280,
-              height: 36,
-              borderRadius: 8,
+              height: 34,
+              borderRadius: 6,
               borderColor: "#dce5e6",
-              fontSize: 13.5,
+              fontSize: 13,
               color: "#123443",
             }}
           />
+          {Object.entries(columnFilters)
+            .filter(([, val]) => Boolean(val && val.trim()))
+            .map(([key, val]) => (
+              <span
+                key={key}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "2px 8px",
+                  borderRadius: 4,
+                  background: "#f1f5f9",
+                  border: "1px solid #dce5e6",
+                  fontSize: 12,
+                  color: "#334155",
+                }}
+              >
+                <strong style={{ color: "#008f89" }}>{val}</strong>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setColumnFilters((prev) => {
+                      const next = { ...prev };
+                      delete next[key];
+                      return next;
+                    })
+                  }
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    cursor: "pointer",
+                    color: "#64748b",
+                    padding: 0,
+                    lineHeight: 1,
+                    fontSize: 13,
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
           {isFiltering && (
-            <Button
-              icon={<IconCircleX size={15} strokeWidth={1.8} style={{ color: "#EF4444" }} />}
+            <button
+              type="button"
               onClick={() => { setSearchKeyword(""); setColumnFilters({}); }}
               style={{
-                height: 36,
-                borderRadius: 8,
-                borderColor: "#FED7AA",
-                background: "#FFF7ED",
-                color: "#F97316",
-                fontSize: 13,
+                border: "none",
+                background: "transparent",
+                color: "#008f89",
+                fontSize: 12.5,
                 fontWeight: 500,
+                cursor: "pointer",
+                padding: "0 4px",
               }}
             >
               {t.common.clearFilter}
-            </Button>
+            </button>
           )}
         </div>
 
-        <Space size={10}>
-          <Button
-            icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#008f89" }} />}
-            onClick={() => onRefresh(pagination.current, pagination.pageSize)}
-            style={{
-              height: 36,
-              borderRadius: 8,
-              borderColor: "#dce5e6",
-              background: "#FFFFFF",
-              color: "#334155",
-              fontSize: 13.5,
-              fontWeight: 500,
-            }}
+        <Space size={6}>
+          <Tooltip title={t.common.refresh}>
+            <Button
+              icon={<IconRefresh size={16} strokeWidth={1.8} style={{ color: "#475569" }} />}
+              onClick={() => onRefresh(pagination.current, pagination.pageSize)}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 6,
+                borderColor: "#dce5e6",
+                background: "#FFFFFF",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            />
+          </Tooltip>
+          <Popover
+            open={filterOpen}
+            onOpenChange={setFilterOpen}
+            trigger="click"
+            placement="bottomRight"
+            title={
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minWidth: 260 }}>
+                <span style={{ fontWeight: 700, color: "#123443" }}>{isEn ? "Filter" : "Bộ lọc"}</span>
+                {Object.values(columnFilters).some(Boolean) && (
+                  <button
+                    type="button"
+                    onClick={() => setColumnFilters({})}
+                    style={{ border: "none", background: "transparent", color: "#008f89", fontSize: 12, cursor: "pointer" }}
+                  >
+                    {t.common.clearFilter}
+                  </button>
+                )}
+              </div>
+            }
+            content={
+              <div style={{ width: 280, display: "flex", flexDirection: "column", gap: 10, paddingTop: 4 }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 4 }}>
+                    {isEn ? "Contract Code" : "Số hợp đồng"}
+                  </div>
+                  <Input
+                    size="small"
+                    allowClear
+                    value={columnFilters.ContractCode || ""}
+                    onChange={(e) => setColumnFilters((prev) => ({ ...prev, ContractCode: e.target.value }))}
+                    placeholder={isEn ? "Enter contract code..." : "Nhập số hợp đồng..."}
+                  />
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 4 }}>
+                    {isEn ? "Supplier" : "Nhà cung cấp"}
+                  </div>
+                  <Input
+                    size="small"
+                    allowClear
+                    value={columnFilters.SupplierName || ""}
+                    onChange={(e) => setColumnFilters((prev) => ({ ...prev, SupplierName: e.target.value }))}
+                    placeholder={isEn ? "Enter supplier..." : "Nhập tên nhà cung cấp..."}
+                  />
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 4 }}>
+                    {isEn ? "Status" : "Trạng thái"}
+                  </div>
+                  <Input
+                    size="small"
+                    allowClear
+                    value={columnFilters.StatusName || ""}
+                    onChange={(e) => setColumnFilters((prev) => ({ ...prev, StatusName: e.target.value }))}
+                    placeholder={isEn ? "Enter status..." : "Nhập trạng thái..."}
+                  />
+                </div>
+              </div>
+            }
           >
-            {t.common.refresh}
-          </Button>
+            <Tooltip title={isEn ? "Filter" : "Bộ lọc"}>
+              <Button
+                icon={
+                  <IconFilter
+                    size={16}
+                    strokeWidth={1.8}
+                    style={{ color: Object.values(columnFilters).some(Boolean) ? "#008f89" : "#475569" }}
+                  />
+                }
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 6,
+                  borderColor: Object.values(columnFilters).some(Boolean) ? "#008f89" : "#dce5e6",
+                  background: Object.values(columnFilters).some(Boolean) ? "#f0fdfa" : "#FFFFFF",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              />
+            </Tooltip>
+          </Popover>
           <Button
             type="primary"
             icon={<IconPlus size={16} strokeWidth={2} />}

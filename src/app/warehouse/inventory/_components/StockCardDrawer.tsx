@@ -542,6 +542,7 @@ export default function StockCardDrawer({
           }}
         >
           <Table
+            className="erp-detail-table"
             components={{ header: { cell: ResizableTitle } }}
             tableLayout="fixed"
             size="middle"

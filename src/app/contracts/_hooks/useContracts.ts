@@ -74,7 +74,7 @@ export function useContracts(enabled = true) {
       setContracts(list);
       setPagination({ current: page, pageSize, total: extractTotalRows(data, list.length) });
     } catch (e: any) {
-      console.error("Error fetching contracts:", e);
+      console.warn("Error fetching contracts:", e?.message || e);
       message.error("Không thể tải danh sách hợp đồng NCC.");
     } finally {
       setLoading(false);

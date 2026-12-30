@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Card, Form, Input, Button, Typography, Space, Select, Modal, App } from "antd";
 import {
   IconBuildingCommunity,
@@ -17,6 +18,7 @@ const { Title, Text } = Typography;
 export default function LoginPage() {
   const { t, language, setLanguage } = useTranslation();
   const { message } = App.useApp();
+  const router = useRouter();
   const [form] = Form.useForm();
   const [forgotForm] = Form.useForm();
   const [loading, setLoading] = useState(false);
@@ -36,7 +38,7 @@ export default function LoginPage() {
       setLanguage(selectedLang);
       const success = await login(values.email, values.password, selectedLang);
       if (success) {
-        window.location.assign(new URL("/quotations", window.location.origin).toString());
+        router.replace("/quotations");
       }
     } finally {
       setLoading(false);

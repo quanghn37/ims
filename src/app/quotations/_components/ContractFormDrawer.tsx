@@ -21,8 +21,8 @@ import {
   IconPaperclip,
   IconX,
   IconSearch,
+  IconChevronDown,
 } from "@tabler/icons-react";
-import { CaretDownOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { AttachmentFile, parseDateSafe } from "./types";
 import { SubmissionItem } from "@/types";
@@ -655,7 +655,7 @@ export default function ContractFormDrawer({
                   <Select
                     variant="borderless"
                     disabled={isHeaderLocked}
-                    suffixIcon={<CaretDownOutlined style={{ fontSize: 10, color: "#94a3b8" }} />}
+                    suffixIcon={<IconChevronDown size={13} strokeWidth={1.8} style={{ color: "#94a3b8" }} />}
                     style={{ padding: 0, width: "100%", fontWeight: 400, fontSize: 12.5, color: "#1e293b" }}
                     options={[
                       { value: "VND", label: "VND" },

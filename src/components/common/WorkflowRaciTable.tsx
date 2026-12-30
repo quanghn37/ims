@@ -1,11 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { Table, Tag, Button } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import { IconGitBranch, IconClock, IconCheck, IconRefresh } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { useTranslation } from "@/locales/LanguageContext";
 import { renderStatusBadge } from "@/config/statusConfig";
+import ResizableTitle from "@/components/table/ResizableTitle";
+import { usePersistedTableColumns } from "@/components/table/usePersistedTableColumns";
 
 export interface WorkflowRaciTableProps {
   dataSource: any[];
@@ -63,89 +66,99 @@ export const WorkflowRaciTable: React.FC<WorkflowRaciTableProps> = ({
 }) => {
   const { t, language } = useTranslation();
 
-  const columns = [
-    {
-      title: "#",
-      dataIndex: "RowNum",
-      key: "RowNum",
-      width: 55,
-      align: "center" as const,
-      render: (val: any, _: any, idx: number) => (
-        <span style={{ fontFamily: "monospace", color: "#718894", fontWeight: 600, fontSize: 13 }}>
-          #{val || idx + 1}
-        </span>
-      ),
-    },
-    {
-      title: language === "en" ? "Role" : "Vai trò",
-      dataIndex: "Role",
-      key: "Role",
-      width: 85,
-      align: "center" as const,
-      render: (val: string) => renderRaciRoleBadge(val),
-    },
-    {
-      title: language === "en" ? "Assignee" : "Người phụ trách",
-      dataIndex: "FullName",
-      key: "FullName",
-      width: 170,
-      render: (val: string, r: any) => (
-        <span style={{ fontWeight: 600, color: "#123443", fontSize: 13 }}>
-          {val || r.UserName || "---"}
-        </span>
-      ),
-    },
-    {
-      title: language === "en" ? "Decision / Status" : "Quyết định",
-      dataIndex: "ApprovalStatus",
-      key: "ApprovalStatus",
-      width: 145,
-      align: "left" as const,
-      render: (val: string, r: any) => renderStatusBadge(r.ApprovalDecision || val, undefined, language),
-    },
-    {
-      title: language === "en" ? "Remarks / Comments" : "Ý kiến / Ghi chú",
-      dataIndex: "Remarks",
-      key: "Remarks",
-      ellipsis: true,
-      render: (val: string) =>
-        val ? (
-          <span style={{ fontSize: 13, color: "#334155" }} title={val}>
-            {val}
-          </span>
-        ) : (
-          <span style={{ fontSize: 12, color: "#94A3B8", fontStyle: "italic" }}>
-            {language === "en" ? "None" : "Chưa có"}
+  const baseColumns: ColumnsType<any> = useMemo(
+    () => [
+      {
+        title: "#",
+        dataIndex: "RowNum",
+        key: "RowNum",
+        width: 55,
+        align: "center" as const,
+        render: (val: any, _: any, idx: number) => (
+          <span style={{ fontFamily: "monospace", color: "#718894", fontWeight: 600, fontSize: 13 }}>
+            #{val || idx + 1}
           </span>
         ),
-    },
-    {
-      title: language === "en" ? "Execution Time" : "Thời gian",
-      key: "time",
-      width: 155,
-      render: (_: any, r: any) => {
-        const start = r.ActualStart ? dayjs(r.ActualStart).format("HH:mm DD/MM/YYYY") : null;
-        const finish = r.ActualFinish ? dayjs(r.ActualFinish).format("HH:mm DD/MM/YYYY") : null;
-        return (
-          <div style={{ fontSize: 12, color: "#718894", lineHeight: "18px" }}>
-            {start && (
-              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <IconClock size={12} strokeWidth={1.8} style={{ color: "#F59E0B" }} />
-                <span>{start}</span>
-              </div>
-            )}
-            {finish && (
-              <div style={{ display: "flex", alignItems: "center", gap: 4, color: "#008f89", fontWeight: 500 }}>
-                <IconCheck size={12} strokeWidth={2.2} />
-                <span>{finish}</span>
-              </div>
-            )}
-            {!start && !finish && <span style={{ color: "#94A3B8" }}>---</span>}
-          </div>
-        );
       },
-    },
-  ];
+      {
+        title: language === "en" ? "Role" : "Vai trò",
+        dataIndex: "Role",
+        key: "Role",
+        width: 85,
+        align: "center" as const,
+        render: (val: string) => renderRaciRoleBadge(val),
+      },
+      {
+        title: language === "en" ? "Assignee" : "Người phụ trách",
+        dataIndex: "FullName",
+        key: "FullName",
+        width: 170,
+        render: (val: string, r: any) => (
+          <span style={{ fontWeight: 600, color: "#123443", fontSize: 13 }}>
+            {val || r.UserName || "---"}
+          </span>
+        ),
+      },
+      {
+        title: language === "en" ? "Decision / Status" : "Quyết định",
+        dataIndex: "ApprovalStatus",
+        key: "ApprovalStatus",
+        width: 145,
+        align: "left" as const,
+        render: (val: string, r: any) => renderStatusBadge(r.ApprovalDecision || val, undefined, language),
+      },
+      {
+        title: language === "en" ? "Remarks / Comments" : "Ý kiến / Ghi chú",
+        dataIndex: "Remarks",
+        key: "Remarks",
+        width: 240,
+        ellipsis: true,
+        render: (val: string) =>
+          val ? (
+            <span style={{ fontSize: 13, color: "#334155" }} title={val}>
+              {val}
+            </span>
+          ) : (
+            <span style={{ fontSize: 12, color: "#94A3B8", fontStyle: "italic" }}>
+              {language === "en" ? "None" : "Chưa có"}
+            </span>
+          ),
+      },
+      {
+        title: language === "en" ? "Execution Time" : "Thời gian",
+        key: "time",
+        width: 155,
+        render: (_: any, r: any) => {
+          const start = r.ActualStart ? dayjs(r.ActualStart).format("HH:mm DD/MM/YYYY") : null;
+          const finish = r.ActualFinish ? dayjs(r.ActualFinish).format("HH:mm DD/MM/YYYY") : null;
+          return (
+            <div style={{ fontSize: 12, color: "#718894", lineHeight: "18px" }}>
+              {start && (
+                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <IconClock size={12} strokeWidth={1.8} style={{ color: "#F59E0B" }} />
+                  <span>{start}</span>
+                </div>
+              )}
+              {finish && (
+                <div style={{ display: "flex", alignItems: "center", gap: 4, color: "#008f89", fontWeight: 500 }}>
+                  <IconCheck size={12} strokeWidth={2.2} />
+                  <span>{finish}</span>
+                </div>
+              )}
+              {!start && !finish && <span style={{ color: "#94A3B8" }}>---</span>}
+            </div>
+          );
+        },
+      },
+    ],
+    [language]
+  );
+
+  const { tableColumns, scrollX } = usePersistedTableColumns({
+    tableKey: "common_workflow_raci_v1",
+    columns: baseColumns,
+    defaultScrollX: 850,
+  });
 
   return (
     <div className={`erp-workflow-raci-container ${className}`} style={style}>
@@ -259,13 +272,17 @@ export const WorkflowRaciTable: React.FC<WorkflowRaciTableProps> = ({
 
       {/* The Table */}
       <Table
-        className="erp-workflow-raci-table"
+        bordered
+        className="erp-detail-table erp-workflow-raci-table"
+        tableLayout="fixed"
+        components={{ header: { cell: ResizableTitle } }}
         loading={loading}
         dataSource={dataSource}
-        columns={columns}
+        columns={tableColumns}
         rowKey={(r) => r.AssignmentId ?? r.RowNum ?? JSON.stringify(r)}
         pagination={false}
         size="middle"
+        scroll={{ x: scrollX }}
         onRow={(record) => ({
           onClick: () => onOpenRowDetail && onOpenRowDetail(record),
           style: { cursor: onOpenRowDetail ? "pointer" : "default" },

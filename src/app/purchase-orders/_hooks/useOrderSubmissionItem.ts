@@ -64,7 +64,7 @@ export function useOrderSubmissionItem({
       }));
       setAvailableItems(mapped);
     } catch (e) {
-      console.error(e);
+      console.warn((e as { message?: unknown })?.message || e);
     } finally {
       setLoadingAvailableItems(false);
     }
@@ -144,7 +144,7 @@ export function useOrderSubmissionItem({
         setBudgetList(list);
         return list;
       } catch (err) {
-        console.error("Lỗi tải danh mục ngân sách approved budget:", err);
+        console.warn("Lỗi tải danh mục ngân sách approved budget:", (err as { message?: unknown })?.message || err);
         setBudgetList([]);
         return [];
       } finally {

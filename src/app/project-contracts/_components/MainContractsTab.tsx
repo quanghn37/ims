@@ -44,7 +44,7 @@ export default function MainContractsTab() {
       });
       setContracts(res.items || []);
     } catch (err) {
-      console.error("Lỗi tải danh sách Hợp đồng CĐT:", err);
+      console.warn("Lỗi tải danh sách Hợp đồng CĐT:", (err as { message?: unknown })?.message || err);
       message.error(isEn ? "Failed to load client contracts" : "Lỗi tải danh sách Hợp đồng CĐT");
     } finally {
       setLoading(false);

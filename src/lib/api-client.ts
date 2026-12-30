@@ -107,7 +107,7 @@ export const getStoredSession = (): UserSession | null => {
     clearSession();
     return null;
   } catch (e) {
-    console.error("Error reading stored session:", e);
+    console.warn("Error reading stored session:", (e as { message?: unknown })?.message || e);
     clearSession();
     return null;
   }
@@ -124,12 +124,12 @@ export const saveSession = (session: UserSession) => {
   try {
     localStorage.setItem("consims_session", sessionStr);
   } catch (e) {
-    console.error("Error saving to localStorage:", e);
+    console.warn("Error saving to localStorage:", (e as { message?: unknown })?.message || e);
   }
   try {
     sessionStorage.setItem("consims_session", sessionStr);
   } catch (e) {
-    console.error("Error saving to sessionStorage:", e);
+    console.warn("Error saving to sessionStorage:", (e as { message?: unknown })?.message || e);
   }
 };
 
@@ -139,7 +139,7 @@ export const clearSession = () => {
     sessionStorage.removeItem("consims_session");
     localStorage.removeItem("consims_session");
   } catch (e) {
-    console.error("Error clearing stored session:", e);
+    console.warn("Error clearing stored session:", (e as { message?: unknown })?.message || e);
   }
 };
 

@@ -4,6 +4,7 @@ import { Modal, Button, Tag } from "antd";
 import dayjs from "dayjs";
 import { MainContractItem } from "../types";
 import { useTranslation } from "@/locales/LanguageContext";
+import { ApprovalBadge } from "@/components/common/ApprovalBadge";
 
 interface MainContractDetailModalProps {
   open: boolean;
@@ -122,9 +123,10 @@ export default function MainContractDetailModal({
           <div className="erp-info-cell">
             <span className="erp-info-label">{isEn ? "Status" : "Trạng thái"}</span>
             <span className="erp-info-value">
-              <Tag color={contract.StatusCode === 0 ? "orange" : "blue"}>
-                {contract.StatusName || (contract.StatusCode === 0 ? "Đang lập" : "Hiệu lực")}
-              </Tag>
+              <ApprovalBadge
+                val={contract.StatusCode ?? 0}
+                customLabel={contract.StatusName || (contract.StatusCode === 0 ? "Đang lập" : "Hiệu lực")}
+              />
             </span>
           </div>
 

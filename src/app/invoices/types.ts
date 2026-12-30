@@ -39,6 +39,13 @@ export interface IpcRecord {
   RaciSteps?: any[];
   POCode?: string;
   POName?: string;
+  PONo?: string;
+  Type?: string;
+  IsAssigned?: string;
+  IsVContract?: boolean | null;
+  VContractStatus?: string | null;
+  RemarksOnPOApproval?: string | null;
+  StatusCode?: number | string;
   CreatedBy?: string;
   CreatedDate?: string;
   ContractName?: string;
@@ -99,7 +106,7 @@ export interface PaymentPrepItem {
   OrgName: string;
   ReceiptDate: string;
   ReceiptCode: string;
-  MaterialId?: string | number;
+  MaterialId?: string | number | null;
   MaterialCode: string;
   MaterialName: string;
   Unit: string;
@@ -111,26 +118,40 @@ export interface PaymentPrepItem {
   ReceiptStatus: string;
   ReceiptStatusCode: number;
   WorkType?: string;
+  CostType?: string;
+  Multiplier?: number;
   WBS?: string;
   Code?: string;
   SubmissionDate?: string;
-  ItemCode?: string;
+  ItemCode?: string | null;
+  OrderCode?: string | null;
   WorkName?: string;
   SubmissionName?: string;
-  SubmissionId?: number | string;
-  TransactionId?: number | string;
-  DocNo?: string;
+  SubmissionId?: number | string | null;
+  TransactionId?: number | string | null;
+  DocNo?: string | null;
   ApprovedReceiptQnty?: number;
   InvoicedQnty?: number;
+  RemainingQnty?: number;
+  RemainingAmount?: number;
   SubmittedQnty?: number;
   SubmittedUnitPrice?: number;
   SubmittedAmount?: number;
   ApprovedQnty?: number;
   ApprovedUnitPrice?: number;
   ApprovedAmount?: number;
+  Remarks?: string | null;
   RemarksOnApproval?: string | null;
   ApprovedWorkCat?: string;
   BillQnty?: number;
+}
+
+export interface IpcPendingItemsResponse {
+  items: PaymentPrepItem[];
+  totalRows: number;
+  pageNum: number;
+  pageSize: number;
+  totalPages: number;
 }
 
 export interface FinancialKpiSummary {

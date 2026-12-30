@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { Table, Button, Space, Row, Col, Checkbox, App, Select, Input, Modal } from "antd";
+import { Table, Button, Space, Row, Col, Checkbox, App, Select, Input, Modal, DatePicker } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   IconX,
@@ -9,6 +9,9 @@ import {
   IconGitBranch,
   IconPaperclip,
   IconPrinter,
+  IconTrash,
+  IconDeviceFloppy,
+  IconPlus,
 } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { useTranslation } from "@/locales/LanguageContext";
@@ -19,6 +22,12 @@ import { IpcRecord, IpcDetailItem, IpcTaxItem } from "../types";
 import IpcWorkflowDrawer from "./IpcWorkflowDrawer";
 import ResizableTitle from "@/components/table/ResizableTitle";
 import ErpAttachmentsModal, { AttachmentFile } from "@/components/common/ErpAttachmentsModal";
+import AddIpcItemsModal from "./AddIpcItemsModal";
+import {
+  usePaymentTerms,
+  formatPaymentTermLabel,
+  normalizePaymentTermSearch,
+} from "@/hooks/usePaymentTerms";
 
 const STORAGE_KEY_IPC_DETAIL = "IPC_DETAIL_COL_WIDTHS";
 const STORAGE_KEY_IPC_TAX = "IPC_TAX_COL_WIDTHS";
@@ -201,12 +210,14 @@ const IpcDetailDrawerContent: React.FC<
 }) => {
   const { t, language } = useTranslation();
   const { user } = useAuth();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [isExpanded, setIsExpanded] = useState(true);
   const [isWorkflowOpen, setIsWorkflowOpen] = useState(false);
   const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
   const [ipcAttachments, setIpcAttachments] = useState<AttachmentFile[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [deletingItems, setDeletingItems] = useState(false);
+  const [isAddItemsOpen, setIsAddItemsOpen] = useState(false);
   const [detailItems, setDetailItems] = useState<IpcDetailItem[]>([]);
 
   // Tab con trong mục II: Chi tiết vật tư ("materials") hoặc IPC TAX ("tax")
@@ -219,7 +230,8 @@ const IpcDetailDrawerContent: React.FC<
 
   // Popup Apply Tax
   const [isApplyTaxOpen, setIsApplyTaxOpen] = useState(false);
-  const [applyTaxRate, setApplyTaxRate] = useState<string>("10%");
+  const [savingTax, setSavingTax] = useState(false);
+  const [applyTaxRate, setApplyTaxRate] = useState<number | string>(0.1);
   const [applyInvoiceNo, setApplyInvoiceNo] = useState<string>("");
 
   const selectableRows = useMemo(() => {
@@ -254,43 +266,114 @@ const IpcDetailDrawerContent: React.FC<
     }
   };
 
-  const handleSaveApplyTax = () => {
-    if (!applyTaxRate) {
+  const handleDeleteSelectedItems = () => {
+    if (!ipc.PaymentId || selectedRowKeys.length === 0) return;
+    const selectedRows = selectableRows.filter((r) => selectedRowKeys.includes(r.id));
+    if (selectedRows.length === 0) return;
+
+    const selectedItemsPayload = selectedRows.map((row) => ({
+      WorkType: String(row.Type || "construction_work"),
+      SubmissionId: Number(row.SubmissionId || 0),
+    }));
+
+    modal.confirm({
+      title: language === "en" ? "Delete selected items" : "Xóa dòng chi tiết IPC",
+      content:
+        language === "en"
+          ? `Are you sure you want to delete ${selectedRows.length} selected item(s)?`
+          : `Bạn có chắc chắn muốn xóa ${selectedRows.length} dòng chi tiết đã chọn?`,
+      okText: language === "en" ? "Delete" : "Xóa",
+      cancelText: language === "en" ? "Cancel" : "Hủy",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setDeletingItems(true);
+        try {
+          const res: any = await invoicesApi.manageIpcItems({
+            PaymentId: ipc.PaymentId!,
+            UpdateMode: "delete_items",
+            SelectedItems: selectedItemsPayload,
+            Language: language,
+          });
+          message.success(
+            res?.Message ||
+              (language === "en"
+                ? "Deleted IPC detail items successfully."
+                : "Xóa dòng chi tiết IPC thành công.")
+          );
+          setSelectedRowKeys([]);
+          await fetchDetail();
+          if (onRefresh) onRefresh();
+        } catch (err: any) {
+          console.warn("Lỗi xóa dòng chi tiết IPC:", err?.message || err);
+          message.error(
+            err?.message ||
+              (language === "en"
+                ? "Failed to delete IPC detail items."
+                : "Xóa dòng chi tiết IPC thất bại.")
+          );
+        } finally {
+          setDeletingItems(false);
+        }
+      },
+    });
+  };
+
+  const handleSaveApplyTax = async () => {
+    if (applyTaxRate === undefined || applyTaxRate === null || applyTaxRate === "") {
       message.warning(language === "en" ? "Please select Tax Rate" : "Vui lòng chọn Tax Rate");
       return;
     }
+    if (!ipc.PaymentId) return;
 
-    setDetailItems((prev) =>
-      prev.map((row) => {
-        if (!selectedRowKeys.includes(row.id)) return row;
+    const selectedRows = selectableRows.filter((r) => selectedRowKeys.includes(r.id));
+    if (selectedRows.length === 0) return;
 
-        const amount = Number(row.Amount) || 0;
-        let taxRatePercent = 0;
-        if (applyTaxRate === "5%") taxRatePercent = 0.05;
-        else if (applyTaxRate === "8%") taxRatePercent = 0.08;
-        else if (applyTaxRate === "10%") taxRatePercent = 0.1;
-        else if (applyTaxRate === "0%" || applyTaxRate === "KCT") taxRatePercent = 0;
+    const numericTaxRate = applyTaxRate === "KCT" ? 0 : Number(applyTaxRate) || 0;
+    const invoicesPayload = selectedRows.map((row) => ({
+      Type: String(row.Type || "construction_work"),
+      SubmissionId: Number(row.SubmissionId || 0),
+      TaxRate: numericTaxRate,
+      InvoiceNo: applyInvoiceNo.trim() || String(row.InvoiceNo || ""),
+    }));
 
-        const taxAmount = Math.round(amount * taxRatePercent);
-        const totalAmount = amount + taxAmount;
+    setSavingTax(true);
+    try {
+      const res: any = await invoicesApi.upsertVatInvoice({
+        PaymentId: ipc.PaymentId,
+        UseTempoVATInvoiceNum: "No",
+        Invoices: invoicesPayload,
+      });
+      if (res?.Success === "false" || res?.success === false) {
+        message.error(
+          res?.Message ||
+            res?.message ||
+            (language === "en" ? "Failed to apply tax." : "Áp dụng thuế thất bại.")
+        );
+        return;
+      }
 
-        return {
-          ...row,
-          TaxRate: applyTaxRate,
-          TaxAmount: taxAmount,
-          TotalAmount: totalAmount,
-          InvoiceNo: applyInvoiceNo.trim() ? applyInvoiceNo.trim() : row.InvoiceNo,
-        };
-      })
-    );
-
-    message.success(
-      language === "en"
-        ? `Applied tax (${applyTaxRate}) to ${selectedRowKeys.length} items successfully`
-        : `Đã áp dụng thuế (${applyTaxRate}) cho ${selectedRowKeys.length} dòng thành công`
-    );
-    setIsApplyTaxOpen(false);
-    setSelectedRowKeys([]);
+      message.success(
+        res?.Message ||
+          (language === "en"
+            ? `Applied tax to ${selectedRows.length} items successfully`
+            : `Đã áp dụng thuế cho ${selectedRows.length} dòng thành công`)
+      );
+      setIsApplyTaxOpen(false);
+      setSelectedRowKeys([]);
+      await fetchDetail();
+      if (activeDetailTab === "tax") {
+        await fetchIpcTax();
+      }
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      console.warn("Lỗi gọi API upsert-vat-invoice:", err?.message || err);
+      message.error(
+        err?.message ||
+          (language === "en" ? "Failed to apply tax." : "Áp dụng thuế thất bại.")
+      );
+    } finally {
+      setSavingTax(false);
+    }
   };
 
   // Gọi API get-ipc-detail khi mở xem chi tiết hoặc khi chuyển đổi ngôn ngữ
@@ -389,7 +472,7 @@ const IpcDetailDrawerContent: React.FC<
       const saved = localStorage.getItem(STORAGE_KEY_IPC_DETAIL);
       if (saved) return { ...defaultColWidths, ...JSON.parse(saved) };
     } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột chi tiết IPC:", e);
+      console.warn("Lỗi đọc cấu hình kích thước cột chi tiết IPC:", (e as { message?: unknown })?.message || e);
     }
     return defaultColWidths;
   });
@@ -410,7 +493,7 @@ const IpcDetailDrawerContent: React.FC<
     try {
       localStorage.setItem("PRINT_NOTICE_IPC_DATA", JSON.stringify(ipc));
     } catch (e) {
-      console.error("Lỗi lưu dữ liệu in IPC vào localStorage:", e);
+      console.warn("Lỗi lưu dữ liệu in IPC vào localStorage:", (e as { message?: unknown })?.message || e);
     }
     window.open(`/invoices/print/${ipc?.IpcId || ipc?.PaymentId || "IPC"}`, "_blank");
   };
@@ -420,24 +503,134 @@ const IpcDetailDrawerContent: React.FC<
     return new Intl.NumberFormat("vi-VN").format(num);
   };
 
-  const isDraft = ipc.Status === 0 || ipc.StatusName === "Đang lập" || ipc.ApprovalStatus === "Chưa làm";
+  const statusCodeNum = Number(ipc.StatusCode ?? ipc.Status ?? 0);
+  const isDraft = statusCodeNum === 0;
+
+  const {
+    paymentTerms: paymentTermsOptions,
+    loading: loadingPaymentTerms,
+    findTerm: findPaymentTerm,
+  } = usePaymentTerms(isDraft);
+
+  const [updatingIpc, setUpdatingIpc] = useState(false);
+  const [deletingIpc, setDeletingIpc] = useState(false);
+  const [editPoName, setEditPoName] = useState<string>(ipc.POName || (ipc.Description !== "---" ? ipc.Description : "") || "");
+  const [editPaymentTerms, setEditPaymentTerms] = useState<string | undefined>(ipc.PaymentTerms || undefined);
+  const [editPaymentDate, setEditPaymentDate] = useState<dayjs.Dayjs | null>(() => {
+    const rawDate = ipc.PaymentDate || ipc.DocDate;
+    return rawDate && dayjs(rawDate).isValid() ? dayjs(rawDate) : null;
+  });
+  const [editIsVContract, setEditIsVContract] = useState<boolean>(() =>
+    Boolean(
+      ipc.IsEContract === true ||
+        ipc.IsVContract === true ||
+        (ipc as any).raw?.IsVContract === 1 ||
+        (ipc as any).raw?.IsEContract === true ||
+        (ipc as any).raw?.IsEContract === 1 ||
+        (ipc as any).raw?.IsEContract === "Yes"
+    )
+  );
+
+  useEffect(() => {
+    setEditPoName(ipc.POName || (ipc.Description !== "---" ? ipc.Description : "") || "");
+    const matched = ipc.PaymentTerms ? findPaymentTerm(ipc.PaymentTerms) : undefined;
+    setEditPaymentTerms(matched ? (matched.PteCode || String(matched.id)) : (ipc.PaymentTerms || undefined));
+    const rawDate = ipc.PaymentDate || ipc.DocDate;
+    setEditPaymentDate(rawDate && dayjs(rawDate).isValid() ? dayjs(rawDate) : null);
+    setEditIsVContract(
+      Boolean(
+        ipc.IsEContract === true ||
+          ipc.IsVContract === true ||
+          (ipc as any).raw?.IsVContract === 1 ||
+          (ipc as any).raw?.IsEContract === true ||
+          (ipc as any).raw?.IsEContract === 1 ||
+          (ipc as any).raw?.IsEContract === "Yes"
+      )
+    );
+  }, [ipc, findPaymentTerm]);
+
+  const handleDeleteIpc = () => {
+    if (!ipc.PaymentId) return;
+    modal.confirm({
+      title: language === "en" ? "Delete IPC" : "Xóa Đề nghị thanh toán (IPC)",
+      content:
+        language === "en"
+          ? `Are you sure you want to delete ${ipc.IpcId || ipc.POCode || "this IPC"}?`
+          : `Bạn có chắc chắn muốn xóa ${ipc.IpcId || ipc.POCode || "đề nghị thanh toán này"}?`,
+      okText: language === "en" ? "Delete" : "Xóa",
+      cancelText: language === "en" ? "Cancel" : "Hủy",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setDeletingIpc(true);
+        try {
+          const res: any = await invoicesApi.deleteIpc(ipc.PaymentId!, language);
+          message.success(
+            res?.Message ||
+              (language === "en"
+                ? "Deleted IPC successfully."
+                : "Xóa Đề nghị thanh toán (IPC) thành công.")
+          );
+          onClose();
+          if (onRefresh) onRefresh();
+        } catch (err: any) {
+          console.warn("Lỗi xóa IPC:", err?.message || err);
+          message.error(
+            err?.message ||
+              (language === "en" ? "Failed to delete IPC." : "Xóa Đề nghị thanh toán (IPC) thất bại.")
+          );
+        } finally {
+          setDeletingIpc(false);
+        }
+      },
+    });
+  };
+
+  const handleUpdateIpc = async () => {
+    if (!ipc.PaymentId) return;
+    setUpdatingIpc(true);
+    try {
+      const res: any = await invoicesApi.updateIpcInfo({
+        PaymentId: ipc.PaymentId,
+        POName: editPoName.trim(),
+        PaymentDate: editPaymentDate ? editPaymentDate.format("YYYY-MM-DD") : dayjs().format("YYYY-MM-DD"),
+        Remarks: ipc.RemarksOnPOApproval || editPoName.trim(),
+        IsVContract: editIsVContract ? 1 : 0,
+        PaymentTerms: editPaymentTerms,
+        Language: language,
+      });
+      message.success(
+        res?.Message ||
+          (language === "en" ? "Updated IPC information successfully." : "Cập nhật thông tin IPC thành công.")
+      );
+      if (onRefresh) onRefresh();
+    } catch (err: any) {
+      console.warn("Lỗi cập nhật thông tin IPC:", err?.message || err);
+      message.error(
+        err?.message ||
+          (language === "en" ? "Failed to update IPC information." : "Cập nhật thông tin IPC thất bại.")
+      );
+    } finally {
+      setUpdatingIpc(false);
+    }
+  };
 
   const getStatusInfo = (status: any, statusName?: string, approvalStatus?: string) => {
-    const raw = approvalStatus || statusName || "";
+    const raw = statusName || approvalStatus || "";
     const sStr = String(raw || status || "").toLowerCase();
-    if (status === 1 || (sStr.includes("duyệt") && !sStr.includes("chờ"))) {
-      return { color: "#10b981", label: language === "en" ? "Approved" : "Đã duyệt" };
+    const displayLabel = statusName || approvalStatus || "";
+    if (status === 1 || (sStr.includes("duyệt") && !sStr.includes("chờ")) || sStr.includes("approved")) {
+      return { color: "#10b981", label: displayLabel || (language === "en" ? "Approved" : "Đã duyệt") };
     }
     if (status === 2 || sStr.includes("chờ") || sStr.includes("review")) {
-      return { color: "#2563eb", label: language === "en" ? "In-Review" : "Chờ duyệt" };
+      return { color: "#2563eb", label: displayLabel || (language === "en" ? "In-Review" : "Chờ duyệt") };
     }
-    if (sStr.includes("từ chối") || sStr.includes("reject")) {
-      return { color: "#ef4444", label: language === "en" ? "Rejected" : "Từ chối" };
+    if (sStr.includes("từ chối") || sStr.includes("reject") || status === -1) {
+      return { color: "#ef4444", label: displayLabel || (language === "en" ? "Rejected" : "Từ chối") };
     }
     if (sStr.includes("chưa làm") || sStr.includes("not-started")) {
-      return { color: "#f97316", label: language === "en" ? "Not-Started" : "Chưa làm" };
+      return { color: "#f97316", label: displayLabel || (language === "en" ? "Not-Started" : "Chưa làm") };
     }
-    return { color: "#94a3b8", label: raw || (language === "en" ? "Drafting" : "Đang lập") };
+    return { color: "#f97316", label: displayLabel || (language === "en" ? "Draft" : "Đang lập") };
   };
 
   const statusInfo = getStatusInfo(ipc.Status, ipc.StatusName, ipc.ApprovalStatus);
@@ -716,7 +909,7 @@ const IpcDetailDrawerContent: React.FC<
       const saved = localStorage.getItem(STORAGE_KEY_IPC_TAX);
       if (saved) return { ...defaultIpcTaxColWidths, ...JSON.parse(saved) };
     } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột thuế IPC:", e);
+      console.warn("Lỗi đọc cấu hình kích thước cột thuế IPC:", (e as { message?: unknown })?.message || e);
     }
     return defaultIpcTaxColWidths;
   });
@@ -835,21 +1028,23 @@ const IpcDetailDrawerContent: React.FC<
             {language === "en" ? "Print" : "In"}
           </Button>
 
-          <Button
-            icon={<IconGitBranch size={15} strokeWidth={1.8} style={{ color: "#008f89" }} />}
-            onClick={() => setIsWorkflowOpen(true)}
-            style={{
-              height: 32,
-              fontSize: 13,
-              fontWeight: 500,
-              borderRadius: 6,
-              borderColor: "#dce5e6",
-              background: "#FFFFFF",
-              color: "#334155",
-            }}
-          >
-            {t("invoices.drawer.workflowRaci")}
-          </Button>
+          {!isDraft && (
+            <Button
+              icon={<IconGitBranch size={15} strokeWidth={1.8} style={{ color: "#008f89" }} />}
+              onClick={() => setIsWorkflowOpen(true)}
+              style={{
+                height: 32,
+                fontSize: 13,
+                fontWeight: 500,
+                borderRadius: 6,
+                borderColor: "#dce5e6",
+                background: "#FFFFFF",
+                color: "#334155",
+              }}
+            >
+              {t("invoices.drawer.workflowRaci")}
+            </Button>
+          )}
 
           <Button
             icon={<IconPaperclip size={15} strokeWidth={1.8} style={{ color: "#008f89" }} />}
@@ -883,6 +1078,42 @@ const IpcDetailDrawerContent: React.FC<
               </span>
             )}
           </Button>
+
+          {isDraft && (
+            <Button
+              danger
+              icon={<IconTrash size={15} strokeWidth={1.8} />}
+              loading={deletingIpc}
+              onClick={handleDeleteIpc}
+              style={{
+                height: 32,
+                fontSize: 13,
+                fontWeight: 500,
+                borderRadius: 6,
+              }}
+            >
+              {language === "en" ? "Delete" : "Xóa"}
+            </Button>
+          )}
+
+          {isDraft && (
+            <Button
+              icon={<IconDeviceFloppy size={15} strokeWidth={1.8} style={{ color: "#008f89" }} />}
+              loading={updatingIpc}
+              onClick={handleUpdateIpc}
+              style={{
+                height: 32,
+                fontSize: 13,
+                fontWeight: 500,
+                borderRadius: 6,
+                borderColor: "#008f89",
+                background: "#FFFFFF",
+                color: "#008f89",
+              }}
+            >
+              {language === "en" ? "Update" : "Cập nhật"}
+            </Button>
+          )}
 
           {isDraft && onSubmitApproval && (
             <Button
@@ -926,38 +1157,79 @@ const IpcDetailDrawerContent: React.FC<
       </div>
 
       {/* SECTION I: THẺ THÔNG TIN CHUNG (CHUẨN ERP-GENERAL-INFO-CARD) */}
-      <div className="erp-general-info-card">
-        {/* Hàng 1: 5 Cột */}
+      <div
+        className="erp-general-info-card"
+        style={!isDraft ? { backgroundColor: "#f8fafc", color: "#64748b" } : undefined}
+      >
+        {/* Hàng 1: 6 Cột */}
         <Row gutter={[0, 0]} align="middle">
-          <Col span={5} className="erp-info-cell">
+          <Col span={4} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.ownerContract")}</span>
-            <div className="erp-info-value mono" title={ownerContractCode}>
+            <div
+              className="erp-info-value mono"
+              style={!isDraft ? { color: "#64748b" } : undefined}
+              title={ownerContractCode}
+            >
               {ownerContractCode}
             </div>
           </Col>
-          <Col span={6} className="erp-info-cell">
+          <Col span={5} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.vendor")}</span>
-            <div className="erp-info-value" title={ipc.VendorName || ipc.ContractName}>
+            <div
+              className="erp-info-value"
+              style={!isDraft ? { color: "#64748b" } : undefined}
+              title={ipc.VendorName || ipc.ContractName}
+            >
               {ipc.VendorName || ipc.ContractName || "---"}
             </div>
           </Col>
           <Col span={4} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.vendorContract")}</span>
-            <div className="erp-info-value mono" title={ipc.ContractCode}>
+            <div
+              className="erp-info-value mono"
+              style={!isDraft ? { color: "#64748b" } : undefined}
+              title={ipc.ContractCode}
+            >
               {ipc.ContractCode || "---"}
             </div>
           </Col>
           <Col span={3} className="erp-info-cell">
+            <span className="erp-info-label">{language === "vi" ? "Số chứng từ:" : "Doc No:"}</span>
+            <div
+              className="erp-info-value mono"
+              style={!isDraft ? { color: "#64748b" } : undefined}
+              title={ipc.PONo || ipc.raw?.PONo || ""}
+            >
+              {ipc.PONo || ipc.raw?.PONo || "---"}
+            </div>
+          </Col>
+          <Col span={3} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.ipcCode")}</span>
-            <div className="erp-info-value mono" style={{ color: "#008f89", fontWeight: 700 }}>
+            <div
+              className="erp-info-value mono"
+              style={{ color: isDraft ? "#008f89" : "#64748b", fontWeight: 700 }}
+            >
               {ipc.IpcId || ipc.POCode || "---"}
             </div>
           </Col>
-          <Col span={6} className="erp-info-cell">
+          <Col span={5} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.desc")}</span>
-            <div className="erp-info-value" title={ipc.Description || ipc.POName}>
-              {ipc.Description || ipc.POName || "---"}
-            </div>
+            {isDraft ? (
+              <Input
+                size="small"
+                value={editPoName}
+                onChange={(e) => setEditPoName(e.target.value)}
+                style={{ fontSize: 12.5, borderColor: "#dce5e6" }}
+              />
+            ) : (
+              <div
+                className="erp-info-value"
+                style={{ color: "#64748b" }}
+                title={ipc.Description || ipc.POName}
+              >
+                {ipc.Description || ipc.POName || "---"}
+              </div>
+            )}
           </Col>
         </Row>
 
@@ -967,21 +1239,54 @@ const IpcDetailDrawerContent: React.FC<
         <Row gutter={[0, 0]} align="middle">
           <Col span={5} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.paymentTerms")}</span>
-            <div className="erp-info-value">
-              {paymentTerms}
-            </div>
+            {isDraft ? (
+              <Select
+                size="small"
+                showSearch
+                allowClear
+                loading={loadingPaymentTerms}
+                value={editPaymentTerms}
+                onChange={(val) => setEditPaymentTerms(val)}
+                placeholder={language === "en" ? "Select payment term..." : "Chọn điều khoản..."}
+                style={{ width: "100%" }}
+                popupMatchSelectWidth={false}
+                filterOption={(input, option) =>
+                  normalizePaymentTermSearch(String(option?.label ?? "")).includes(
+                    normalizePaymentTermSearch(input)
+                  )
+                }
+                options={paymentTermsOptions.map((pt) => ({
+                  value: pt.PteCode || String(pt.id),
+                  label: formatPaymentTermLabel(pt),
+                }))}
+              />
+            ) : (
+              <div className="erp-info-value" style={{ color: "#64748b" }}>
+                {paymentTerms}
+              </div>
+            )}
           </Col>
           <Col span={6} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.paymentDate")}</span>
-            <div className="erp-info-value">
-              {ipc.PaymentDate
-                ? (dayjs(ipc.PaymentDate).isValid() ? dayjs(ipc.PaymentDate).format("DD/MM/YYYY") : String(ipc.PaymentDate).split("T")[0])
-                : (ipc.DocDate ? dayjs(ipc.DocDate).format("DD/MM/YYYY") : "---")}
-            </div>
+            {isDraft ? (
+              <DatePicker
+                size="small"
+                format="DD/MM/YYYY"
+                value={editPaymentDate}
+                onChange={(d) => setEditPaymentDate(d)}
+                style={{ width: "100%", borderColor: "#dce5e6" }}
+              />
+            ) : (
+              <div className="erp-info-value" style={{ color: "#64748b" }}>
+                {ipc.PaymentDate
+                  ? (dayjs(ipc.PaymentDate).isValid() ? dayjs(ipc.PaymentDate).format("DD/MM/YYYY") : String(ipc.PaymentDate).split("T")[0])
+                  : (ipc.DocDate ? dayjs(ipc.DocDate).format("DD/MM/YYYY") : "---")}
+              </div>
+            )}
           </Col>
           <Col span={4} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.amount")}</span>
-            <div className="erp-info-value" style={{ color: "#123443", fontWeight: 400 }}>
+            <div className="erp-info-value" style={{ color: isDraft ? "#123443" : "#64748b", fontWeight: 400 }}>
               {formatVnd(totalSubAmount || ipc.ProposedAmount || 0)}
             </div>
           </Col>
@@ -998,23 +1303,26 @@ const IpcDetailDrawerContent: React.FC<
                   flexShrink: 0,
                 }}
               />
-              <span style={{ color: "#123443" }}>{statusInfo.label}</span>
+              <span style={{ color: isDraft ? "#123443" : "#64748b" }}>{statusInfo.label}</span>
             </div>
           </Col>
           <Col span={5} className="erp-info-cell">
             <span className="erp-info-label">{t("invoices.drawer.format")}</span>
             <div className="erp-info-value" style={{ display: "flex", alignItems: "center" }}>
               <Checkbox
-                checked={Boolean(
-                  ipc.IsEContract === true ||
-                  (ipc as any).raw?.IsEContract === true ||
-                  (ipc as any).raw?.IsEContract === 1 ||
-                  (ipc as any).raw?.IsEContract === "Yes"
-                )}
-                disabled
-                style={{ fontSize: 12.5, color: "#123443" }}
+                checked={editIsVContract}
+                onChange={(e) => setEditIsVContract(e.target.checked)}
+                disabled={!isDraft}
               >
-                E-Contract
+                <span
+                  style={{
+                    color: isDraft ? "#008f89" : "#64748b",
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  E-Contract
+                </span>
               </Checkbox>
             </div>
           </Col>
@@ -1096,22 +1404,61 @@ const IpcDetailDrawerContent: React.FC<
             </div>
           </div>
 
-          {activeDetailTab === "materials" && selectedRowKeys.length > 0 && (
-            <Button
-              type="primary"
-              onClick={() => setIsApplyTaxOpen(true)}
-              style={{
-                backgroundColor: "#008f89",
-                borderColor: "#008f89",
-                borderRadius: 6,
-                height: 30,
-                fontSize: 12.5,
-                fontWeight: 600,
-                padding: "0 14px",
-              }}
-            >
-              Apply Tax ({selectedRowKeys.length})
-            </Button>
+          {activeDetailTab === "materials" && (isDraft || selectedRowKeys.length > 0) && (
+            <Space size={8}>
+              {isDraft && (
+                <Button
+                  icon={<IconPlus size={14} style={{ color: "#008f89" }} />}
+                  onClick={() => setIsAddItemsOpen(true)}
+                  style={{
+                    borderRadius: 6,
+                    height: 30,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    padding: "0 12px",
+                    borderColor: "#008f89",
+                    color: "#008f89",
+                    background: "#FFFFFF",
+                  }}
+                >
+                  {language === "en" ? "Add Data" : "Thêm dữ liệu"}
+                </Button>
+              )}
+              {selectedRowKeys.length > 0 && (
+                <>
+                  <Button
+                    danger
+                    icon={<IconTrash size={14} />}
+                    loading={deletingItems}
+                    onClick={handleDeleteSelectedItems}
+                    style={{
+                      borderRadius: 6,
+                      height: 30,
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      padding: "0 12px",
+                    }}
+                  >
+                    {language === "en" ? `Delete (${selectedRowKeys.length})` : `Xóa (${selectedRowKeys.length})`}
+                  </Button>
+                  <Button
+                    type="primary"
+                    onClick={() => setIsApplyTaxOpen(true)}
+                    style={{
+                      backgroundColor: "#008f89",
+                      borderColor: "#008f89",
+                      borderRadius: 6,
+                      height: 30,
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      padding: "0 14px",
+                    }}
+                  >
+                    Apply Tax ({selectedRowKeys.length})
+                  </Button>
+                </>
+              )}
+            </Space>
           )}
         </div>
 
@@ -1255,6 +1602,19 @@ const IpcDetailDrawerContent: React.FC<
         maxSizeMB={50}
       />
 
+      {/* POPUP THÊM DỮ LIỆU TỪ GET-ITEM-FOR-IPC */}
+      <AddIpcItemsModal
+        open={isAddItemsOpen}
+        onClose={() => setIsAddItemsOpen(false)}
+        contractId={ipc.ContractId}
+        paymentId={ipc.PaymentId || ""}
+        contractType={ipc.Type || matchedContract?.ContractType}
+        onSuccess={() => {
+          fetchDetail();
+          if (onRefresh) onRefresh();
+        }}
+      />
+
       {/* POPUP APPLY TAX */}
       <Modal
         title={
@@ -1278,6 +1638,7 @@ const IpcDetailDrawerContent: React.FC<
           <Button
             key="save"
             type="primary"
+            loading={savingTax}
             onClick={handleSaveApplyTax}
             style={{
               backgroundColor: "#008f89",
@@ -1302,11 +1663,11 @@ const IpcDetailDrawerContent: React.FC<
               onChange={(val) => setApplyTaxRate(val)}
               style={{ width: "100%", height: 36 }}
               options={[
-                { label: "0%", value: "0%" },
+                { label: "0%", value: 0 },
                 { label: "KCT", value: "KCT" },
-                { label: "5%", value: "5%" },
-                { label: "8%", value: "8%" },
-                { label: "10%", value: "10%" },
+                { label: "5%", value: 0.05 },
+                { label: "8%", value: 0.08 },
+                { label: "10%", value: 0.1 },
               ]}
               placeholder="Chọn Tax Rate"
             />

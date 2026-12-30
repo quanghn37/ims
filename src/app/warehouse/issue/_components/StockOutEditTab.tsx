@@ -17,8 +17,7 @@ import {
   App,
 } from "antd";
 import type { ColumnType } from "antd/es/table";
-import { PlusOutlined } from "@ant-design/icons";
-import { IconDeviceFloppy, IconTrash, IconSend, IconRefresh, IconArrowBackUp } from "@tabler/icons-react";
+import { IconDeviceFloppy, IconTrash, IconSend, IconRefresh, IconArrowBackUp, IconPlus } from "@tabler/icons-react";
 import ActionIconButton from "@/components/common/ActionIconButton";
 import dayjs from "dayjs";
 import {
@@ -1232,7 +1231,7 @@ export default function StockOutEditTab({
             {(!isEditing || isApprovalStatusZero) && (
               <Button
                 type="primary"
-                icon={<PlusOutlined />}
+                icon={<IconPlus size={16} strokeWidth={2} />}
                 onClick={() => handleOpenItemModal()}
                 style={{
                   background: "#008f89",
@@ -1252,6 +1251,7 @@ export default function StockOutEditTab({
       >
         <Table
           className="erp-detail-table"
+          bordered
           tableLayout="fixed"
           components={{ header: { cell: ResizableTitle } }}
           rowKey="id"

@@ -68,7 +68,7 @@ export default function ReplaceTaskAssignmentPage() {
         const list = extractApiList<ClientUserItem>(res);
         setInitialUsers(list);
       } catch (err) {
-        console.error("Lỗi tải danh sách user khởi tạo:", err);
+        console.warn("Lỗi tải danh sách user khởi tạo:", (err as { message?: unknown })?.message || err);
       }
     };
     loadInitialUsers();
@@ -95,7 +95,7 @@ export default function ReplaceTaskAssignmentPage() {
           total: extractTotalRows(data, list.length),
         });
       } catch (err) {
-        console.error("Lỗi tải danh sách HĐ CĐT:", err);
+        console.warn("Lỗi tải danh sách HĐ CĐT:", (err as { message?: unknown })?.message || err);
         message.error(t.replaceTaskAssignment.loadMainContractsError);
       } finally {
         setLoadingMainContracts(false);

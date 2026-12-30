@@ -15,6 +15,7 @@ import {
   Form,
   Input,
   DatePicker,
+  Pagination,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -24,19 +25,24 @@ import { invoicesApi } from "../api";
 import { PaymentPrepItem, IpcRecord } from "../types";
 import ContractLovModal from "./ContractLovModal";
 import ResizableTitle from "@/components/table/ResizableTitle";
+import {
+  usePaymentTerms,
+  formatPaymentTermLabel,
+  normalizePaymentTermSearch,
+} from "@/hooks/usePaymentTerms";
 
 const STORAGE_KEY_PREP_COL_WIDTHS = "PAYMENT_PREP_COL_WIDTHS";
 
 const defaultColWidths: Record<string, number> = {
-  Code: 95,
-  WorkName: 110,
-  ApprovedWorkCat: 120,
-  SubmissionDate: 100,
+  ApprovedWorkCat: 130,
+  OrderCode: 155,
   DocNo: 155,
-  SubmissionName: 260,
+  SubmissionDate: 100,
+  WorkName: 210,
+  SubmissionName: 250,
   Unit: 60,
-  SubmittedQnty: 95,
-  ApprovedQnty: 100,
+  ApprovedQnty: 95,
+  InvoicedQnty: 105,
   BillQnty: 110,
   ApprovedUnitPrice: 110,
   ApprovedAmount: 130,
@@ -45,6 +51,7 @@ const defaultColWidths: Record<string, number> = {
 
 interface PaymentPrepTabProps {
   items: PaymentPrepItem[];
+  totalRows?: number;
   loading: boolean;
   contracts: Array<{
     ContractId: number | string;
@@ -66,6 +73,7 @@ interface PaymentPrepTabProps {
 
 export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
   items: initialItems,
+  totalRows: initialTotalRows = 0,
   loading,
   contracts,
   onCreateDraftIpc,
@@ -76,98 +84,141 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isContractLovOpen, setIsContractLovOpen] = useState(false);
   const [submittingIpc, setSubmittingIpc] = useState(false);
+  const {
+    paymentTerms,
+    loading: loadingPaymentTerms,
+    findTerm: findPaymentTerm,
+  } = usePaymentTerms(isCreateModalOpen);
 
-  const [selectedContract, setSelectedContract] = useState<string>(() => {
-    const defaultC = contracts[0];
-    return defaultC ? String(defaultC.ContractId || defaultC.ContractCode) : "";
-  });
+  const [selectedContract, setSelectedContract] = useState<string>("");
   const [items, setItems] = useState<PaymentPrepItem[]>(initialItems);
+  const [totalRows, setTotalRows] = useState<number>(initialTotalRows || initialItems.length);
+  const [pageNum, setPageNum] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(50);
   const [fetchingSubmissions, setFetchingSubmissions] = useState<boolean>(false);
   const [workType, setWorkType] = useState<string>("ALL");
+  const [workTypeOptions, setWorkTypeOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const [loadingWorkTypes, setLoadingWorkTypes] = useState<boolean>(false);
+  const [searchInput, setSearchInput] = useState<string>("");
+  const [keyword, setKeyword] = useState<string>("");
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
-  // Tải danh sách submission từ API khi chuyển đổi hợp đồng
-  const fetchItemsForContract = useCallback(async (contractId: string) => {
-    setFetchingSubmissions(true);
-    try {
-      const apiItems = await invoicesApi.getPendingReceiptItems(contractId);
-      const computedItems = (apiItems || []).map((it) => {
-        const warehouseQty = it.ProposedQty !== undefined ? Number(it.ProposedQty) : Number(it.SubmittedQnty ?? it.ApprovedReceiptQnty ?? 0);
-        const approvedQnty = Number(it.ApprovedQnty !== undefined ? it.ApprovedQnty : (it.SubmittedQnty ?? warehouseQty));
-        const billQnty = Number(it.BillQnty !== undefined ? it.BillQnty : approvedQnty);
-        const unitPrice = Number(it.ApprovedUnitPrice ?? it.SubmittedUnitPrice ?? it.UnitPrice ?? 0);
-        const approvedAmount = it.ApprovedAmount !== undefined ? Number(it.ApprovedAmount) : Math.round(billQnty * unitPrice);
-        return {
-          ...it,
-          ProposedQty: warehouseQty,
-          ApprovedQnty: approvedQnty,
-          BillQnty: billQnty,
-          InvoiceQty: billQnty,
-          ApprovedUnitPrice: it.ApprovedUnitPrice ?? unitPrice,
-          UnitPrice: unitPrice,
-          ApprovedAmount: approvedAmount,
-          Amount: approvedAmount,
-          ApprovedWorkCat: it.ApprovedWorkCat || it.WorkType || "inventory_receipt",
-        };
-      });
-      setItems(computedItems);
-      setSelectedRowKeys([]);
-    } catch (err) {
-      console.error("Lỗi khi tải danh sách phiếu nhập theo hợp đồng:", err);
-      message.error("Không thể tải danh sách phiếu nhập cho hợp đồng đã chọn");
-    } finally {
-      setFetchingSubmissions(false);
-    }
-  }, [message]);
+  // Tải danh sách Loại CV từ API api/get-work-type
+  useEffect(() => {
+    let isMounted = true;
+    const loadWorkTypes = async () => {
+      setLoadingWorkTypes(true);
+      try {
+        const list = await invoicesApi.getWorkTypes(language);
+        if (isMounted) {
+          setWorkTypeOptions(
+            list
+              .filter((item) => item.Alias)
+              .map((item) => ({
+                value: item.Alias,
+                label: item.Description || item.Alias,
+              }))
+          );
+        }
+      } finally {
+        if (isMounted) setLoadingWorkTypes(false);
+      }
+    };
+    loadWorkTypes();
+    return () => {
+      isMounted = false;
+    };
+  }, [language]);
+
+  // Tải danh sách hạng mục từ API get-item-for-ipc
+  const fetchItemsForContract = useCallback(
+    async (
+      contractId: string,
+      opts?: {
+        workGroup?: string;
+        keyword?: string;
+        pageNum?: number;
+        pageSize?: number;
+      }
+    ) => {
+      if (!contractId) {
+        setItems([]);
+        setTotalRows(0);
+        setSelectedRowKeys([]);
+        return;
+      }
+      const nextWorkGroup = opts?.workGroup ?? workType;
+      const nextKeyword = opts?.keyword ?? keyword;
+      const nextPageNum = opts?.pageNum ?? pageNum;
+      const nextPageSize = opts?.pageSize ?? pageSize;
+
+      setFetchingSubmissions(true);
+      try {
+        const res = await invoicesApi.getItemsForIpc(contractId, {
+          DisplayMode: "available_for_create",
+          WorkGroup: nextWorkGroup,
+          Keyword: nextKeyword,
+          PageNum: nextPageNum,
+          PageSize: nextPageSize,
+          Language: language,
+        });
+        setItems(res.items || []);
+        setTotalRows(res.totalRows || 0);
+        setPageNum(res.pageNum || nextPageNum);
+        setPageSize(res.pageSize || nextPageSize);
+        setSelectedRowKeys([]);
+      } catch (err: any) {
+        console.warn("Lỗi khi tải danh sách hạng mục lập IPC:", err?.message || err);
+        message.error("Không thể tải danh sách hạng mục cho hợp đồng đã chọn");
+      } finally {
+        setFetchingSubmissions(false);
+      }
+    },
+    [workType, keyword, pageNum, pageSize, language, message]
+  );
 
   const handleContractChange = (val: string) => {
     setSelectedContract(val);
-    fetchItemsForContract(val);
+    setPageNum(1);
+    fetchItemsForContract(val, { pageNum: 1 });
   };
 
-  // Đồng bộ selectedContract khi contracts load xong
-  useEffect(() => {
-    if (contracts.length > 0) {
-      setSelectedContract((prev) => {
-        if (prev && contracts.some((c) => String(c.ContractId || c.ContractCode) === prev)) {
-          return prev;
-        }
-        const defaultC = contracts[0];
-        return defaultC ? String(defaultC.ContractId || defaultC.ContractCode) : "";
-      });
+  const handleWorkTypeChange = (val: string) => {
+    setWorkType(val);
+    setPageNum(1);
+    if (selectedContract) {
+      fetchItemsForContract(selectedContract, { workGroup: val, pageNum: 1 });
     }
-  }, [contracts]);
+  };
+
+  const handleSearchKeyword = (val: string) => {
+    const trimmed = val.trim();
+    setKeyword(trimmed);
+    setPageNum(1);
+    if (selectedContract) {
+      fetchItemsForContract(selectedContract, { keyword: trimmed, pageNum: 1 });
+    }
+  };
+
+  const handlePageChange = (nextPage: number, nextSize: number) => {
+    setPageNum(nextPage);
+    setPageSize(nextSize);
+    if (selectedContract) {
+      fetchItemsForContract(selectedContract, { pageNum: nextPage, pageSize: nextSize });
+    }
+  };
 
   // Update internal items whenever initialItems changes
   useEffect(() => {
-    if (initialItems && initialItems.length > 0) {
-      const computedItems = initialItems.map((it) => {
-        const warehouseQty = it.ProposedQty !== undefined ? Number(it.ProposedQty) : Number(it.SubmittedQnty ?? it.ApprovedReceiptQnty ?? 0);
-        const approvedQnty = Number(it.ApprovedQnty !== undefined ? it.ApprovedQnty : (it.SubmittedQnty ?? warehouseQty));
-        const billQnty = Number(it.BillQnty !== undefined ? it.BillQnty : approvedQnty);
-        const unitPrice = Number(it.ApprovedUnitPrice ?? it.SubmittedUnitPrice ?? it.UnitPrice ?? 0);
-        const approvedAmount = it.ApprovedAmount !== undefined ? Number(it.ApprovedAmount) : Math.round(billQnty * unitPrice);
-        return {
-          ...it,
-          ProposedQty: warehouseQty,
-          ApprovedQnty: approvedQnty,
-          BillQnty: billQnty,
-          InvoiceQty: billQnty,
-          ApprovedUnitPrice: it.ApprovedUnitPrice ?? unitPrice,
-          UnitPrice: unitPrice,
-          ApprovedAmount: approvedAmount,
-          Amount: approvedAmount,
-          ApprovedWorkCat: it.ApprovedWorkCat || it.WorkType || "inventory_receipt",
-        };
-      });
-      setItems(computedItems);
-      setSelectedRowKeys([]);
-    }
-  }, [initialItems]);
+    setItems(initialItems || []);
+    setTotalRows(initialTotalRows || initialItems?.length || 0);
+    setPageNum(1);
+    setSelectedRowKeys([]);
+  }, [initialItems, initialTotalRows]);
 
   const formatVnd = (num?: number | null) => {
     if (num === undefined || num === null) return "0";
-    return new Intl.NumberFormat("vi-VN").format(Math.round(num));
+    return new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(num);
   };
 
   const formatNumber = (num?: number | null) => {
@@ -182,7 +233,7 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       const saved = localStorage.getItem(STORAGE_KEY_PREP_COL_WIDTHS);
       if (saved) return { ...defaultColWidths, ...JSON.parse(saved) };
     } catch (e) {
-      console.error("Lỗi đọc cấu hình kích thước cột lập thanh toán:", e);
+      console.warn("Lỗi đọc cấu hình kích thước cột lập thanh toán:", (e as { message?: unknown })?.message || e);
     }
     return defaultColWidths;
   });
@@ -202,16 +253,21 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     []
   );
 
-  // Handle live edit of "SL lên bill" (BillQnty <= ApprovedQnty)
+  // Handle live edit of "SL lên bill" (BillQnty <= RemainingQnty)
   const handleQuantityChange = (id: React.Key, val: number | null) => {
     const rawVal = Number(val) || 0;
     setItems((prev) =>
       prev.map((it) => {
         if (it.id === id) {
-          const maxAllowed = Number(it.ApprovedQnty ?? it.SubmittedQnty ?? 0);
+          const maxAllowed = Number(it.RemainingQnty ?? it.ApprovedQnty ?? 0);
           const nextVal = Math.min(Math.max(0, rawVal), maxAllowed > 0 ? maxAllowed : rawVal);
-          const unitPrice = Number(it.ApprovedUnitPrice ?? it.SubmittedUnitPrice ?? it.UnitPrice ?? 0);
-          const newAmount = Math.round(nextVal * unitPrice);
+          const unitPrice = Number(it.ApprovedUnitPrice ?? it.UnitPrice ?? 0);
+          const newAmount =
+            it.RemainingQnty !== undefined &&
+            nextVal === Number(it.RemainingQnty) &&
+            it.RemainingAmount !== undefined
+              ? Number(it.RemainingAmount)
+              : Number((nextVal * unitPrice).toFixed(2));
           return {
             ...it,
             BillQnty: nextVal,
@@ -241,17 +297,33 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     });
   }, [items, selectedContract]);
 
-  // Financial KPIs dynamically computed from selected rows
+  // Financial KPIs dynamically computed from selected rows using CostType / WorkType / Multiplier
   const financialSummary = useMemo(() => {
     const selectedItems = contractFilteredItems.filter((it) =>
       selectedRowKeys.includes(it.id)
     );
-    const performed = selectedItems.reduce(
-      (sum, it) => sum + Number(it.ApprovedAmount ?? it.Amount ?? ((it.BillQnty ?? it.ApprovedQnty ?? 0) * (it.ApprovedUnitPrice ?? it.SubmittedUnitPrice ?? it.UnitPrice ?? 0))),
-      0
-    );
-    const added = 0;
-    const deducted = performed > 0 ? 230000 : 0;
+    let performed = 0;
+    let added = 0;
+    let deducted = 0;
+
+    selectedItems.forEach((it) => {
+      const price = Number(it.ApprovedUnitPrice ?? it.UnitPrice ?? 0);
+      const qty = Number(it.BillQnty ?? it.RemainingQnty ?? it.ApprovedQnty ?? 0);
+      const amt = Number(it.ApprovedAmount ?? it.RemainingAmount ?? it.Amount ?? Number((qty * price).toFixed(2)));
+      const workTypeLower = String(it.WorkType || "").toLowerCase();
+      const costTypeLower = String(it.CostType || "").toLowerCase();
+      const isDeduction = Number(it.Multiplier) < 0 || costTypeLower === "deduction";
+      const isAddition = !isDeduction && (workTypeLower === "deduction" || workTypeLower === "addition");
+
+      if (isDeduction) {
+        deducted += Math.abs(amt);
+      } else if (isAddition) {
+        added += amt;
+      } else {
+        performed += amt;
+      }
+    });
+
     const payable = Math.max(0, performed + added - deducted);
 
     return {
@@ -295,6 +367,9 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     );
   }, [contracts, selectedContract]);
 
+  const isSubContract =
+    String(currentContract?.ContractType || currentContract?.Type || "").toLowerCase() === "sub_contract";
+
   const handleOpenCreateModal = () => {
     const selectedItems = contractFilteredItems.filter((it) =>
       selectedRowKeys.includes(it.id)
@@ -304,13 +379,14 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       return;
     }
     // Gán trực tiếp dữ liệu từ get-contract-list (currentContract) vào form
+    const matchedTerm = currentContract?.PayTerms ? findPaymentTerm(currentContract.PayTerms) : undefined;
     form.setFieldsValue({
       ContractCode: currentContract?.ContractCode || "",
       VendorName: currentContract?.Venname || currentContract?.VenName || "",
       OwnerContractCode: currentContract?.MainCode || currentContract?.OwnerContractCode || "",
       DocDate: dayjs(),
       PaymentDate: dayjs(),
-      PaymentTerms: currentContract?.PayTerms || "",
+      PaymentTerms: matchedTerm ? (matchedTerm.PteCode || String(matchedTerm.id)) : (currentContract?.PayTerms || undefined),
       IsEContract: false,
       Description: `Thanh toán vật tư theo ${selectedItems.length} phiếu nhập đã chọn`,
       CurrentAssignee: currentContract?.CurrentAssignee || "",
@@ -320,19 +396,22 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
 
   useEffect(() => {
     if (isCreateModalOpen) {
+      const matchedTerm = currentContract?.PayTerms ? findPaymentTerm(currentContract.PayTerms) : undefined;
       form.setFieldsValue({
         ContractCode: currentContract?.ContractCode || "",
         VendorName: currentContract?.Venname || currentContract?.VenName || "",
         OwnerContractCode: currentContract?.MainCode || currentContract?.OwnerContractCode || "",
         DocDate: form.getFieldValue("DocDate") || dayjs(),
         PaymentDate: form.getFieldValue("PaymentDate") || dayjs(),
-        PaymentTerms: currentContract?.PayTerms || "",
+        PaymentTerms:
+          form.getFieldValue("PaymentTerms") ||
+          (matchedTerm ? (matchedTerm.PteCode || String(matchedTerm.id)) : (currentContract?.PayTerms || undefined)),
         IsEContract: form.getFieldValue("IsEContract") !== undefined ? form.getFieldValue("IsEContract") : false,
         Description: form.getFieldValue("Description") || `Thanh toán vật tư theo ${financialSummary.count} phiếu nhập đã chọn`,
         CurrentAssignee: currentContract?.CurrentAssignee || "",
       });
     }
-  }, [isCreateModalOpen, currentContract, financialSummary.count, form]);
+  }, [isCreateModalOpen, currentContract, financialSummary.count, form, findPaymentTerm]);
 
   const handleModalSubmit = async (values: any) => {
     const selectedItems = contractFilteredItems.filter((it) =>
@@ -348,18 +427,39 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     const poName = values.Description || `Thanh toán ${selectedItems.length} phiếu nhập đã chọn`;
     const remarks = values.Description || "";
 
-    // Chuẩn bị danh sách SelectedItems theo đúng API
+    // Chuẩn bị danh sách SelectedItems theo đúng API create-ipc-direct
     const apiSelectedItems = selectedItems.map((it) => {
-      const invoicedQnty = Number(it.BillQnty !== undefined ? it.BillQnty : (it.ApprovedQnty ?? it.InvoiceQty ?? 0));
+      const workTypeVal = it.WorkType || it.ApprovedWorkCat || "Inventory_receipt";
+      const invoicedQnty = Number(it.BillQnty !== undefined ? it.BillQnty : (it.RemainingQnty ?? it.ApprovedQnty ?? it.InvoiceQty ?? 0));
       const unitPrice = Number(it.ApprovedUnitPrice ?? it.SubmittedUnitPrice ?? it.UnitPrice ?? 0);
-      const amount = Number(it.ApprovedAmount !== undefined ? it.ApprovedAmount : Math.round(invoicedQnty * unitPrice));
-      return {
-        WorkType: it.WorkType || it.ApprovedWorkCat || "Inventory_receipt",
+      const amount = Number(it.ApprovedAmount !== undefined ? it.ApprovedAmount : Number((invoicedQnty * unitPrice).toFixed(2)));
+      const itemPayload: {
+        WorkType: string;
+        SubmissionId: number | string;
+        TransactionId?: number | string | null;
+        MaterialId?: number | string | null;
+        InvoicedQnty?: number;
+        UnitPrice?: number;
+        Amount: number;
+        Remarks?: string;
+      } = {
+        WorkType: workTypeVal,
         SubmissionId: Number(it.SubmissionId || it.id || 0),
-        InvoicedQnty: invoicedQnty,
-        UnitPrice: unitPrice,
         Amount: amount,
+        Remarks: it.Remarks || "",
       };
+
+      if (String(workTypeVal).toLowerCase() !== "deduction") {
+        itemPayload.InvoicedQnty = invoicedQnty;
+        itemPayload.UnitPrice = unitPrice;
+      }
+      if (it.TransactionId !== undefined && it.TransactionId !== null) {
+        itemPayload.TransactionId = Number(it.TransactionId) || it.TransactionId;
+      }
+      if (it.MaterialId !== undefined && it.MaterialId !== null) {
+        itemPayload.MaterialId = Number(it.MaterialId) || it.MaterialId;
+      }
+      return itemPayload;
     });
 
     setSubmittingIpc(true);
@@ -371,6 +471,15 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
         POName: poName,
         PaymentDate: paymentDateStr,
         Remarks: remarks,
+        PerformedAmount: financialSummary.performed,
+        AddedAmount: financialSummary.added,
+        DeductedAmount: financialSummary.deducted,
+        AdvPaymentDeduction: 0,
+        RetentionAmount: 0,
+        OtherDeduct: 0,
+        TotalAmount: financialSummary.payable,
+        IsVContract: values.IsEContract ? 1 : 0,
+        Language: language,
         SelectedItems: apiSelectedItems,
       });
       if (res) {
@@ -399,7 +508,7 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
         }
       }
     } catch (err: any) {
-      console.error("Lỗi gọi API create-ipc:", err);
+      console.warn("Lỗi gọi API create-ipc:", err?.message || err);
       message.error(err?.message || "Tạo đề nghị thanh toán thất bại.");
       setSubmittingIpc(false);
       return;
@@ -425,38 +534,41 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
 
   const baseColumns: ColumnsType<PaymentPrepItem> = [
     {
-      title: language === "vi" ? "Mã Wbs" : "Code",
-      dataIndex: "Code",
-      key: "Code",
-      width: defaultColWidths.Code,
-      align: "left",
-      render: (val: string, r: any) => (
-        <span style={{ color: "#123443", fontFamily: "monospace", fontWeight: 400 }}>
-          {val || r.WBS || r.OrgCode || (r.SubmissionId ? `2.1.${r.SubmissionId}` : "---")}
-        </span>
-      ),
-    },
-    {
-      title: language === "vi" ? "Hạng mục" : "WorkName",
-      dataIndex: "WorkName",
-      key: "WorkName",
-      width: defaultColWidths.WorkName,
-      align: "left",
-      render: (val: string, r: any) => (
-        <span style={{ color: "#123443", fontWeight: 400 }}>
-          {val || r.OrgName || (r.WorkType?.toLowerCase().includes("inventory") ? "Nhập kho" : (r.WorkType || "---"))}
-        </span>
-      ),
-    },
-    {
-      title: language === "vi" ? "Phân loại CV" : "ApprovedWorkCat",
+      title: language === "vi" ? "Phân loại CV" : "WorkType",
       dataIndex: "ApprovedWorkCat",
       key: "ApprovedWorkCat",
       width: defaultColWidths.ApprovedWorkCat,
       align: "left",
-      render: (val: string, r: any) => (
-        <span style={{ color: "#123443", fontWeight: 400 }}>
-          {val || r.WorkType || "---"}
+      render: (val: string, r: any) => {
+        const isDeduction = Number(r.Multiplier) < 0 || String(r.CostType || "").toLowerCase() === "deduction";
+        return (
+          <span style={{ color: isDeduction ? "#dc2626" : "#123443", fontWeight: 400 }}>
+            {val || r.WorkType || "---"}
+          </span>
+        );
+      },
+    },
+    {
+      title: language === "vi" ? "Đơn hàng" : "OrderCode",
+      dataIndex: "OrderCode",
+      key: "OrderCode",
+      width: defaultColWidths.OrderCode,
+      align: "left",
+      render: (val: string) => (
+        <span style={{ color: "#123443", fontFamily: "monospace", fontWeight: 400 }}>
+          {val || "---"}
+        </span>
+      ),
+    },
+    {
+      title: language === "vi" ? "Số phiếu" : "DocNo",
+      dataIndex: "DocNo",
+      key: "DocNo",
+      width: defaultColWidths.DocNo,
+      align: "left",
+      render: (val: string) => (
+        <span style={{ color: "#123443", fontFamily: "monospace", fontWeight: 400 }}>
+          {val || "---"}
         </span>
       ),
     },
@@ -470,22 +582,41 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
         const d = val || r.ReceiptDate;
         return (
           <span style={{ color: "#123443", fontWeight: 400 }}>
-            {d ? (dayjs(d).isValid() ? dayjs(d).format("YYYY-MM-DD") : String(d).split("T")[0]) : "---"}
+            {d && d !== "---" ? (dayjs(d).isValid() ? dayjs(d).format("YYYY-MM-DD") : String(d).split("T")[0]) : "---"}
           </span>
         );
       },
     },
     {
-      title: language === "vi" ? "Số phiếu" : "DocNo",
-      dataIndex: "DocNo",
-      key: "DocNo",
-      width: defaultColWidths.DocNo,
+      title: language === "vi" ? "Hạng mục" : "OrgName",
+      dataIndex: "WorkName",
+      key: "WorkName",
+      width: defaultColWidths.WorkName,
       align: "left",
-      render: (val: string, r: any) => (
-        <span style={{ color: "#123443", fontFamily: "monospace", fontWeight: 400 }}>
-          {val || r.ReceiptCode || "---"}
-        </span>
-      ),
+      render: (val: string, r: any) => {
+        const name = val || (r.OrgName && r.OrgName !== "---" ? r.OrgName : "---");
+        const wbs = r.Code || (r.OrgCode && r.OrgCode !== "---" ? r.OrgCode : "");
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 2, lineHeight: 1.25 }}>
+            <span style={{ color: "#123443", fontWeight: 400 }} title={name}>
+              {name}
+            </span>
+            {wbs && (
+              <span
+                style={{
+                  color: "#64748b",
+                  fontFamily: "monospace",
+                  fontSize: 11.5,
+                  fontWeight: 400,
+                }}
+                title={wbs}
+              >
+                {wbs}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: "SubmissionName",
@@ -494,8 +625,8 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       width: defaultColWidths.SubmissionName,
       align: "left",
       render: (val: string, r: any) => {
-        const name = val || r.MaterialName || "---";
-        const code = r.ItemCode || r.MaterialCode || "";
+        const name = val || (r.MaterialName && r.MaterialName !== "---" ? r.MaterialName : "---");
+        const code = r.ItemCode || (r.MaterialCode && r.MaterialCode !== "---" ? r.MaterialCode : "");
         return (
           <div style={{ display: "flex", flexDirection: "column", gap: 2, lineHeight: 1.25 }}>
             <span style={{ color: "#123443", fontWeight: 400 }} title={name}>
@@ -527,26 +658,26 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       render: (val: string) => <span style={{ color: "#123443", fontWeight: 400 }}>{val || "---"}</span>,
     },
     {
-      title: language === "vi" ? "SL trình" : "SubmittedQnty",
-      dataIndex: "SubmittedQnty",
-      key: "SubmittedQnty",
-      width: defaultColWidths.SubmittedQnty,
-      align: "right",
-      render: (val: number, r: any) => (
-        <span style={{ color: "#123443", fontWeight: 400 }}>
-          {formatNumber(val !== undefined ? val : r.ProposedQty)}
-        </span>
-      ),
-    },
-    {
       title: language === "vi" ? "SL duyệt" : "ApprovedQnty",
       dataIndex: "ApprovedQnty",
       key: "ApprovedQnty",
       width: defaultColWidths.ApprovedQnty,
       align: "right",
-      render: (val: number, r: any) => (
+      render: (val: number) => (
         <span style={{ color: "#123443", fontWeight: 400 }}>
-          {formatNumber(val !== undefined ? val : r.SubmittedQnty)}
+          {formatNumber(val ?? 0)}
+        </span>
+      ),
+    },
+    {
+      title: t("invoices.table.approvedQty"),
+      dataIndex: "InvoicedQnty",
+      key: "InvoicedQnty",
+      width: defaultColWidths.InvoicedQnty,
+      align: "right",
+      render: (val: number) => (
+        <span style={{ color: "#123443", fontWeight: 400 }}>
+          {formatNumber(val ?? 0)}
         </span>
       ),
     },
@@ -557,8 +688,8 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       width: defaultColWidths.BillQnty,
       align: "center",
       render: (val: number, record: PaymentPrepItem) => {
-        const maxAllowed = Number(record.ApprovedQnty !== undefined ? record.ApprovedQnty : (record.SubmittedQnty ?? 0));
-        const currentQty = val !== undefined ? val : (record.ApprovedQnty ?? record.InvoiceQty ?? 0);
+        const maxAllowed = Number(record.RemainingQnty ?? record.ApprovedQnty ?? 0);
+        const currentQty = val !== undefined ? val : (record.RemainingQnty ?? record.ApprovedQnty ?? 0);
         return (
           <InputNumber
             size="small"
@@ -579,27 +710,32 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
       },
     },
     {
-      title: language === "vi" ? "ĐG bill" : "ApprovedUnitPrice",
+      title: language === "vi" ? "ĐG bill" : "UnitPrice",
       dataIndex: "ApprovedUnitPrice",
       key: "ApprovedUnitPrice",
       width: defaultColWidths.ApprovedUnitPrice,
       align: "right",
       render: (val: number, r: any) => {
-        const price = val !== undefined ? val : (r.SubmittedUnitPrice ?? r.UnitPrice ?? 0);
+        const price = val !== undefined ? val : (r.UnitPrice ?? 0);
         return <span style={{ color: "#123443", fontWeight: 400 }}>{formatVnd(price)}</span>;
       },
     },
     {
-      title: language === "vi" ? "Thành tiền" : "ApprovedAmount",
+      title: language === "vi" ? "Thành tiền" : "RemainingAmount",
       dataIndex: "ApprovedAmount",
       key: "ApprovedAmount",
       width: defaultColWidths.ApprovedAmount,
       align: "right",
       render: (val: number, r: any) => {
-        const price = Number(r.ApprovedUnitPrice ?? r.SubmittedUnitPrice ?? r.UnitPrice ?? 0);
-        const qty = Number(r.BillQnty !== undefined ? r.BillQnty : (r.ApprovedQnty ?? 0));
-        const amt = val !== undefined ? val : Math.round(qty * price);
-        return <span style={{ color: "#008f89", fontWeight: 700 }}>{formatVnd(amt)}</span>;
+        const price = Number(r.ApprovedUnitPrice ?? r.UnitPrice ?? 0);
+        const qty = Number(r.BillQnty ?? r.RemainingQnty ?? r.ApprovedQnty ?? 0);
+        const amt = val !== undefined ? val : Number((qty * price).toFixed(2));
+        const isDeduction = Number(r.Multiplier) < 0 || String(r.CostType || "").toLowerCase() === "deduction";
+        return (
+          <span style={{ color: isDeduction ? "#dc2626" : "#008f89", fontWeight: 400 }}>
+            {isDeduction && amt > 0 ? `-${formatVnd(amt)}` : formatVnd(amt)}
+          </span>
+        );
       },
     },
     // Checkbox column at the very right
@@ -623,8 +759,27 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     },
   ];
 
+  // Ẩn/hiện cột linh hoạt theo ContractType (sub_contract chỉ hiện 9 cột nội dung + checkbox)
+  const visibleColumns = useMemo(() => {
+    if (!isSubContract) return baseColumns;
+    const subContractKeys = new Set([
+      "ApprovedWorkCat",
+      "SubmissionDate",
+      "WorkName",
+      "SubmissionName",
+      "Unit",
+      "ApprovedQnty",
+      "ApprovedUnitPrice",
+      "ApprovedAmount",
+      "selection",
+    ]);
+    return baseColumns.filter((col: any) =>
+      subContractKeys.has(String(col.key || col.dataIndex))
+    );
+  }, [baseColumns, isSubContract]);
+
   // Hợp nhất độ rộng cột đã lưu & gắn sự kiện kéo resize
-  const mergedColumns = baseColumns.map((col: any) => {
+  const mergedColumns = visibleColumns.map((col: any) => {
     const colKey = String(col.key || col.dataIndex);
     const currentWidth = colWidths[colKey] || col.width || 100;
     return {
@@ -642,24 +797,27 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
     0
   );
 
-  const totalSubmittedQnty = useMemo(
-    () => contractFilteredItems.reduce((sum, it) => sum + Number(it.SubmittedQnty ?? it.ProposedQty ?? 0), 0),
+  const totalApprovedQnty = useMemo(
+    () => contractFilteredItems.reduce((sum, it) => sum + Number(it.ApprovedQnty ?? 0), 0),
     [contractFilteredItems]
   );
-  const totalApprovedQnty = useMemo(
-    () => contractFilteredItems.reduce((sum, it) => sum + Number(it.ApprovedQnty !== undefined ? it.ApprovedQnty : (it.SubmittedQnty ?? 0)), 0),
+  const totalInvoicedQnty = useMemo(
+    () => contractFilteredItems.reduce((sum, it) => sum + Number(it.InvoicedQnty ?? 0), 0),
     [contractFilteredItems]
   );
   const totalBillQnty = useMemo(
-    () => contractFilteredItems.reduce((sum, it) => sum + Number(it.BillQnty !== undefined ? it.BillQnty : (it.ApprovedQnty ?? 0)), 0),
+    () => contractFilteredItems.reduce((sum, it) => sum + Number(it.BillQnty ?? it.RemainingQnty ?? 0), 0),
     [contractFilteredItems]
   );
   const totalApprovedAmount = useMemo(
-    () => contractFilteredItems.reduce((sum, it) => {
-      const price = Number(it.ApprovedUnitPrice ?? it.SubmittedUnitPrice ?? it.UnitPrice ?? 0);
-      const qty = Number(it.BillQnty !== undefined ? it.BillQnty : (it.ApprovedQnty ?? 0));
-      return sum + Number(it.ApprovedAmount !== undefined ? it.ApprovedAmount : Math.round(qty * price));
-    }, 0),
+    () =>
+      contractFilteredItems.reduce((sum, it) => {
+        const price = Number(it.ApprovedUnitPrice ?? it.UnitPrice ?? 0);
+        const qty = Number(it.BillQnty ?? it.RemainingQnty ?? 0);
+        const amt = Number(it.ApprovedAmount ?? it.RemainingAmount ?? Number((qty * price).toFixed(2)));
+        const mult = Number(it.Multiplier) < 0 || String(it.CostType || "").toLowerCase() === "deduction" ? -1 : 1;
+        return sum + amt * mult;
+      }, 0),
     [contractFilteredItems]
   );
 
@@ -730,15 +888,29 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
             <Select
               size="small"
               value={workType}
-              onChange={setWorkType}
-              style={{ width: 140 }}
+              onChange={handleWorkTypeChange}
+              loading={loadingWorkTypes}
+              popupMatchSelectWidth={false}
+              style={{ minWidth: 160, maxWidth: 240 }}
               options={[
                 { value: "ALL", label: t("invoices.filter.allWorkTypes") },
-                { value: "mat", label: t("invoices.filter.workTypeMat") },
-                { value: "field", label: t("invoices.filter.workTypeField") },
+                ...workTypeOptions,
               ]}
             />
           </div>
+
+          <Input.Search
+            size="small"
+            allowClear
+            value={searchInput}
+            onChange={(e) => {
+              setSearchInput(e.target.value);
+              if (!e.target.value) handleSearchKeyword("");
+            }}
+            onSearch={handleSearchKeyword}
+            placeholder={language === "en" ? "Search WBS, item, doc..." : "Tìm WBS, hạng mục, số phiếu..."}
+            style={{ width: 220 }}
+          />
         </Space>
 
         <Space size={8}>
@@ -876,28 +1048,56 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
           scroll={{ x: totalScrollX, y: "100%" }}
           summary={() => (
             <Table.Summary fixed>
-              <Table.Summary.Row style={{ backgroundColor: "#f8fafc", fontWeight: 700 }}>
-                <Table.Summary.Cell index={0} colSpan={7} align="left">
-                  <span style={{ color: "#008f89", fontWeight: 700 }}>Tổng cộng</span>
-                </Table.Summary.Cell>
-                <Table.Summary.Cell index={1} align="right">
-                  <span style={{ color: "#123443", fontWeight: 700 }}>{formatNumber(totalSubmittedQnty)}</span>
-                </Table.Summary.Cell>
-                <Table.Summary.Cell index={2} align="right">
-                  <span style={{ color: "#123443", fontWeight: 700 }}>{formatNumber(totalApprovedQnty)}</span>
-                </Table.Summary.Cell>
-                <Table.Summary.Cell index={3} align="right">
-                  <span style={{ color: "#123443", fontWeight: 700 }}>{formatNumber(totalBillQnty)}</span>
-                </Table.Summary.Cell>
-                <Table.Summary.Cell index={4} />
-                <Table.Summary.Cell index={5} align="right">
-                  <span style={{ color: "#008f89", fontWeight: 700 }}>{formatVnd(totalApprovedAmount)}</span>
-                </Table.Summary.Cell>
-                <Table.Summary.Cell index={6} />
-              </Table.Summary.Row>
+              {isSubContract ? (
+                <Table.Summary.Row style={{ backgroundColor: "#f7fbfa", fontWeight: 700 }}>
+                  <Table.Summary.Cell index={0} colSpan={5} align="left">
+                    <span style={{ color: "#008f89", fontWeight: 700 }}>Σ {t("invoices.table.totalSummary")}</span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={1} align="right">
+                    <span style={{ color: "#123443", fontWeight: 700 }}>{formatNumber(totalApprovedQnty)}</span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={2} />
+                  <Table.Summary.Cell index={3} align="right">
+                    <span style={{ color: "#008f89", fontWeight: 700 }}>{formatVnd(totalApprovedAmount)}</span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} />
+                </Table.Summary.Row>
+              ) : (
+                <Table.Summary.Row style={{ backgroundColor: "#f7fbfa", fontWeight: 700 }}>
+                  <Table.Summary.Cell index={0} colSpan={7} align="left">
+                    <span style={{ color: "#008f89", fontWeight: 700 }}>Σ {t("invoices.table.totalSummary")}</span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={1} align="right">
+                    <span style={{ color: "#123443", fontWeight: 700 }}>{formatNumber(totalApprovedQnty)}</span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={2} align="right">
+                    <span style={{ color: "#123443", fontWeight: 700 }}>{formatNumber(totalInvoicedQnty)}</span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={3} align="right">
+                    <span style={{ color: "#123443", fontWeight: 700 }}>{formatNumber(totalBillQnty)}</span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} />
+                  <Table.Summary.Cell index={5} align="right">
+                    <span style={{ color: "#008f89", fontWeight: 700 }}>{formatVnd(totalApprovedAmount)}</span>
+                  </Table.Summary.Cell>
+                  <Table.Summary.Cell index={6} />
+                </Table.Summary.Row>
+              )}
             </Table.Summary>
           )}
         />
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+          <Pagination
+            size="small"
+            current={pageNum}
+            pageSize={pageSize}
+            total={totalRows}
+            showSizeChanger
+            pageSizeOptions={["20", "50", "100", "200"]}
+            showTotal={(total, range) => `${range[0]}-${range[1]} / ${total}`}
+            onChange={handlePageChange}
+          />
+        </div>
       </div>
       {/* Modal Popup Nhập Thông Tin Chung IPC */}
       <Modal
@@ -1083,7 +1283,23 @@ export const PaymentPrepTab: React.FC<PaymentPrepTabProps> = ({
                     {t("invoices.drawer.paymentTerms")}
                   </span>
                   <Form.Item name="PaymentTerms" style={{ margin: 0 }}>
-                    <Input style={{ fontSize: 13, height: 38, borderColor: "#dce5e6" }} />
+                    <Select
+                      showSearch
+                      allowClear
+                      loading={loadingPaymentTerms}
+                      placeholder={language === "en" ? "Select payment term..." : "Chọn điều khoản thanh toán..."}
+                      style={{ width: "100%", height: 38 }}
+                      popupMatchSelectWidth={false}
+                      filterOption={(input, option) =>
+                        normalizePaymentTermSearch(String(option?.label ?? "")).includes(
+                          normalizePaymentTermSearch(input)
+                        )
+                      }
+                      options={paymentTerms.map((pt) => ({
+                        value: pt.PteCode || String(pt.id),
+                        label: formatPaymentTermLabel(pt),
+                      }))}
+                    />
                   </Form.Item>
                 </Col>
                 <Col span={8} className="erp-info-cell" style={{ padding: "8px 16px" }}>
